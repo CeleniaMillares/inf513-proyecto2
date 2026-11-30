@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Events\DocumentoObservado;
 use App\Models\DocumentoRecibido;
 use App\Models\Expediente;
+use App\Support\RequisitosSnapshot;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -15,19 +16,14 @@ class DocumentoController extends Controller
     public function indexPorExpediente(string $id_expediente): JsonResponse
     {
         try {
-            $expediente = Expediente::with(['tipoTramite.requisitos', 'documentos.requisito', 'documentos.validador'])
+            $expediente = Expediente::with(['documentos.requisito', 'documentos.validador'])
                 ->findOrFail($id_expediente);
         } catch (ModelNotFoundException $error) {
             return response()->json(['mensaje' => 'Expediente no encontrado.'], 404);
         }
 
-        $requisitos = $expediente->tipoTramite?->requisitos ?? collect();
-        foreach ($requisitos as $requisito) {
-            DocumentoRecibido::firstOrCreate(
-                ['id_expediente' => $expediente->id_expediente, 'id_requisito' => $requisito->id_requisito],
-                ['estado' => 'PENDIENTE', 'recibido_fisico' => false, 'created_at' => now()]
-            );
-        }
+        RequisitosSnapshot::congelar($expediente);
+        RequisitosSnapshot::sincronizarDocumentos($expediente);
 
         $expediente->load('documentos.requisito', 'documentos.validador');
 
@@ -39,7 +35,9 @@ class DocumentoController extends Controller
             'documentos' => $expediente->documentos->map(fn ($documento) => [
                 'id_documento' => $documento->id_documento,
                 'id_requisito' => $documento->id_requisito,
-                'requisito' => $documento->requisito,
+                'requisito' => RequisitosSnapshot::serializarRequisito($documento),
+                'nombre_requisito' => $documento->nombre_requisito_historico,
+                'obligatorio_requisito' => $documento->obligatorio_requisito_historico,
                 'estado' => $documento->estado,
                 'recibido_fisico' => $documento->recibido_fisico,
                 'archivo_digital' => $documento->archivo_digital,

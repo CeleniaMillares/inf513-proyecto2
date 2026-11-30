@@ -52,9 +52,10 @@ function mensajeError(error, porDefecto) {
 
 function Tabla({ titulo, columnas, filas }) {
   return (
-    <section className="rounded-xl bg-white p-6 shadow-sm">
+    <section className="min-w-0 rounded-xl bg-white p-4 shadow-sm md:p-6">
       <h3 className="mb-4 text-base font-semibold text-slate-800">{titulo}</h3>
-      <table className="w-full text-left text-sm">
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[640px] text-left text-sm">
         <thead className="bg-slate-50 text-xs uppercase text-slate-500">
           <tr>
             {columnas.map((columna) => (
@@ -82,14 +83,15 @@ function Tabla({ titulo, columnas, filas }) {
             </tr>
           ))}
         </tbody>
-      </table>
+        </table>
+      </div>
     </section>
   );
 }
 
 function TarjetaGrafico({ titulo, children }) {
   return (
-    <section className="rounded-xl bg-white p-6 shadow-sm">
+    <section className="min-w-0 rounded-xl bg-white p-4 shadow-sm md:p-6">
       <h3 className="mb-4 text-base font-semibold text-slate-800">{titulo}</h3>
       <div className="h-72 w-full">{children}</div>
     </section>
@@ -192,7 +194,7 @@ export default function Reportes() {
     <div className="flex min-h-screen bg-slate-100">
       <Sidebar />
 
-      <main className="flex-1 space-y-6 p-8">
+      <main className="min-w-0 flex-1 space-y-6 p-4 md:p-8">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold text-slate-800">Reportes</h1>
@@ -205,7 +207,7 @@ export default function Reportes() {
               type="button"
               disabled={Boolean(exportando)}
               onClick={() => handleExportar('excel')}
-              className="rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50"
+              className="w-full min-h-11 rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50 md:w-auto"
             >
               {exportando === 'excel' ? 'Generando Excel…' : 'Exportar a Excel'}
             </button>
@@ -213,7 +215,7 @@ export default function Reportes() {
               type="button"
               disabled={Boolean(exportando)}
               onClick={() => handleExportar('pdf')}
-              className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+              className="w-full min-h-11 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 md:w-auto"
             >
               {exportando === 'pdf' ? 'Generando PDF…' : 'Exportar a PDF'}
             </button>
@@ -245,7 +247,7 @@ export default function Reportes() {
                   type="button"
                   onClick={() => setPestana(pestanaActual.clave)}
                   aria-pressed={pestana === pestanaActual.clave}
-                  className={`rounded-md px-4 py-2 text-sm font-medium transition ${
+                  className={`min-h-11 rounded-md px-4 py-2 text-sm font-medium transition ${
                     pestana === pestanaActual.clave
                       ? 'bg-blue-600 text-white'
                       : 'text-slate-700 hover:bg-slate-100'
@@ -258,7 +260,7 @@ export default function Reportes() {
 
             {pestana === 'operativos' && (
               <div className="space-y-6">
-                <div className="grid gap-6 lg:grid-cols-2">
+                <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
                   <Tabla
                     titulo="Expedientes por estado"
                     columnas={['Estado', 'Total']}
@@ -271,7 +273,7 @@ export default function Reportes() {
                   />
                 </div>
 
-                <div className="grid gap-6 lg:grid-cols-2">
+                <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
                   <TarjetaGrafico titulo="Expedientes por estado">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={estados} margin={{ top: 8, right: 8, bottom: 8, left: 0 }}>
@@ -345,7 +347,7 @@ export default function Reportes() {
 
             {pestana === 'accesos' && (
               <div className="space-y-6">
-                <div className="grid gap-4 md:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   <div className="rounded-xl bg-white p-5 shadow-sm">
                     <p className="text-sm text-slate-500">Visitas últimos 7 días</p>
                     <p className="mt-2 text-3xl font-bold text-slate-800">

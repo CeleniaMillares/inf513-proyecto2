@@ -10,4 +10,4 @@
 | Archivo Físico (CU6) | ✅ | ✅ | ✅ | ❌ |
 | Seguimiento y Cierre (CU7) | ✅ Cerrar | ✅ Ver | 👁️ Ver | ❌ |
 | Reportes (CU8) | ✅ | ✅ | 👁️ Operativos | ❌ |
-| Pre-Registro Web (CU9) | ❌ | ❌ | ❌ | ✅ |
+| Pre-Registro Web (CU9) | ❌ | ❌ | ❌ | ✅ | 

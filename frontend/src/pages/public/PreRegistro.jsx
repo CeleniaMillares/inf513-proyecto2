@@ -86,15 +86,15 @@ export default function PreRegistro() {
       <div className="theme-page flex-1 flex flex-col">
         <BannerIngreso />
         <div className="flex flex-1 items-center justify-center p-4">
-          <div className="theme-surface rounded-xl shadow-lg p-8 max-w-lg w-full text-center">
-            <div className="text-green-600 text-5xl mb-3">✓</div>
+          <div className="theme-surface w-full max-w-lg rounded-xl p-5 text-center shadow-lg sm:p-8">
+            <div className="mb-3 text-4xl text-green-600 sm:text-5xl">✓</div>
             <h1 className="text-2xl font-bold">Pre-registro exitoso</h1>
             <p className="mt-2">Su código de pre-registro es:</p>
-            <div className="mt-4 text-3xl font-mono font-bold text-blue-700 bg-blue-50 py-3 rounded">{resultado.codigo_preregistro}</div>
-            <p className="text-sm opacity-80 mt-4">Guarde este código para consultar el estado de su trámite.</p>
-            <div className="mt-6 flex gap-3 justify-center">
-              <Link to="/consulta" className="px-4 py-2 bg-blue-600 text-white rounded-md">Consultar estado</Link>
-              <Link to="/login" className="px-4 py-2 border rounded-md">Iniciar sesión</Link>
+            <div className="mt-4 break-all rounded bg-blue-50 py-3 font-mono text-2xl font-bold text-blue-700 sm:text-3xl">{resultado.codigo_preregistro}</div>
+            <p className="mt-4 text-sm leading-snug opacity-80">Guarde este código para consultar el estado de su trámite.</p>
+            <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-center">
+              <Link to="/consulta" className="inline-flex min-h-11 w-full items-center justify-center rounded-md bg-blue-600 px-4 py-2 text-white sm:w-auto">Consultar estado</Link>
+              <Link to="/login" className="inline-flex min-h-11 w-full items-center justify-center rounded-md border px-4 py-2 sm:w-auto">Iniciar sesión</Link>
             </div>
           </div>
         </div>
@@ -107,14 +107,14 @@ export default function PreRegistro() {
     <div className="theme-page min-h-screen">
       <BannerIngreso />
       <div className="py-10 px-4">
-        <div className="max-w-3xl mx-auto theme-surface rounded-xl shadow-lg p-8">
+        <div className="mx-auto max-w-3xl rounded-xl theme-surface p-4 shadow-lg sm:p-5 md:p-8">
 
-        <div className="flex justify-between items-center mb-6">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-800">Pre-Registro Web</h1>
-            <p className="text-slate-500 text-sm">Complete los datos para iniciar su trámite</p>
+        <div className="mb-6 flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0">
+            <h1 className="text-xl font-bold text-slate-800 sm:text-2xl">Pre-Registro Web</h1>
+            <p className="text-sm text-slate-500">Complete los datos para iniciar su trámite</p>
           </div>
-          <div className="text-sm text-slate-500">Paso {paso} de 3</div>
+          <div className="shrink-0 text-sm text-slate-500">Paso {paso} de 3</div>
         </div>
         <div className="flex mb-6">
           {[1,2,3].map(n => <div key={n} className={`flex-1 h-2 rounded ${n <= paso ? 'bg-blue-600' : 'bg-slate-200'} ${n<3?'mr-2':''}`} />)}
@@ -122,7 +122,7 @@ export default function PreRegistro() {
         {error && <div className="mb-4 text-sm text-red-700 bg-red-50 border border-red-200 p-3 rounded">{error}</div>}
 
         {paso === 1 && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="CI *"><input className="input" value={form.ci} onChange={e=>set('ci',e.target.value)} /></Field>
             <Field label="Nombres *"><input className="input" value={form.nombres} onChange={e=>set('nombres',e.target.value)} /></Field>
             <Field label="Apellidos *"><input className="input" value={form.apellidos} onChange={e=>set('apellidos',e.target.value)} /></Field>
@@ -157,7 +157,7 @@ export default function PreRegistro() {
 
         {paso === 3 && (
           <>
-            <div className="bg-slate-50 rounded-lg p-4 text-sm space-y-2">
+            <div className="space-y-2 rounded-lg bg-slate-50 p-4 text-sm break-words [overflow-wrap:anywhere]">
               <p><span className="font-medium">CI:</span> {form.ci}</p>
               <p><span className="font-medium">Nombre:</span> {form.nombres} {form.apellidos}</p>
               <p><span className="font-medium">Email:</span> {form.email || '-'}</p>
@@ -205,13 +205,14 @@ export default function PreRegistro() {
           </>
         )}
 
-        <div className="mt-6 flex justify-between">
-          {paso > 1 ? <button onClick={back} className="px-4 py-2 border rounded-md">Atrás</button> : <Link to="/login" className="px-4 py-2 border rounded-md">Volver</Link>}
-          {paso < 3 ? <button onClick={next} className="px-4 py-2 bg-blue-600 text-white rounded-md">Siguiente</button>
-            : <button onClick={submit} disabled={cargando} className="px-4 py-2 bg-green-600 text-white rounded-md disabled:opacity-60">{cargando ? 'Enviando...' : 'Confirmar y enviar'}</button>}
+        <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-between">
+          {paso > 1 ? <button onClick={back} className="inline-flex min-h-11 w-full items-center justify-center rounded-md border px-4 py-2 sm:w-auto">Atrás</button> : <Link to="/login" className="inline-flex min-h-11 w-full items-center justify-center rounded-md border px-4 py-2 text-center sm:w-auto">Volver</Link>}
+          {paso < 3 ? <button onClick={next} className="inline-flex min-h-11 w-full items-center justify-center rounded-md bg-blue-600 px-4 py-2 text-white sm:w-auto">Siguiente</button>
+            : <button onClick={submit} disabled={cargando} className="inline-flex min-h-11 w-full items-center justify-center rounded-md bg-green-600 px-4 py-2 text-white disabled:opacity-60 sm:w-auto">{cargando ? 'Enviando...' : 'Confirmar y enviar'}</button>}
         </div>
+
         </div>
-        <style>{`.input{width:100%;border:1px solid var(--app-border);background:var(--app-surface);color:var(--app-text);border-radius:0.375rem;padding:0.5rem 0.75rem}.input:focus{outline:none;box-shadow:0 0 0 2px var(--app-primary)}`}</style>
+        <style>{`.input{width:100%;min-height:2.75rem;border:1px solid var(--app-border);background:var(--app-surface);color:var(--app-text);border-radius:0.375rem;padding:0.625rem 0.75rem;font-size:1rem}.input:focus{outline:none;box-shadow:0 0 0 2px var(--app-primary)}`}</style>
       </div>
     </div>
   );

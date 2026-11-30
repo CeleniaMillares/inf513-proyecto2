@@ -182,7 +182,7 @@ export default function ArchivoFisico() {
     <div className="flex min-h-screen bg-slate-100">
       <Sidebar />
 
-      <main className="flex-1 p-8 space-y-6">
+      <main className="min-w-0 flex-1 space-y-6 p-4 md:p-8">
         <header>
           <h1 className="text-2xl font-bold text-slate-800">Archivo Físico</h1>
           <p className="mt-1 text-sm text-slate-600">
@@ -204,18 +204,18 @@ export default function ArchivoFisico() {
 
         <section className="rounded-xl bg-white p-6 shadow-sm">
           <h2 className="text-lg font-semibold text-slate-800">Buscar expediente</h2>
-          <form onSubmit={handleBuscar} className="mt-4 flex flex-wrap gap-3">
+          <form onSubmit={handleBuscar} className="mt-4 flex flex-col gap-3 sm:flex-row">
             <input
               type="text"
               value={termino}
               onChange={(evento) => setTermino(evento.target.value)}
               placeholder="C.I. o código EXP"
-              className="min-w-72 flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm"
+              className="w-full min-w-0 flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm"
             />
             <button
               type="submit"
               disabled={buscando}
-              className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+              className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
             >
               {buscando ? 'Buscando…' : 'Buscar'}
             </button>
@@ -236,8 +236,8 @@ export default function ArchivoFisico() {
         </section>
 
         {expediente && (
-          <div className="grid gap-6 lg:grid-cols-2">
-            <section className="rounded-xl bg-white p-6 shadow-sm">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <section className="min-w-0 rounded-xl bg-white p-6 shadow-sm">
               <h2 className="text-lg font-semibold text-slate-800">
                 Registrar / actualizar ubicación
               </h2>
@@ -245,7 +245,7 @@ export default function ArchivoFisico() {
               {cargandoUbicacion ? (
                 <p className="mt-4 text-sm text-slate-500">Cargando ubicación…</p>
               ) : (
-                <form onSubmit={handleGuardarUbicacion} className="mt-4 grid gap-4 sm:grid-cols-3">
+                <form onSubmit={handleGuardarUbicacion} className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-3">
                   <label className="text-sm">
                     <span className="block text-slate-600">Gabinete</span>
                     <input
@@ -300,7 +300,7 @@ export default function ArchivoFisico() {
                   <button
                     type="submit"
                     disabled={guardandoUbicacion}
-                    className="w-fit rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:col-span-3"
+                    className="w-full min-h-11 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 xl:col-span-3 xl:w-auto xl:justify-self-start"
                   >
                     {guardandoUbicacion ? 'Guardando…' : 'Guardar Ubicación'}
                   </button>
@@ -308,7 +308,7 @@ export default function ArchivoFisico() {
               )}
             </section>
 
-            <section className="rounded-xl bg-white p-6 shadow-sm">
+            <section className="min-w-0 rounded-xl bg-white p-6 shadow-sm">
               <h2 className="text-lg font-semibold text-slate-800">Ubicación actual</h2>
 
               {cargandoUbicacion && <p className="mt-4 text-sm text-slate-500">Cargando…</p>}
@@ -349,7 +349,7 @@ export default function ArchivoFisico() {
                           'noopener,noreferrer'
                         )
                       }
-                      className="mt-3 rounded-md bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-900"
+                      className="mt-3 w-full rounded-md bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-900 sm:w-auto"
                     >
                       Imprimir Etiqueta
                     </button>
@@ -357,7 +357,7 @@ export default function ArchivoFisico() {
                       type="button"
                       disabled={ubicacion.estado === 'PRESTADO'}
                       onClick={() => setModalAbierto(true)}
-                      className="mt-3 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                      className="mt-3 w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
                     >
                       Registrar Préstamo
                     </button>
@@ -374,21 +374,22 @@ export default function ArchivoFisico() {
         )}
 
         {expediente && (
-          <section className="overflow-hidden rounded-xl bg-white shadow-sm">
-            <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
+          <section className="rounded-xl bg-white shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-4 md:px-6">
               <h2 className="text-lg font-semibold text-slate-800">Historial de préstamos</h2>
               <button
                 type="button"
                 disabled={!ubicacion || ubicacion.estado === 'PRESTADO'}
                 onClick={() => setModalAbierto(true)}
-                className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
               >
                 Registrar Préstamo
               </button>
             </div>
 
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[720px] text-left text-sm">
+                <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                 <tr>
                   <th className="px-4 py-3">Responsable</th>
                   <th className="px-4 py-3">Motivo</th>
@@ -454,14 +455,15 @@ export default function ArchivoFisico() {
                     </tr>
                   ))}
               </tbody>
-            </table>
+              </table>
+            </div>
           </section>
         )}
       </main>
 
       {modalAbierto && (
-        <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-lg rounded-xl bg-white p-6 shadow-xl">
+        <div className="fixed inset-0 z-30 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/40 p-4">
+          <div className="my-auto w-full max-w-lg rounded-xl bg-white p-4 shadow-xl sm:p-6">
             <h2 className="text-xl font-bold text-slate-800">Registrar Préstamo</h2>
             <p className="mt-1 text-sm text-slate-600">
               Expediente: {expediente?.codigo_expediente ?? '—'}
@@ -500,18 +502,18 @@ export default function ArchivoFisico() {
                 />
               </label>
 
-              <div className="flex justify-end gap-2">
+              <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
                 <button
                   type="button"
                   onClick={() => setModalAbierto(false)}
-                  className="rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-100"
+                  className="w-full rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-100 sm:w-auto"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={registrandoPrestamo}
-                  className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                  className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
                 >
                   {registrandoPrestamo ? 'Registrando…' : 'Registrar Préstamo'}
                 </button>

@@ -2,6 +2,7 @@
 
 export const buscarPorCi = (ci) => api.get(`/expedientes/buscar/${encodeURIComponent(ci)}`).then((r) => r.data.expediente);
 export const confirmarExpediente = (data) => api.post('/expedientes/confirmar', data).then((r) => r.data);
+export const getOpcionesVentanilla = () => api.get('/ventanilla/catalogo').then((r) => r.data);
 export const getExpediente = (id) => api.get(`/expedientes/${id}`).then((r) => r.data.expediente);
 export const getDocumentos = (id) => api.get(`/expedientes/${id}/documentos`).then((r) => r.data);
 export const marcarDocumentoRecibido = (id, recibido_fisico) =>

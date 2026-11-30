@@ -8,6 +8,7 @@ use App\Models\Expediente;
 use App\Models\Formulario;
 use App\Models\OrdenPago;
 use App\Models\UbicacionArchivo;
+use App\Support\RequisitosSnapshot;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -130,11 +131,9 @@ class SeguimientoController extends Controller
             ->where('estado', 'APROBADO')
             ->exists();
 
-        $requisitosRequeridos = $expediente->tipoTramite
-            ? $expediente->tipoTramite->requisitos->filter(
-                fn ($requisito) => $requisito->obligatorio && $requisito->activo
-            )
-            : collect();
+        $requisitosRequeridos = RequisitosSnapshot::requisitos($expediente)->filter(
+            fn ($requisito) => $requisito['obligatorio'] && $requisito['activo']
+        );
 
         $idsRequeridos = $requisitosRequeridos->pluck('id_requisito')->all();
         $documentos = $expediente->documentos()->get();
@@ -149,7 +148,7 @@ class SeguimientoController extends Controller
         $documentosOk = $requisitosRequeridos->isEmpty()
             || (! $hayDocumentosPendientes
                 && $requisitosRequeridos->every(
-                    fn ($requisito) => $documentosPorRequisito->get($requisito->id_requisito)?->estado === 'VALIDADO'
+                    fn ($requisito) => $documentosPorRequisito->get($requisito['id_requisito'])?->estado === 'VALIDADO'
                 ));
 
         $pagosOk = OrdenPago::where('id_expediente', $expediente->id_expediente)

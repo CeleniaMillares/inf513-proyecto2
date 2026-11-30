@@ -3,13 +3,15 @@ import api from './api';
 const opcionesFormData = { headers: { 'Content-Type': undefined } };
 
 export async function getUsuarios() {
-  const { data } = await api.get('/usuarios');
-  return data.usuarios ?? [];
+  const response = await api.get('/usuarios');
+  console.log('[usuarioService] GET /api/usuarios response.data', response.data);
+  return response;
 }
 
 export async function getRoles() {
-  const { data } = await api.get('/roles');
-  return data.roles ?? [];
+  const response = await api.get('/roles');
+  console.log('[usuarioService] GET /api/roles response.data', response.data);
+  return response;
 }
 
 export async function crearRol(payload) {

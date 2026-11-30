@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Sidebar from '../../components/layout/Sidebar';
-import { actualizarPostulante, crearPostulante, getPostulantes } from '../../services/postulanteService';
+import { actualizarPostulante, getPostulantes } from '../../services/postulanteService';
+import { confirmarExpediente, getOpcionesVentanilla } from '../../services/expedienteService';
 
 function mensajeBackend(error, porDefecto) {
   const data = error?.response?.data;
@@ -19,6 +20,9 @@ const formularioVacio = {
   email: '',
   telefono: '',
   colegio_procedencia: '',
+  id_carrera: '',
+  id_gestion: '',
+  id_tipo_tramite: '',
 };
 
 export default function GestionPostulantes() {
@@ -27,10 +31,12 @@ export default function GestionPostulantes() {
   const [pagina, setPagina] = useState(1);
   const [postulantes, setPostulantes] = useState([]);
   const [paginacion, setPaginacion] = useState(null);
+  const [catalogo, setCatalogo] = useState({ carreras: [], gestiones: [], tipos_tramite: [] });
   const [cargando, setCargando] = useState(true);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState('');
   const [mensaje, setMensaje] = useState('');
+  const [codigoGenerado, setCodigoGenerado] = useState('');
   const [modal, setModal] = useState({ open: false, postulante: null });
   const [form, setForm] = useState(formularioVacio);
 
@@ -48,9 +54,23 @@ export default function GestionPostulantes() {
     }
   }, []);
 
+  const cargarCatalogo = useCallback(async () => {
+    try {
+      const opciones = await getOpcionesVentanilla();
+      setCatalogo({
+        carreras: opciones.carreras ?? [],
+        gestiones: opciones.gestiones ?? [],
+        tipos_tramite: opciones.tipos_tramite ?? [],
+      });
+    } catch (err) {
+      setError(mensajeBackend(err, 'No se pudo cargar el catálogo de ventanilla.'));
+    }
+  }, []);
+
   useEffect(() => {
     cargar('', 1);
-  }, [cargar]);
+    cargarCatalogo();
+  }, [cargar, cargarCatalogo]);
 
   const handleBuscar = (evento) => {
     evento.preventDefault();
@@ -58,6 +78,7 @@ export default function GestionPostulantes() {
     setTerminoAplicado(valor);
     setPagina(1);
     setMensaje('');
+    setCodigoGenerado('');
     cargar(valor, 1);
   };
 
@@ -69,6 +90,7 @@ export default function GestionPostulantes() {
 
   const abrirEdicion = (postulante) => {
     setForm({
+      ...formularioVacio,
       ci: postulante.ci ?? '',
       nombres: postulante.nombres ?? '',
       apellidos: postulante.apellidos ?? '',
@@ -95,22 +117,35 @@ export default function GestionPostulantes() {
 
     const esNuevo = !modal.postulante;
     const datosEdicion = { ...form };
-    delete datosEdicion.ci;
+    ['ci', 'id_carrera', 'id_gestion', 'id_tipo_tramite'].forEach((campo) => delete datosEdicion[campo]);
 
     setGuardando(true);
     setError('');
     setMensaje('');
+    setCodigoGenerado('');
 
     try {
       let respuesta;
       if (esNuevo) {
-        respuesta = await crearPostulante(form);
+        respuesta = await confirmarExpediente({
+          ci: form.ci,
+          nombres: form.nombres,
+          apellidos: form.apellidos,
+          email: form.email || null,
+          telefono: form.telefono || null,
+          colegio_procedencia: form.colegio_procedencia || null,
+          id_carrera: form.id_carrera,
+          id_gestion: form.id_gestion,
+          id_tipo_tramite: form.id_tipo_tramite,
+        });
+        setMensaje('Expediente generado correctamente.');
+        setCodigoGenerado(respuesta.expediente?.codigo_expediente ?? '');
       } else {
         respuesta = await actualizarPostulante(modal.postulante.id_postulante, datosEdicion);
+        setMensaje(respuesta.mensaje ?? 'Datos del postulante actualizados correctamente.');
       }
 
       cerrarModal();
-      setMensaje(respuesta.mensaje ?? 'Postulante guardado correctamente.');
 
       if (esNuevo) {
         setBusqueda('');
@@ -130,7 +165,7 @@ export default function GestionPostulantes() {
   return (
     <div className="flex-1 bg-slate-100 flex">
       <Sidebar />
-      <main className="flex-1 p-8 space-y-6">
+      <main className="min-w-0 flex-1 space-y-6 p-4 md:p-8">
         <div className="rounded-xl bg-white p-6 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
@@ -142,7 +177,7 @@ export default function GestionPostulantes() {
             <button
               type="button"
               onClick={abrirNuevo}
-              className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+              className="w-full min-h-11 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 sm:w-auto"
             >
               Nuevo Postulante
             </button>
@@ -153,23 +188,30 @@ export default function GestionPostulantes() {
           <div className="rounded-xl bg-green-100 p-4 text-sm text-green-700">{mensaje}</div>
         )}
 
+        {codigoGenerado && (
+          <div className="rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800">
+            <span className="block text-xs font-semibold uppercase tracking-wide">Código de expediente generado</span>
+            <strong className="mt-1 block text-xl">{codigoGenerado}</strong>
+          </div>
+        )}
+
         {error && (
           <div className="rounded-xl bg-red-100 p-4 text-sm text-red-700">{error}</div>
         )}
 
         <section className="rounded-xl bg-white p-6 shadow-sm">
-          <form onSubmit={handleBuscar} className="flex flex-wrap gap-3">
+          <form onSubmit={handleBuscar} className="flex flex-col gap-3 sm:flex-row">
             <input
               type="search"
               value={busqueda}
               onChange={(evento) => setBusqueda(evento.target.value)}
               placeholder="C.I., nombres o apellidos"
               aria-label="Buscar postulantes"
-              className="min-w-72 flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm"
+              className="w-full min-w-0 flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm"
             />
             <button
               type="submit"
-              className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+              className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 sm:w-auto"
             >
               Buscar
             </button>
@@ -177,7 +219,7 @@ export default function GestionPostulantes() {
         </section>
 
         <div className="overflow-x-auto rounded-xl bg-white shadow-sm">
-          <table className="w-full text-left text-sm">
+          <table className="w-full min-w-[640px] text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase text-slate-500">
               <tr>
                 <th className="px-4 py-3">C.I.</th>
@@ -261,15 +303,17 @@ export default function GestionPostulantes() {
       </main>
 
       {modal.open && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-lg rounded-xl bg-white p-6 shadow-xl">
+        <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/40 p-4">
+          <div className="my-auto w-full max-w-lg rounded-xl bg-white p-4 shadow-xl sm:p-6">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h2 className="text-xl font-bold text-slate-800">
                   {modal.postulante ? 'Editar postulante' : 'Nuevo Postulante'}
                 </h2>
                 <p className="mt-1 text-sm text-slate-600">
-                  {modal.postulante ? `C.I. ${modal.postulante.ci}` : 'Registre los datos personales del postulante.'}
+                  {modal.postulante
+                    ? `C.I. ${modal.postulante.ci}`
+                    : 'Registre los datos personales y genere su expediente.'}
                 </p>
               </div>
               <button
@@ -282,7 +326,7 @@ export default function GestionPostulantes() {
               </button>
             </div>
 
-            <form onSubmit={guardar} className="mt-5 grid gap-4 md:grid-cols-2">
+            <form onSubmit={guardar} className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
               <label className="text-sm">
                 <span className="block text-slate-600">C.I. *</span>
                 <input
@@ -311,7 +355,7 @@ export default function GestionPostulantes() {
                   className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2"
                 />
               </label>
-              <label className="text-sm md:col-span-2">
+              <label className="text-sm">
                 <span className="block text-slate-600">Correo electrónico</span>
                 <input
                   type="email"
@@ -332,23 +376,80 @@ export default function GestionPostulantes() {
                 <span className="block text-slate-600">Colegio de procedencia</span>
                 <input
                   value={form.colegio_procedencia}
-                  onChange={(evento) => setForm((actual) => ({ ...actual, colegio_procedencia: evento.target.value }))}
+                  onChange={(evento) =>
+                    setForm((actual) => ({ ...actual, colegio_procedencia: evento.target.value }))
+                  }
                   className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2"
                 />
               </label>
 
-              <div className="flex justify-end gap-2 md:col-span-2">
+              {!modal.postulante && (
+                <>
+                  <label className="text-sm">
+                    <span className="block text-slate-600">Carrera *</span>
+                    <select
+                      required
+                      value={form.id_carrera}
+                      onChange={(evento) => setForm((actual) => ({ ...actual, id_carrera: evento.target.value }))}
+                      className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2"
+                    >
+                      <option value="">Seleccione una carrera</option>
+                      {catalogo.carreras.map((carrera) => (
+                        <option key={carrera.id_carrera} value={carrera.id_carrera}>
+                          {carrera.nombre}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="text-sm">
+                    <span className="block text-slate-600">Gestión *</span>
+                    <select
+                      required
+                      value={form.id_gestion}
+                      onChange={(evento) => setForm((actual) => ({ ...actual, id_gestion: evento.target.value }))}
+                      className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2"
+                    >
+                      <option value="">Seleccione una gestión</option>
+                      {catalogo.gestiones.map((gestion) => (
+                        <option key={gestion.id_gestion} value={gestion.id_gestion}>
+                          {gestion.nombre}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="text-sm md:col-span-2">
+                    <span className="block text-slate-600">Tipo de trámite *</span>
+                    <select
+                      required
+                      value={form.id_tipo_tramite}
+                      onChange={(evento) =>
+                        setForm((actual) => ({ ...actual, id_tipo_tramite: evento.target.value }))
+                      }
+                      className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2"
+                    >
+                      <option value="">Seleccione un tipo de trámite</option>
+                      {catalogo.tipos_tramite.map((tipo) => (
+                        <option key={tipo.id_tipo_tramite} value={tipo.id_tipo_tramite}>
+                          {tipo.nombre}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </>
+              )}
+
+              <div className="flex flex-col gap-2 sm:flex-row sm:justify-end md:col-span-2">
                 <button
                   type="button"
                   onClick={cerrarModal}
-                  className="rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-100"
+                  className="w-full min-h-11 rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-100 sm:w-auto"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={guardando}
-                  className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                  className="w-full min-h-11 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
                 >
                   {guardando ? 'Guardando…' : 'Guardar'}
                 </button>

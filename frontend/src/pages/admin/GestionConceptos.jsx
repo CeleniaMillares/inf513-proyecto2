@@ -155,7 +155,7 @@ export default function GestionConceptos() {
     <div className="flex min-h-screen bg-slate-100">
       <Sidebar />
 
-      <main className="flex-1 space-y-6 p-8">
+      <main className="min-w-0 flex-1 space-y-6 p-4 md:p-8">
         <header className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white p-6 shadow-sm">
           <div>
             <h1 className="text-2xl font-bold text-slate-800">Conceptos de Pago</h1>
@@ -166,7 +166,7 @@ export default function GestionConceptos() {
           <button
             type="button"
             onClick={abrirNuevo}
-            className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+            className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 sm:w-auto"
           >
             Nuevo concepto
           </button>
@@ -178,9 +178,10 @@ export default function GestionConceptos() {
 
         {error && <div className="rounded-xl bg-red-100 p-4 text-sm text-red-700">{error}</div>}
 
-        <section className="overflow-hidden rounded-xl bg-white shadow-sm">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+        <section className="rounded-xl bg-white shadow-sm">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[560px] text-left text-sm">
+              <thead className="bg-slate-50 text-xs uppercase text-slate-500">
               <tr>
                 <th className="px-4 py-3">Concepto</th>
                 <th className="px-4 py-3">Monto</th>
@@ -256,15 +257,16 @@ export default function GestionConceptos() {
                   </tr>
                 ))}
             </tbody>
-          </table>
+            </table>
+          </div>
         </section>
       </main>
 
       {modalAbierto && (
-        <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 p-4">
+        <div className="fixed inset-0 z-30 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/40 p-4">
           <form
             onSubmit={handleSubmit}
-            className="w-full max-w-lg rounded-xl bg-white p-6 shadow-xl"
+            className="my-auto w-full max-w-lg rounded-xl bg-white p-4 shadow-xl sm:p-6"
           >
             <h2 className="text-xl font-bold text-slate-800">
               {editando ? 'Editar concepto de pago' : 'Nuevo concepto de pago'}
@@ -315,18 +317,18 @@ export default function GestionConceptos() {
               {error && <p className="text-sm text-red-600">{error}</p>}
             </div>
 
-            <div className="mt-6 flex justify-end gap-2">
+            <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-end">
               <button
                 type="button"
                 onClick={() => setModalAbierto(false)}
-                className="rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-100"
+                className="w-full min-h-11 rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-100 sm:w-auto"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
                 disabled={guardando}
-                className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                className="w-full min-h-11 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
               >
                 {guardando ? 'Guardando…' : 'Guardar'}
               </button>

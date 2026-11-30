@@ -60,13 +60,13 @@ export default function AppRoutes() {
         <Route element={<AdminLayout />}>
           <Route path="/admin/catalogo" element={<Catalogo />} />
           <Route path="/admin/conceptos" element={<GestionConceptos />} />
-          <Route path="/admin/postulantes" element={<GestionPostulantes />} />
         </Route>
       </Route>
 
       <Route element={<ProtectedRoute requiredPermiso="ver_ventanilla" />}>
         <Route element={<AdminLayout />}>
           <Route path="/admin/ventanilla" element={<VentanillaRapida />} />
+          <Route path="/admin/postulantes" element={<GestionPostulantes />} />
           <Route path="/admin/cotejo/:id" element={<CotejoDocumentos />} />
           <Route path="/admin/archivo" element={<ArchivoFisico />} />
           <Route path="/admin/seguimiento" element={<Seguimiento />} />

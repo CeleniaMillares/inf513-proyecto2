@@ -303,7 +303,7 @@ export default function GestionPagos() {
   return (
     <div className="flex-1 bg-slate-100 flex">
       <Sidebar />
-      <main className="flex-1 p-8 space-y-6">
+      <main className="min-w-0 flex-1 space-y-6 p-4 md:p-8">
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white p-6 shadow-sm">
           <div>
             <h1 className="text-2xl font-bold text-slate-800">Gestión de Pagos y Recibos</h1>
@@ -315,7 +315,7 @@ export default function GestionPagos() {
             <button
               type="button"
               onClick={abrirModalConceptos}
-              className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+              className="w-full min-h-11 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 sm:w-auto"
             >
               Gestionar Conceptos
             </button>
@@ -343,14 +343,14 @@ export default function GestionPagos() {
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="rounded-md bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-900"
+                  className="w-full min-h-11 rounded-md bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-900 md:w-auto"
                 >
                   Imprimir Orden
                 </button>
                 <button
                   type="button"
                   onClick={() => descargarOrdenPdf(ordenParaImprimir.id_orden_pago)}
-                  className="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                  className="w-full min-h-11 rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 md:w-auto"
                 >
                   Descargar PDF
                 </button>
@@ -363,19 +363,19 @@ export default function GestionPagos() {
 
         <section className="rounded-xl bg-white p-6 shadow-sm">
           <h2 className="text-lg font-semibold text-slate-800">Buscar expediente</h2>
-          <form onSubmit={handleBuscar} className="mt-4 flex flex-wrap gap-3">
+          <form onSubmit={handleBuscar} className="mt-4 flex flex-col gap-3 sm:flex-row">
             <input
               type="search"
               value={termino}
               onChange={(evento) => setTermino(evento.target.value)}
               placeholder="C.I. o código EXP (ej. EXP-2026-0001)"
-              className="min-w-72 flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm"
+              className="w-full min-w-0 flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm"
               aria-label="Buscar expediente"
             />
             <button
               type="submit"
               disabled={buscando}
-              className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+              className="w-full min-h-11 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
             >
               {buscando ? 'Buscando…' : 'Buscar'}
             </button>
@@ -408,7 +408,7 @@ export default function GestionPagos() {
 
         <section className="rounded-xl bg-white p-6 shadow-sm">
           <h2 className="text-lg font-semibold text-slate-800">Registrar Recibo</h2>
-          <form onSubmit={handleRegistrarRecibo} className="mt-4 grid gap-4 md:grid-cols-4">
+          <form onSubmit={handleRegistrarRecibo} className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <label className="text-sm">
               <span className="block text-slate-600">Orden de pago</span>
               <select
@@ -475,16 +475,17 @@ export default function GestionPagos() {
             <button
               type="submit"
               disabled={registrando}
-              className="md:col-span-4 w-fit rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+              className="w-full min-h-11 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 xl:col-span-4 xl:w-auto xl:justify-self-start"
             >
               {registrando ? 'Registrando…' : 'Registrar Recibo'}
             </button>
           </form>
         </section>
 
-        <div className="overflow-hidden rounded-xl bg-white shadow-sm">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+        <div className="rounded-xl bg-white shadow-sm">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[760px] text-left text-sm">
+              <thead className="bg-slate-50 text-xs uppercase text-slate-500">
               <tr>
                 <th className="px-4 py-3">Orden</th>
                 <th className="px-4 py-3">Expediente</th>
@@ -569,13 +570,14 @@ export default function GestionPagos() {
                   </tr>
                 ))}
             </tbody>
-          </table>
+            </table>
+          </div>
         </div>
       </main>
 
       {modalConceptosAbierto && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-3xl rounded-xl bg-white p-6 shadow-xl">
+        <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/40 p-4">
+          <div className="my-auto w-full max-w-3xl rounded-xl bg-white p-4 shadow-xl sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h2 className="text-xl font-bold text-slate-800">
@@ -588,7 +590,7 @@ export default function GestionPagos() {
               <button
                 type="button"
                 onClick={() => setModalConceptosAbierto(false)}
-                className="rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-100"
+                className="w-full min-h-11 shrink-0 rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-100 sm:w-auto"
               >
                 Cerrar
               </button>
@@ -608,7 +610,7 @@ export default function GestionPagos() {
 
             {!formConceptoAbierto ? (
               <>
-                <div className="mt-5 flex justify-end">
+                <div className="mt-5 flex">
                   <button
                     type="button"
                     onClick={() => {
@@ -617,14 +619,14 @@ export default function GestionPagos() {
                       setMensajeConcepto('');
                       setFormConceptoAbierto(true);
                     }}
-                    className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+                    className="w-full min-h-11 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 sm:w-auto"
                   >
                     Nuevo Concepto
                   </button>
                 </div>
 
-                <div className="mt-4 overflow-hidden rounded-lg border border-slate-200">
-                  <table className="w-full text-left text-sm">
+                <div className="mt-4 overflow-x-auto rounded-lg border border-slate-200">
+                  <table className="w-full min-w-[520px] text-left text-sm">
                     <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                       <tr>
                         <th className="px-4 py-3">Nombre</th>
@@ -726,18 +728,18 @@ export default function GestionPagos() {
                   />
                 </label>
 
-                <div className="flex justify-end gap-2">
+                <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
                   <button
                     type="button"
                     onClick={() => setFormConceptoAbierto(false)}
-                    className="rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-100"
+                    className="w-full min-h-11 rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-100 sm:w-auto"
                   >
                     Volver
                   </button>
                   <button
                     type="submit"
                     disabled={guardandoConcepto}
-                    className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                    className="w-full min-h-11 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
                   >
                     {guardandoConcepto ? 'Guardando…' : 'Guardar'}
                   </button>
@@ -749,8 +751,8 @@ export default function GestionPagos() {
       )}
 
       {modalAbierto && (
-        <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-lg rounded-xl bg-white p-6 shadow-xl">
+        <div className="fixed inset-0 z-30 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/40 p-4">
+          <div className="my-auto w-full max-w-lg rounded-xl bg-white p-4 shadow-xl sm:p-6">
             <h2 className="text-xl font-bold text-slate-800">Generar Orden de Pago</h2>
             <p className="mt-1 text-sm text-slate-600">
               Expediente: {expediente?.codigo_expediente ?? '—'}
@@ -764,17 +766,18 @@ export default function GestionPagos() {
               {conceptos.map((concepto) => (
                 <label
                   key={concepto.id_concepto}
-                  className="flex items-center justify-between rounded-md border border-slate-200 px-3 py-2 text-sm"
+                  className="flex min-w-0 items-start justify-between gap-3 rounded-md border border-slate-200 px-3 py-2 text-sm"
                 >
-                  <span className="flex items-center gap-2">
+                  <span className="flex min-w-0 items-center gap-2">
                     <input
                       type="checkbox"
                       checked={seleccionados.includes(concepto.id_concepto)}
                       onChange={() => toggleConcepto(concepto.id_concepto)}
+                      className="shrink-0"
                     />
-                    {concepto.nombre}
+                    <span className="min-w-0 break-words">{concepto.nombre}</span>
                   </span>
-                  <span className="font-medium text-slate-700">
+                  <span className="shrink-0 font-medium text-slate-700">
                     {formatearMonto(concepto.monto)}
                   </span>
                 </label>
@@ -785,11 +788,11 @@ export default function GestionPagos() {
               Total: {formatearMonto(totalSeleccionado)}
             </p>
 
-            <div className="mt-5 flex justify-end gap-2">
+            <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:justify-end">
               <button
                 type="button"
                 onClick={() => setModalAbierto(false)}
-                className="rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-100"
+                className="w-full min-h-11 rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-100 sm:w-auto"
               >
                 Cancelar
               </button>
@@ -797,7 +800,7 @@ export default function GestionPagos() {
                 type="button"
                 disabled={generando || seleccionados.length === 0}
                 onClick={handleGenerarOrden}
-                className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                className="w-full min-h-11 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
               >
                 {generando ? 'Generando…' : 'Generar Orden'}
               </button>

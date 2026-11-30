@@ -22,7 +22,7 @@ export default function Footer() {
   }, []);
 
   return (
-    <footer className="theme-surface border-t px-6 py-3 text-xs flex flex-wrap items-center justify-between gap-2">
+    <footer className="theme-surface flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3 text-center text-xs sm:px-6 sm:text-left">
       <span>Sistema de Admisión y Registro · UAGRM FICH</span>
       <span aria-live="polite">
         {error

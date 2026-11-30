@@ -10,4 +10,4 @@
 | RF6 | CU6 | POST /api/ubicaciones | ArchivoFisico.jsx | ubicaciones_archivo |
 | RF7 | CU7 | POST /api/expedientes/cerrar | Seguimiento.jsx | expedientes, alertas |
 | RF8 | CU8 | GET /api/reportes | Reportes.jsx | auditoria, visitas |
-| RF9 | CU9 | POST /api/preregistro | PreRegistro.jsx | postulantes, formularios |
+| RF9 | CU9 | POST /api/preregistro | PreRegistro.jsx | postulantes, formularios | 

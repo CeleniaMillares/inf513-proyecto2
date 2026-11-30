@@ -13,18 +13,18 @@ export default function OrdenPagoTicket({ orden }) {
   return (
     <section
       id="orden-pago-ticket"
-      className="mx-auto mt-4 max-w-2xl rounded-lg border border-slate-300 bg-white p-8 text-slate-800 shadow-sm"
+      className="mx-auto mt-4 max-w-2xl rounded-lg border border-slate-300 bg-white p-4 text-slate-800 shadow-sm sm:p-8"
     >
       <style>{`@media print { @page { size: A4 portrait; margin: 14mm; } body * { visibility: hidden !important; } #orden-pago-ticket, #orden-pago-ticket * { visibility: visible !important; } #orden-pago-ticket { position: absolute; left: 0; top: 0; width: 100%; border: 0; box-shadow: none; } }`}</style>
 
-      <header className="flex items-start justify-between border-b-2 border-blue-700 pb-4">
-        <div>
+      <header className="flex flex-wrap items-start justify-between gap-3 border-b-2 border-blue-700 pb-4">
+        <div className="min-w-0">
           <p className="text-xl font-bold text-blue-700">FICH · UAGRM</p>
-          <p className="text-xs text-slate-500">
+          <p className="break-words text-xs text-slate-500">
             Facultad de Ingeniería en Ciencias de la Computación y Telecomunicaciones
           </p>
         </div>
-        <div className="text-right">
+        <div className="shrink-0 text-right">
           <p className="text-sm font-semibold">ORDEN DE PAGO</p>
           <p className="text-sm">{orden?.numero_orden ?? '—'}</p>
           <p className="text-xs text-slate-500">Fecha: {formatearFecha(orden?.created_at)}</p>
@@ -56,7 +56,8 @@ export default function OrdenPagoTicket({ orden }) {
       <h3 className="mt-6 text-xs font-semibold uppercase tracking-wide text-slate-500">
         Detalle de conceptos
       </h3>
-      <table className="mt-2 w-full border-collapse text-left text-sm">
+      <div className="mt-2 overflow-x-auto">
+        <table className="w-full min-w-[420px] border-collapse text-left text-sm">
         <thead>
           <tr className="border border-slate-300 bg-slate-100">
             <th className="border border-slate-300 px-3 py-2">Concepto</th>
@@ -83,13 +84,14 @@ export default function OrdenPagoTicket({ orden }) {
             </td>
           </tr>
         </tfoot>
-      </table>
+        </table>
+      </div>
 
       <p className="mt-4 text-sm text-slate-600">
         Presente esta orden en ventanilla para realizar el pago de forma presencial.
       </p>
 
-      <div className="mt-12 grid grid-cols-2 gap-10">
+      <div className="mt-12 grid grid-cols-1 gap-6 sm:grid-cols-2 sm:gap-10">
         <div>
           <div className="border-t border-slate-500 pt-2 text-xs text-slate-600">
             Firma del postulante

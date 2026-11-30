@@ -24,13 +24,17 @@ class Expediente extends Model
 
     protected $fillable = [
         'id_postulante', 'id_carrera', 'id_gestion', 'id_tipo_tramite',
-        'codigo_expediente', 'codigo_preregistro', 'origen', 'estado',
-        'fecha_registro', 'id_usuario_cierre', 'fecha_cierre',
+        'requisitos_snapshot', 'codigo_expediente', 'codigo_preregistro', 'origen',
+        'estado', 'fecha_registro', 'id_usuario_cierre', 'fecha_cierre',
     ];
 
     protected function casts(): array
     {
-        return ['fecha_registro' => 'datetime', 'fecha_cierre' => 'datetime'];
+        return [
+            'requisitos_snapshot' => 'array',
+            'fecha_registro' => 'datetime',
+            'fecha_cierre' => 'datetime',
+        ];
     }
 
     public function postulante(): BelongsTo

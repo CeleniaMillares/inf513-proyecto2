@@ -9,6 +9,7 @@ use App\Models\Formulario;
 use App\Models\Gestion;
 use App\Models\Postulante;
 use App\Models\TipoTramite;
+use App\Support\RequisitosSnapshot;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -112,6 +113,8 @@ class PreregistroController extends Controller
                 'fecha_registro' => now(),
             ]);
 
+            RequisitosSnapshot::congelar($expediente);
+
             $formulario = Formulario::create([
                 'id_expediente' => $expediente->id_expediente,
                 'datos_json' => $validated['datos_formulario'] ?? [],
@@ -127,9 +130,16 @@ class PreregistroController extends Controller
                 }
 
                 $ruta = $archivo->store('documentos/'.$expediente->id_expediente, 'public');
+                $snapshotRequisito = $this->requisitoSnapshot($expediente, $idRequisito);
                 DocumentoRecibido::updateOrCreate(
                     ['id_expediente' => $expediente->id_expediente, 'id_requisito' => $idRequisito],
-                    ['archivo_digital' => $ruta, 'estado' => 'PENDIENTE', 'recibido_fisico' => false]
+                    [
+                        'archivo_digital' => $ruta,
+                        'nombre_requisito_snapshot' => $snapshotRequisito['nombre'],
+                        'obligatorio_snapshot' => $snapshotRequisito['obligatorio'],
+                        'estado' => 'PENDIENTE',
+                        'recibido_fisico' => false,
+                    ]
                 );
             }
 
@@ -198,7 +208,7 @@ class PreregistroController extends Controller
         $documentosModelo = $expediente->documentos;
         $documentos = $documentosModelo->map(fn ($documento) => [
             'id_documento' => $documento->id_documento,
-            'nombre' => $documento->requisito?->nombre ?? 'Documento',
+            'nombre' => $documento->nombre_requisito_historico,
             'estado' => $documento->estado,
             'observacion' => $documento->observacion,
             'fecha_validacion' => optional($documento->fecha_validacion)->format('d/m/Y H:i'),
@@ -210,14 +220,14 @@ class PreregistroController extends Controller
 
         $idsDocumentados = $documentosModelo->pluck('id_requisito')->all();
 
-        foreach ($expediente->tipoTramite?->requisitos ?? collect() as $requisito) {
-            if (! $requisito->obligatorio || ! $requisito->activo || in_array($requisito->id_requisito, $idsDocumentados, true)) {
+        foreach (RequisitosSnapshot::requisitos($expediente) as $requisito) {
+            if (! $requisito['obligatorio'] || ! $requisito['activo'] || in_array($requisito['id_requisito'], $idsDocumentados, true)) {
                 continue;
             }
 
             $pendientes[] = [
                 'id_documento' => null,
-                'nombre' => $requisito->nombre,
+                'nombre' => $requisito['nombre'],
                 'estado' => 'PENDIENTE',
                 'observacion' => null,
                 'fecha_validacion' => null,
@@ -323,5 +333,25 @@ class PreregistroController extends Controller
             'ubicacion' => $ubicacion,
             'timeline' => $timeline,
         ]);
+    }
+
+    private function requisitoSnapshot(Expediente $expediente, string $idRequisito): array
+    {
+        $snapshot = collect($expediente->requisitos_snapshot ?? [])->firstWhere('id_requisito', $idRequisito);
+
+        if ($snapshot) {
+            return [
+                'nombre' => (string) ($snapshot['nombre'] ?? 'Documento'),
+                'obligatorio' => (bool) ($snapshot['obligatorio'] ?? false),
+            ];
+        }
+
+        $expediente->loadMissing('tipoTramite.requisitos');
+        $requisito = $expediente->tipoTramite?->requisitos->firstWhere('id_requisito', $idRequisito);
+
+        return [
+            'nombre' => (string) ($requisito?->nombre ?? 'Documento'),
+            'obligatorio' => (bool) ($requisito?->obligatorio ?? false),
+        ];
     }
 }

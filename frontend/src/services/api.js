@@ -1,20 +1,33 @@
 ﻿import axios from 'axios';
 
-export const API_BASE_URL = 'http://localhost:8001/api';
+export const API_BASE_URL = 'http://127.0.0.1:8001/api';
 
 const api = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 10000,
+  timeout: 30000,
   timeoutErrorMessage: 'El servidor no respondió a tiempo.',
-  withCredentials: true, // Obligatorio para enviar cookies
-  withXSRFToken: true,   // Para Axios moderno (v1.6+)
-  xsrfCookieName: 'XSRF-TOKEN',
-  xsrfHeaderName: 'X-XSRF-TOKEN',
   headers: {
     Accept: 'application/json',
     'Content-Type': 'application/json',
   },
 });
+
+const MAX_PETICIONES_ACTIVAS = 2;
+const colaPeticiones = [];
+let peticionesActivas = 0;
+
+function ejecutarSiguientePeticion() {
+  while (colaPeticiones.length > 0 && peticionesActivas < MAX_PETICIONES_ACTIVAS) {
+    const iniciar = colaPeticiones.shift();
+    peticionesActivas += 1;
+    iniciar();
+  }
+}
+
+function liberarPeticion() {
+  peticionesActivas = Math.max(0, peticionesActivas - 1);
+  ejecutarSiguientePeticion();
+}
 
 const tokenInicial = localStorage.getItem('token');
 if (tokenInicial) {
@@ -22,21 +35,35 @@ if (tokenInicial) {
 }
 
 api.interceptors.request.use(
-  (config) => {
-    const token = localStorage.getItem('token');
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    return config;
-  },
+  (config) => new Promise((resolve) => {
+    colaPeticiones.push(() => {
+      const token = localStorage.getItem('token');
+      if (token) {
+        config.headers.Authorization = `Bearer ${token}`;
+      }
+      console.log(
+        `[API] → ${config.method?.toUpperCase() ?? 'GET'} ${config.url} Authorization=${
+          token ? 'Bearer ***' : 'NO'
+        }`
+      );
+      resolve(config);
+    });
+    ejecutarSiguientePeticion();
+  }),
   (error) => Promise.reject(error)
 );
 
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    liberarPeticion();
+    return response;
+  },
   (error) => {
+    liberarPeticion();
     console.error('[API] Error de respuesta', {
       url: error.config?.url,
+      baseURL: error.config?.baseURL,
+      code: error.code,
       status: error.response?.status,
       data: error.response?.data,
       message: error.message,

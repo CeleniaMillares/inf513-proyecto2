@@ -61,7 +61,7 @@ export default function OfertaAcademica() {
   const renderSeccion = (titulo, lista) => (
     <section className="mt-8">
       <h2 className="text-xl font-semibold text-slate-800">{titulo}</h2>
-      <div className="mt-4 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+      <div className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {lista.map((carrera) => (
           <article
             key={carrera.id_carrera}
@@ -89,7 +89,7 @@ export default function OfertaAcademica() {
               <button
                 type="button"
                 onClick={() => setSeleccionada(carrera)}
-                className="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                className="w-full min-h-11 rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 md:w-auto"
               >
                 Ver requisitos
               </button>
@@ -98,7 +98,7 @@ export default function OfertaAcademica() {
                 onClick={() => preRegistrarme(carrera)}
                 disabled={cupoAgotado(carrera)}
                 title={cupoAgotado(carrera) ? 'Cupo Lleno' : undefined}
-                className="rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600"
+                className="w-full min-h-11 rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600 md:w-auto"
               >
                 Pre-Registrarme
               </button>
@@ -107,7 +107,7 @@ export default function OfertaAcademica() {
         ))}
 
         {!lista.length && (
-          <div className="rounded-xl bg-white p-8 text-center text-slate-500 shadow-sm md:col-span-2 lg:col-span-3">
+          <div className="col-span-1 rounded-xl bg-white p-6 text-center text-slate-500 shadow-sm sm:p-8 md:col-span-2 lg:col-span-3">
             No hay carreras activas en esta modalidad.
           </div>
         )}
@@ -117,8 +117,8 @@ export default function OfertaAcademica() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10">
-      <div className="rounded-xl bg-white p-6 shadow-sm">
-        <h1 className="text-3xl font-bold text-slate-800">Oferta Académica</h1>
+          <div className="rounded-xl bg-white p-5 shadow-sm sm:p-6">
+            <h1 className="text-2xl font-bold text-slate-800 sm:text-3xl">Oferta Académica</h1>
         <p className="mt-2 text-sm text-slate-600">
           Conozca las carreras activas y los requisitos que deberá presentar antes de iniciar su pre-registro.
         </p>
@@ -147,9 +147,9 @@ export default function OfertaAcademica() {
 
       {seleccionada && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4">
-          <div className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-white p-6 shadow-xl">
-            <div className="flex items-start justify-between gap-4">
-              <div>
+          <div className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-white p-5 shadow-xl sm:p-6">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
                 <span className="rounded-full bg-blue-50 px-2 py-1 text-xs font-medium text-blue-700">
                   {seleccionada.codigo}
                 </span>
@@ -164,12 +164,12 @@ export default function OfertaAcademica() {
                     {etiquetaCupo(seleccionada)}
                   </span>
                 )}
-                <h2 className="mt-2 text-2xl font-bold text-slate-800">{seleccionada.nombre}</h2>
+                <h2 className="mt-2 text-xl font-bold text-slate-800 sm:text-2xl">{seleccionada.nombre}</h2>
               </div>
               <button
                 type="button"
                 onClick={() => setSeleccionada(null)}
-                className="rounded-md px-2 py-1 text-slate-500 hover:bg-slate-100"
+                className="min-h-11 min-w-11 shrink-0 rounded-md p-2 text-slate-500 hover:bg-slate-100"
                 aria-label="Cerrar detalle"
               >
                 ✕
@@ -222,7 +222,7 @@ export default function OfertaAcademica() {
               <button
                 type="button"
                 onClick={() => setSeleccionada(null)}
-                className="rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-100"
+                className="w-full min-h-11 rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-100 md:w-auto"
               >
                 Cerrar
               </button>
@@ -231,7 +231,7 @@ export default function OfertaAcademica() {
                 onClick={() => preRegistrarme(seleccionada)}
                 disabled={cupoAgotado(seleccionada)}
                 title={cupoAgotado(seleccionada) ? 'Cupo Lleno' : undefined}
-                className="rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600"
+                className="w-full min-h-11 rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600 md:w-auto"
               >
                 Pre-Registrarme en esta carrera
               </button>

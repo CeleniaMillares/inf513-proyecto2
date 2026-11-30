@@ -14,7 +14,7 @@ class GenerarAlertaDocumento
     public function handle(DocumentoObservado $event): void
     {
         $documento = $event->documento->loadMissing(['requisito', 'expediente.postulante']);
-        $nombreRequisito = $documento->requisito?->nombre ?? 'Documento';
+        $nombreRequisito = $documento->nombre_requisito_historico;
         $motivo = $documento->observacion ? " Motivo: {$documento->observacion}" : '';
         $postulante = $documento->expediente?->postulante;
 

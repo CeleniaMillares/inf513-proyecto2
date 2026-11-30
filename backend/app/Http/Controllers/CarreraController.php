@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Auditoria;
 use App\Models\Carrera;
 use App\Models\Gestion;
 use Illuminate\Http\JsonResponse;
@@ -12,9 +13,24 @@ class CarreraController extends Controller
 {
     public function index(): JsonResponse
     {
-        $gestion = $this->gestionActiva();
+        return $this->listar(false);
+    }
 
-        $carreras = Carrera::orderBy('nombre')->get()->map(function (Carrera $carrera) use ($gestion) {
+    public function indexPublic(): JsonResponse
+    {
+        return $this->listar(true);
+    }
+
+    private function listar(bool $soloActivos): JsonResponse
+    {
+        $gestion = $this->gestionActiva();
+        $query = Carrera::query();
+
+        if ($soloActivos) {
+            $query->where('activo', true);
+        }
+
+        $carreras = $query->orderBy('nombre')->get()->map(function (Carrera $carrera) use ($gestion) {
             return array_merge(
                 $carrera->toArray(),
                 $gestion ? $carrera->cuposPara($gestion) : [
@@ -47,6 +63,14 @@ class CarreraController extends Controller
             'activo' => $validated['activo'] ?? true,
             'created_at' => now(),
         ]);
+
+        Auditoria::registrar(
+            'CREAR_CARRERA',
+            'carreras',
+            (string) $carrera->id_carrera,
+            'Carrera creada: '.$carrera->nombre,
+            $request->user()?->id_usuario
+        );
 
         if (array_key_exists('cupo_maximo', $validated)) {
             $gestion = $this->gestionActiva();
@@ -91,6 +115,14 @@ class CarreraController extends Controller
 
         $carrera->update($validated);
 
+        Auditoria::registrar(
+            'ACTUALIZAR_CARRERA',
+            'carreras',
+            (string) $carrera->id_carrera,
+            'Carrera actualizada: '.$carrera->nombre,
+            $request->user()?->id_usuario
+        );
+
         if ($request->has('cupo_maximo')) {
             $gestion = $this->gestionActiva();
             if (! $gestion) {
@@ -113,9 +145,17 @@ class CarreraController extends Controller
         ]);
     }
 
-    public function destroy(Carrera $carrera): JsonResponse
+    public function destroy(Request $request, Carrera $carrera): JsonResponse
     {
         $carrera->update(['activo' => false]);
+
+        Auditoria::registrar(
+            'DESACTIVAR_CARRERA',
+            'carreras',
+            (string) $carrera->id_carrera,
+            'Carrera desactivada: '.$carrera->nombre,
+            $request->user()?->id_usuario
+        );
 
         return response()->json(['mensaje' => 'Carrera desactivada correctamente.']);
     }

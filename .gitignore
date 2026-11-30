@@ -14,5 +14,10 @@
 .DS_Store
 Thumbs.db
 
+# Ignorar archivos del agente y docs para el repo
+.opencode-rules
+agents.md
+Docs/
+
 # Opcional: Si no quieres subir el script SQL pesado
 # database-schema.sql

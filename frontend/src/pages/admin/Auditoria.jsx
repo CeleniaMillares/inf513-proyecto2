@@ -104,7 +104,7 @@ export default function Auditoria() {
   return (
     <div className="flex-1 bg-slate-100 flex">
       <Sidebar />
-      <main className="flex-1 p-8 space-y-6">
+      <main className="min-w-0 flex-1 space-y-6 p-4 md:p-8">
         <div className="rounded-xl bg-white p-6 shadow-sm">
           <h1 className="text-2xl font-bold text-slate-800">Auditoría del Sistema</h1>
           <p className="mt-2 text-sm text-slate-600">
@@ -117,8 +117,8 @@ export default function Auditoria() {
         )}
 
         <section className="rounded-xl bg-white p-6 shadow-sm">
-          <form onSubmit={aplicarFiltros} className="grid gap-4 md:grid-cols-5 md:items-end">
-            <label className="text-sm md:col-span-2">
+          <form onSubmit={aplicarFiltros} className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5 lg:items-end">
+            <label className="text-sm sm:col-span-2 lg:col-span-2">
               <span className="block text-slate-600">Buscar</span>
               <input
                 type="search"
@@ -161,10 +161,10 @@ export default function Auditoria() {
                 ))}
               </select>
             </label>
-            <div className="flex flex-wrap gap-2 md:col-span-5">
+            <div className="flex flex-col gap-2 sm:col-span-2 sm:flex-row lg:col-span-5">
               <button
                 type="submit"
-                className="rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+                className="w-full min-h-11 rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 sm:w-auto"
               >
                 Filtrar
               </button>
@@ -172,7 +172,7 @@ export default function Auditoria() {
                 type="button"
                 onClick={descargarPdf}
                 disabled={descargandoPdf}
-                className="rounded-md border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                className="w-full min-h-11 rounded-md border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 sm:w-auto"
               >
                 {descargandoPdf ? 'Generando PDF…' : 'Descargar PDF'}
               </button>
@@ -182,7 +182,7 @@ export default function Auditoria() {
 
         <section className="overflow-hidden rounded-xl bg-white shadow-sm">
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-200 text-sm">
+              <table className="min-w-[720px] divide-y divide-slate-200 text-sm">
               <thead className="bg-slate-50">
                 <tr>
                   <th className="px-4 py-3 text-left font-semibold text-slate-600">Fecha</th>
@@ -242,12 +242,12 @@ export default function Auditoria() {
                 Mostrando {registros.length} de {paginacion.total ?? 0} registros · Página{' '}
                 {paginacion.current_page ?? 1} de {paginacion.last_page ?? 1}
               </span>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={() => cambiarPagina((paginacion.current_page ?? 1) - 1)}
                   disabled={!enlaceAnterior}
-                  className="rounded-md border border-slate-300 px-3 py-1 disabled:opacity-50"
+                  className="min-h-10 rounded-md border border-slate-300 px-3 py-1 disabled:opacity-50"
                 >
                   Anterior
                 </button>
@@ -255,7 +255,7 @@ export default function Auditoria() {
                   type="button"
                   onClick={() => cambiarPagina((paginacion.current_page ?? 1) + 1)}
                   disabled={!enlaceSiguiente}
-                  className="rounded-md border border-slate-300 px-3 py-1 disabled:opacity-50"
+                  className="min-h-10 rounded-md border border-slate-300 px-3 py-1 disabled:opacity-50"
                 >
                   Siguiente
                 </button>

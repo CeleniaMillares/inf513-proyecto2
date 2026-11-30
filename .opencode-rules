@@ -15,4 +15,4 @@ Eres un Desarrollador Full-Stack Senior. Estás construyendo un sistema bajo Arq
   ```php
   public $incrementing = false;
   protected $keyType = 'string';
-  protected $primaryKey = 'id_nombre_tabla';
+  protected $primaryKey = 'id_nombre_tabla'; 

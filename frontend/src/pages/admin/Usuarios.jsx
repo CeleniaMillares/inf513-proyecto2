@@ -12,7 +12,7 @@ import {
 } from '../../services/usuarioService';
 import { getPermisos } from '../../services/permisoService';
 
-const STORAGE_BASE_URL = 'http://localhost:8001/storage/';
+const STORAGE_BASE_URL = 'http://127.0.0.1:8001/storage/';
 
 const formularioVacio = {
   nombres: '',
@@ -38,8 +38,30 @@ function mensajeBackend(error, porDefecto) {
   return porDefecto;
 }
 
+function detalleError(error, porDefecto) {
+  const estado = error?.response?.status ?? 'SIN_RESPUESTA';
+  const mensaje = mensajeBackend(error, porDefecto);
+  const crudo = error?.response?.data
+    ? JSON.stringify(error.response.data)
+    : error?.message ?? '';
+  return `[${estado}] ${mensaje}${crudo && crudo !== mensaje ? ` → ${crudo}` : ''}`;
+}
+
 function nombreRol(usuario) {
   return usuario.rol?.nombre ?? usuario.roles?.[0]?.nombre ?? '—';
+}
+
+function extraerLista(responseData, claves = []) {
+  if (Array.isArray(responseData)) return responseData;
+
+  for (const clave of claves) {
+    if (Array.isArray(responseData?.[clave])) return responseData[clave];
+  }
+
+  if (Array.isArray(responseData?.data)) return responseData.data;
+  if (Array.isArray(responseData?.data?.data)) return responseData.data.data;
+
+  return [];
 }
 
 export default function Usuarios() {
@@ -50,6 +72,7 @@ export default function Usuarios() {
   const [guardando, setGuardando] = useState(false);
   const [desactivando, setDesactivando] = useState('');
   const [error, setError] = useState('');
+  const [errorDetalle, setErrorDetalle] = useState('');
   const [mensaje, setMensaje] = useState('');
   const [modal, setModal] = useState({ open: false, usuario: null });
   const [form, setForm] = useState(formularioVacio);
@@ -60,28 +83,74 @@ export default function Usuarios() {
 
   const cargarUsuarios = useCallback(async () => {
     setCargando(true);
+    setErrorDetalle('');
+    if (!localStorage.getItem('token')) {
+      const detalle = '[SIN_TOKEN] No hay token en localStorage. Inicie sesión nuevamente.';
+      console.error('Error al cargar usuarios:', detalle);
+      setError(detalle);
+      setErrorDetalle(detalle);
+      setCargando(false);
+      return;
+    }
     try {
-      setUsuarios(await getUsuarios());
+      const response = await getUsuarios();
+      console.log('Usuarios:', response.data);
+      const lista = extraerLista(response?.data ?? response, ['usuarios']);
+      console.log('Usuarios cargados:', lista.length);
+      setUsuarios(lista);
     } catch (err) {
-      setError(mensajeBackend(err, 'No se pudo cargar la lista de usuarios.'));
+      const detalle = detalleError(err, 'No se pudo cargar la lista de usuarios.');
+      console.error('Error al cargar usuarios:', err.response?.data || err.message, detalle);
+      setError(detalle);
+      setErrorDetalle(detalle);
     } finally {
       setCargando(false);
     }
   }, []);
 
   const cargarRoles = useCallback(async () => {
+    setErrorDetalle('');
+    if (!localStorage.getItem('token')) {
+      const detalle = '[SIN_TOKEN] No hay token en localStorage. Inicie sesión nuevamente.';
+      console.error('Error al cargar roles:', detalle);
+      setError(detalle);
+      setErrorDetalle(detalle);
+      return;
+    }
     try {
-      setRoles(await getRoles());
+      const response = await getRoles();
+      console.log('Roles:', response.data);
+      const lista = extraerLista(response?.data ?? response, ['roles']);
+      console.log('Roles cargados:', lista.length);
+      setRoles(lista);
     } catch (err) {
-      setError(mensajeBackend(err, 'No se pudo cargar la lista de roles.'));
+      const detalle = detalleError(err, 'No se pudo cargar la lista de roles.');
+      console.error('Error al cargar roles:', err.response?.data || err.message, detalle);
+      setError(detalle);
+      setErrorDetalle(detalle);
     }
   }, []);
 
   const cargarPermisos = useCallback(async () => {
+    setErrorDetalle('');
+    if (!localStorage.getItem('token')) {
+      const detalle = '[SIN_TOKEN] No hay token en localStorage. Inicie sesión nuevamente.';
+      console.error('Error al cargar permisos:', detalle);
+      setError(detalle);
+      setErrorDetalle(detalle);
+      return;
+    }
     try {
-      setPermisos(await getPermisos());
+      const response = await getPermisos();
+      console.log('Permisos:', response.data);
+      const lista = extraerLista(response?.data ?? response, ['permisos']);
+      console.log('Permisos cargados:', lista.length);
+      setPermisos(lista);
     } catch (err) {
-      setError(mensajeBackend(err, 'No se pudo cargar la lista de permisos.'));
+      const detalle = detalleError(err, 'No se pudo cargar la lista de permisos.');
+      console.error('Error al cargar permisos:', err.response?.data || err.message, detalle);
+      setError(detalle);
+      setErrorDetalle(detalle);
     }
   }, []);
 
@@ -167,6 +236,11 @@ export default function Usuarios() {
       setMensaje(respuesta.mensaje ?? 'Usuario guardado correctamente.');
       await cargarUsuarios();
     } catch (err) {
+      console.error('[Usuarios] Error al guardar usuario', {
+        status: err.response?.status,
+        data: err.response?.data,
+        message: err.message,
+      });
       setError(mensajeBackend(err, 'No se pudo guardar el usuario.'));
     } finally {
       setGuardando(false);
@@ -185,6 +259,11 @@ export default function Usuarios() {
       setMensaje(respuesta.mensaje ?? 'Usuario desactivado correctamente.');
       await cargarUsuarios();
     } catch (err) {
+      console.error('[Usuarios] Error al desactivar usuario', {
+        status: err.response?.status,
+        data: err.response?.data,
+        message: err.message,
+      });
       setError(mensajeBackend(err, 'No se pudo desactivar el usuario.'));
     } finally {
       setDesactivando('');
@@ -239,6 +318,11 @@ export default function Usuarios() {
       setMensaje(respuesta.mensaje ?? 'Rol eliminado correctamente.');
       await cargarRoles();
     } catch (err) {
+      console.error('[Usuarios] Error al eliminar rol', {
+        status: err.response?.status,
+        data: err.response?.data,
+        message: err.message,
+      });
       setError(mensajeBackend(err, 'No se pudo eliminar el rol.'));
     }
   };
@@ -246,26 +330,29 @@ export default function Usuarios() {
   return (
     <div className="flex-1 bg-slate-100 flex">
       <Sidebar />
-      <main className="flex-1 p-8 space-y-6">
+      <main className="min-w-0 flex-1 space-y-6 p-4 md:p-8">
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white p-6 shadow-sm">
           <div>
             <h1 className="text-2xl font-bold text-slate-800">Gestión de Usuarios</h1>
             <p className="mt-2 text-sm text-slate-600">
               Administre usuarios, roles asignados y estado de acceso al sistema.
             </p>
+            {errorDetalle && (
+              <p className="mt-2 text-sm font-medium text-red-600">{errorDetalle}</p>
+            )}
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
             <button
               type="button"
               onClick={() => setVerRoles((actual) => !actual)}
-              className="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+              className="w-full min-h-11 rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 sm:w-auto"
             >
               {verRoles ? 'Ocultar Roles' : 'Gestionar Roles'}
             </button>
             <button
               type="button"
               onClick={abrirNuevo}
-              className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+              className="w-full min-h-11 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 sm:w-auto"
             >
               Nuevo Usuario
             </button>
@@ -291,7 +378,7 @@ export default function Usuarios() {
               </div>
             </div>
 
-            <form onSubmit={guardarRol} className="mt-5 grid gap-4 md:grid-cols-[1fr,2fr,auto] md:items-end">
+            <form onSubmit={guardarRol} className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2 md:items-end xl:grid-cols-[1fr,2fr,auto]">
               <label className="text-sm">
                 <span className="block text-slate-600">Nombre *</span>
                 <input
@@ -311,9 +398,9 @@ export default function Usuarios() {
                   className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2"
                 />
               </label>
-              <fieldset className="text-sm md:col-span-3">
+              <fieldset className="text-sm md:col-span-2 xl:col-span-3">
                 <legend className="text-slate-600">Permisos</legend>
-                <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
                   {permisos.map((permiso) => (
                     <label key={permiso.id_permiso} className="flex items-start gap-2 rounded-md border border-slate-200 p-2">
                       <input
@@ -336,7 +423,7 @@ export default function Usuarios() {
                   {!permisos.length && <span className="text-slate-500">No hay permisos disponibles.</span>}
                 </div>
               </fieldset>
-              <div className="flex gap-2 md:col-span-3">
+              <div className="flex flex-col gap-2 sm:col-span-2 sm:flex-row xl:col-span-3">
                 {rolEditando && (
                   <button
                     type="button"
@@ -344,7 +431,7 @@ export default function Usuarios() {
                       setRolEditando(null);
                       setRolForm(rolVacio);
                     }}
-                    className="rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-100"
+                    className="w-full rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-100 sm:w-auto"
                   >
                     Cancelar
                   </button>
@@ -352,7 +439,7 @@ export default function Usuarios() {
                 <button
                   type="submit"
                   disabled={guardandoRol}
-                  className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                  className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
                 >
                   {guardandoRol ? 'Guardando…' : rolEditando ? 'Actualizar' : 'Crear Rol'}
                 </button>
@@ -360,7 +447,7 @@ export default function Usuarios() {
             </form>
 
             <div className="mt-5 overflow-x-auto">
-              <table className="w-full text-left text-sm">
+              <table className="w-full min-w-[720px] text-left text-sm">
                 <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                   <tr>
                     <th className="px-4 py-3">Nombre</th>
@@ -416,7 +503,7 @@ export default function Usuarios() {
         )}
 
         <div className="overflow-x-auto rounded-xl bg-white shadow-sm">
-          <table className="w-full text-left text-sm">
+          <table className="w-full min-w-[720px] text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase text-slate-500">
               <tr>
                 <th className="px-4 py-3">Nombres</th>
@@ -490,10 +577,10 @@ export default function Usuarios() {
       </main>
 
       {modal.open && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-xl rounded-xl bg-white p-6 shadow-xl">
-            <div className="flex items-start justify-between gap-4">
-              <div>
+        <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/40 p-4">
+          <div className="my-auto w-full max-w-xl rounded-xl bg-white p-4 shadow-xl sm:p-6">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="min-w-0">
                 <h2 className="text-xl font-bold text-slate-800">
                   {modal.usuario ? 'Editar usuario' : 'Nuevo Usuario'}
                 </h2>
@@ -506,14 +593,14 @@ export default function Usuarios() {
               <button
                 type="button"
                 onClick={cerrarModal}
-                className="rounded-md px-2 py-1 text-slate-500 hover:bg-slate-100"
+                className="min-h-11 min-w-11 shrink-0 rounded-md p-2 text-slate-500 hover:bg-slate-100"
                 aria-label="Cerrar"
               >
                 ✕
               </button>
             </div>
 
-            <form onSubmit={guardar} className="mt-5 grid gap-4 md:grid-cols-2">
+            <form onSubmit={guardar} className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
               <label className="text-sm">
                 <span className="block text-slate-600">Nombres *</span>
                 <input
@@ -612,18 +699,18 @@ export default function Usuarios() {
                 Usuario activo
               </label>
 
-              <div className="flex justify-end gap-2 md:col-span-2">
+              <div className="flex flex-col gap-2 sm:flex-row sm:justify-end md:col-span-2">
                 <button
                   type="button"
                   onClick={cerrarModal}
-                  className="rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-100"
+                  className="w-full rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-100 sm:w-auto"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={guardando}
-                  className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                  className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
                 >
                   {guardando ? 'Guardando…' : 'Guardar'}
                 </button>

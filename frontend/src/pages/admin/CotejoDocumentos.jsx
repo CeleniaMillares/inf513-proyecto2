@@ -119,8 +119,8 @@ export default function CotejoDocumentos() {
   return (
     <div className="flex-1 bg-slate-100 flex">
       <Sidebar />
-      <main className="flex-1 p-8">
-        <div className="bg-white rounded-xl shadow-sm p-6">
+      <main className="min-w-0 flex-1 p-4 md:p-8">
+        <div className="rounded-xl bg-white p-4 shadow-sm sm:p-6">
           <h1 className="text-2xl font-bold text-slate-800">Cotejo de Documentos</h1>
           <p className="text-slate-500 text-sm mb-4">Expediente: {expediente?.codigo_expediente || id || '-'}</p>
 
@@ -135,7 +135,7 @@ export default function CotejoDocumentos() {
               type="button"
               onClick={aprobar}
               disabled={procesando === 'formulario'}
-              className="mb-4 px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 disabled:opacity-60"
+              className="mb-4 w-full min-h-11 rounded-md bg-indigo-600 px-4 py-2 text-white hover:bg-indigo-700 disabled:opacity-60 sm:w-auto"
             >
               {procesando === 'formulario' ? 'Aprobando...' : 'Aprobar formulario'}
             </button>
@@ -156,7 +156,7 @@ export default function CotejoDocumentos() {
             <p className="text-slate-500">Cargando...</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full min-w-[640px] text-sm">
                 <thead>
                   <tr className="text-left border-b bg-slate-50">
                     <th className="p-3">Requisito</th>
@@ -171,9 +171,9 @@ export default function CotejoDocumentos() {
                   {documentos.map((doc) => (
                     <tr key={doc.id_documento} className="border-b">
                       <td className="p-3">
-                        <div className="font-medium">{doc.requisito?.nombre}</div>
+                        <div className="font-medium">{doc.nombre_requisito ?? doc.requisito?.nombre}</div>
                         <div className="text-xs text-slate-500">
-                          {doc.requisito?.obligatorio ? 'Obligatorio' : 'Opcional'}
+                          {(doc.obligatorio_requisito ?? doc.requisito?.obligatorio) ? 'Obligatorio' : 'Opcional'}
                         </div>
                       </td>
                       <td className="p-3">
@@ -189,7 +189,7 @@ export default function CotejoDocumentos() {
                       </td>
                       <td className="p-3 text-xs">
                         {doc.archivo_digital ? (
-                          <span className="text-blue-700">{doc.archivo_digital.split('/').pop()}</span>
+                          <span className="break-all text-blue-700">{doc.archivo_digital.split('/').pop()}</span>
                         ) : (
                           <span className="text-slate-400">Sin archivo</span>
                         )}
@@ -202,12 +202,13 @@ export default function CotejoDocumentos() {
                         </span>
                       </td>
                       <td className="p-3 text-slate-600">{doc.observacion || '-'}</td>
-                      <td className="p-3 space-x-2">
+                      <td className="p-3">
+                        <div className="flex flex-wrap gap-2">
                         <button
                           type="button"
                           onClick={() => validar(doc)}
                           disabled={procesando === doc.id_documento}
-                          className="px-3 py-1.5 bg-green-600 text-white rounded hover:bg-green-700 disabled:opacity-60"
+                          className="min-h-10 rounded bg-green-600 px-3 py-1.5 text-white hover:bg-green-700 disabled:opacity-60"
                         >
                           Validar
                         </button>
@@ -215,10 +216,11 @@ export default function CotejoDocumentos() {
                           type="button"
                           onClick={() => abrirObservar(doc)}
                           disabled={procesando === doc.id_documento}
-                          className="px-3 py-1.5 bg-amber-600 text-white rounded hover:bg-amber-700 disabled:opacity-60"
+                          className="min-h-10 rounded bg-amber-600 px-3 py-1.5 text-white hover:bg-amber-700 disabled:opacity-60"
                         >
                           Observar
                         </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -237,10 +239,10 @@ export default function CotejoDocumentos() {
       </main>
 
       {modal.open && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-6">
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/40 p-4">
+          <div className="my-auto w-full max-w-md rounded-xl bg-white p-4 shadow-xl sm:p-6">
             <h3 className="text-lg font-semibold mb-2">Observar documento</h3>
-            <p className="text-sm text-slate-600 mb-3">{modal.doc?.requisito?.nombre}</p>
+            <p className="text-sm text-slate-600 mb-3">{modal.doc?.nombre_requisito ?? modal.doc?.requisito?.nombre}</p>
             <textarea
               className="w-full border border-slate-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
               rows={4}
@@ -248,15 +250,15 @@ export default function CotejoDocumentos() {
               value={modal.motivo}
               onChange={(e) => setModal((m) => ({ ...m, motivo: e.target.value }))}
             />
-            <div className="mt-4 flex justify-end gap-2">
-              <button type="button" onClick={cerrarModal} className="px-4 py-2 border rounded-md">
+            <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:justify-end">
+              <button type="button" onClick={cerrarModal} className="w-full min-h-11 rounded-md border px-4 py-2 sm:w-auto">
                 Cancelar
               </button>
               <button
                 type="button"
                 onClick={confirmarObservar}
                 disabled={procesando === modal.doc?.id_documento}
-                className="px-4 py-2 bg-amber-600 text-white rounded-md disabled:opacity-60"
+                className="w-full min-h-11 rounded-md bg-amber-600 px-4 py-2 text-white disabled:opacity-60 sm:w-auto"
               >
                 {procesando === modal.doc?.id_documento ? 'Guardando...' : 'Observar'}
               </button>

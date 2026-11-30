@@ -76,7 +76,6 @@ export function AuthProvider({ children }) {
   }, []);
 
   const login = useCallback(async (ci, password) => {
-    await api.get('/sanctum/csrf-cookie', { baseURL: 'http://localhost:8001' });
     const response = await api.post('/login', { ci, password });
     const { token: newToken, usuario, rol, permisos: permisosLogin } = response.data;
 

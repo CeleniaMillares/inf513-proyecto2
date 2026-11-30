@@ -138,7 +138,7 @@ export default function Seguimiento() {
     <div className="flex min-h-screen bg-slate-100">
       <Sidebar />
 
-      <main className="flex-1 space-y-6 p-8">
+      <main className="min-w-0 flex-1 space-y-6 p-4 md:p-8">
         <header>
           <h1 className="text-2xl font-bold text-slate-800">Seguimiento y Cierre</h1>
           <p className="mt-1 text-sm text-slate-600">
@@ -160,18 +160,18 @@ export default function Seguimiento() {
 
         <section className="rounded-xl bg-white p-6 shadow-sm">
           <h2 className="text-lg font-semibold text-slate-800">Buscar expediente</h2>
-          <form onSubmit={handleBuscar} className="mt-4 flex flex-wrap gap-3">
+          <form onSubmit={handleBuscar} className="mt-4 flex flex-col gap-3 sm:flex-row">
             <input
               type="text"
               value={termino}
               onChange={(evento) => setTermino(evento.target.value)}
               placeholder="C.I. o código EXP"
-              className="min-w-72 flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm"
+              className="w-full min-w-0 flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm"
             />
             <button
               type="submit"
               disabled={buscando}
-              className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+              className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
             >
               {buscando ? 'Buscando…' : 'Buscar'}
             </button>
@@ -204,7 +204,7 @@ export default function Seguimiento() {
 
         {expediente && !cargando && seguimiento && (
           <>
-            <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+            <section className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
               {tarjetas.map((tarjeta) => {
                 const cumple = seguimiento[tarjeta.clave] === true;
 
@@ -221,7 +221,7 @@ export default function Seguimiento() {
                       {cumple ? '✅' : '❌'}
                     </div>
                     <h3 className="mt-3 font-semibold text-slate-800">{tarjeta.titulo}</h3>
-                    <p className="mt-1 text-sm text-slate-600">{tarjeta.detalle}</p>
+                    <p className="mt-1 break-words text-sm text-slate-600">{tarjeta.detalle}</p>
                     <p
                       className={`mt-3 text-xs font-medium ${
                         cumple ? 'text-green-700' : 'text-red-700'
@@ -258,7 +258,7 @@ export default function Seguimiento() {
                     type="button"
                     disabled={cerrando}
                     onClick={handleCerrar}
-                    className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                    className="w-full min-h-11 rounded-md bg-blue-600 px-4 py-2 text-left text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto sm:text-center"
                   >
                     {cerrando
                       ? 'Cerrando…'

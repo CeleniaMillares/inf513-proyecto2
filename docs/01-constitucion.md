@@ -27,4 +27,4 @@
 - Auditoría de logins, IPs y fallos.
 
 ## Artículo 6: Idioma
-- Todos los mensajes de error y validaciones en Español.cd bac
+- Todos los mensajes de error y validaciones en Español.cd bac 

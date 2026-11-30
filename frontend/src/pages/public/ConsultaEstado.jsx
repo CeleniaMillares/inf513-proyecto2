@@ -34,7 +34,7 @@ function Etapa({ paso, resultado }) {
       <p className="text-xs text-slate-500">{paso.detalle}</p>
 
       {paso.clave === 'documentos' && (
-        <div className="mt-2 grid gap-2 sm:grid-cols-3">
+        <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
           <ListaDocumentos titulo="Validados" documentos={resultado.documentos.validados} />
           <ListaDocumentos titulo="Observados" documentos={resultado.documentos.observados} />
           <ListaDocumentos titulo="Pendientes" documentos={resultado.documentos.pendientes} />
@@ -90,8 +90,8 @@ export default function ConsultaEstado() {
 
   return (
     <div className="flex-1 bg-slate-100 flex items-center justify-center p-4">
-      <div className="bg-white rounded-xl shadow-lg p-8 w-full max-w-3xl">
-        <h1 className="text-2xl font-bold text-slate-800">Consulta de Estado</h1>
+      <div className="w-full max-w-3xl rounded-xl bg-white p-5 shadow-lg sm:p-8">
+        <h1 className="text-xl font-bold text-slate-800 sm:text-2xl">Consulta de Estado</h1>
         <p className="text-slate-500 text-sm mt-1 mb-6">Ingrese su CI y código de pre-registro</p>
 
         {error && (
@@ -104,7 +104,7 @@ export default function ConsultaEstado() {
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">CI</label>
             <input
-              className="w-full border border-slate-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full min-h-11 rounded-md border border-slate-300 px-3 py-2.5 text-base focus:outline-none focus:ring-2 focus:ring-blue-500"
               value={ci}
               onChange={(evento) => setCi(evento.target.value)}
             />
@@ -114,7 +114,7 @@ export default function ConsultaEstado() {
               Código de pre-registro
             </label>
             <input
-              className="w-full border border-slate-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full min-h-11 rounded-md border border-slate-300 px-3 py-2.5 text-base focus:outline-none focus:ring-2 focus:ring-blue-500"
               value={codigo}
               onChange={(evento) => setCodigo(evento.target.value)}
               placeholder="PRE-2026-001"
@@ -123,14 +123,14 @@ export default function ConsultaEstado() {
           <button
             type="submit"
             disabled={cargando}
-            className="w-full bg-blue-600 text-white py-2.5 rounded-md hover:bg-blue-700 disabled:opacity-60"
+            className="w-full min-h-11 rounded-md bg-blue-600 py-2.5 text-white hover:bg-blue-700 disabled:opacity-60 md:w-auto md:self-start"
           >
             {cargando ? 'Consultando…' : 'Consultar'}
           </button>
         </form>
 
         {resultado && expediente && (
-          <div className="mt-6 border-t pt-5 text-sm space-y-2">
+          <div className="mt-6 space-y-2 border-t pt-5 text-sm break-words [overflow-wrap:anywhere]">
             <p><span className="font-medium">Código:</span> {expediente.codigo_preregistro}</p>
             <p>
               <span className="font-medium">Estado:</span>{' '}
@@ -153,7 +153,7 @@ export default function ConsultaEstado() {
         )}
 
         <div className="mt-6 text-center">
-          <Link to="/preregistro" className="text-blue-600 hover:underline text-sm">
+          <Link to="/preregistro" className="inline-flex min-h-11 items-center text-sm text-blue-600 hover:underline">
             Ir a pre-registro
           </Link>
         </div>

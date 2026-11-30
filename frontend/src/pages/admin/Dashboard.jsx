@@ -129,7 +129,7 @@ export default function Dashboard() {
   return (
     <div className="flex-1 bg-slate-100 flex">
       <Sidebar />
-      <main className="flex-1 p-8 space-y-6">
+      <main className="min-w-0 flex-1 space-y-6 p-4 md:p-8">
         <div className="rounded-xl bg-white p-6 shadow-sm">
           <h1 className="text-2xl font-bold text-slate-800">Bienvenido al Dashboard</h1>
           <p className="mt-2 text-slate-600">
@@ -140,7 +140,7 @@ export default function Dashboard() {
 
         <section className="rounded-xl bg-white p-6 shadow-sm">
           <h2 className="text-base font-semibold text-slate-800">Filtros del dashboard</h2>
-          <form onSubmit={handleAplicar} className="mt-4 grid gap-4 md:grid-cols-5">
+          <form onSubmit={handleAplicar} className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
             <label className="text-sm md:col-span-1">
               <span className="block text-slate-600">Gestión</span>
               <select
@@ -183,18 +183,18 @@ export default function Dashboard() {
               />
             </label>
 
-            <div className="flex items-end gap-2 md:col-span-2">
+            <div className="flex flex-col gap-2 sm:col-span-2 lg:flex-row lg:items-end">
               <button
                 type="submit"
                 disabled={cargando}
-                className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                className="w-full min-h-11 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
               >
                 {cargando ? 'Aplicando…' : 'Aplicar filtros'}
               </button>
               <button
                 type="button"
                 onClick={handleLimpiar}
-                className="rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-100"
+                className="w-full min-h-11 rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-100 sm:w-auto"
               >
                 Limpiar
               </button>
@@ -228,7 +228,7 @@ export default function Dashboard() {
             </div>
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-              <section className="rounded-xl bg-white p-6 shadow-sm">
+              <section className="min-w-0 rounded-xl bg-white p-4 shadow-sm md:p-6">
                 <h2 className="mb-4 text-lg font-semibold text-slate-800">Expedientes por estado</h2>
                 <div className="h-72 w-full">
                   <ResponsiveContainer width="100%" height="100%">
@@ -243,7 +243,7 @@ export default function Dashboard() {
                 </div>
               </section>
 
-              <section className="rounded-xl bg-white p-6 shadow-sm">
+              <section className="min-w-0 rounded-xl bg-white p-4 shadow-sm md:p-6">
                 <h2 className="mb-4 text-lg font-semibold text-slate-800">Expedientes por origen</h2>
                 <div className="h-72 w-full">
                   {origenes.length > 0 ? (

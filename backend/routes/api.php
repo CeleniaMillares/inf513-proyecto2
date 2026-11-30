@@ -27,10 +27,10 @@ use Illuminate\Support\Facades\Route;
 Route::get('/visitas/total', [VisitaController::class, 'total']);
 
 Route::prefix('catalogo')->group(function () {
-    Route::get('/carreras', [CarreraController::class, 'index']);
-    Route::get('/gestiones', [GestionController::class, 'index']);
+    Route::get('/carreras', [CarreraController::class, 'indexPublic']);
+    Route::get('/gestiones', [GestionController::class, 'indexPublic']);
     Route::get('/tipos-tramite', [TipoTramiteController::class, 'indexPublic']);
-    Route::get('/requisitos', [RequisitoController::class, 'index']);
+    Route::get('/requisitos', [RequisitoController::class, 'indexPublic']);
 });
 
 Route::post('/preregistro', [PreregistroController::class, 'store']);
@@ -64,8 +64,13 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/buscar', [BusquedaController::class, 'search']);
 
         Route::get('/expedientes/buscar/{ci}', [ExpedienteController::class, 'buscarPorCi']);
+        Route::get('/ventanilla/catalogo', [ExpedienteController::class, 'opcionesVentanilla']);
         Route::post('/expedientes/confirmar', [ExpedienteController::class, 'confirmar']);
         Route::get('/expedientes/{id}', [ExpedienteController::class, 'show']);
+
+        Route::get('/postulantes', [PostulanteController::class, 'index']);
+        Route::post('/postulantes', [PostulanteController::class, 'store']);
+        Route::put('/postulantes/{id}', [PostulanteController::class, 'update']);
 
         Route::get('/expedientes/{id}/documentos', [DocumentoController::class, 'indexPorExpediente']);
         Route::put('/documentos/{id}/recibido', [DocumentoController::class, 'marcarRecibido']);
@@ -94,7 +99,6 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/requisitos', [RequisitoController::class, 'index']);
         Route::get('/requisitos/{requisito}', [RequisitoController::class, 'show']);
 
-        Route::get('/postulantes', [PostulanteController::class, 'index']);
         Route::get('/conceptos-pago/admin', [ConceptoPagoController::class, 'adminIndex']);
     });
 
@@ -103,9 +107,6 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::apiResource('gestiones', GestionController::class)->except(['index', 'show']);
         Route::apiResource('tipos-tramite', TipoTramiteController::class)->except(['index', 'show']);
         Route::apiResource('requisitos', RequisitoController::class)->except(['index', 'show']);
-
-        Route::post('/postulantes', [PostulanteController::class, 'store']);
-        Route::put('/postulantes/{id}', [PostulanteController::class, 'update']);
 
         Route::post('/conceptos-pago', [ConceptoPagoController::class, 'store']);
         Route::put('/conceptos-pago/{id}', [ConceptoPagoController::class, 'update']);
