@@ -41,8 +41,8 @@ Este documento detalla los casos de uso del Sistema de Admisión y Registro FICH
 | **Descripción** | El operador busca al postulante por C.I. para recuperar los datos del Pre-Registro Web (si existe) o registrarlo directamente en ventanilla. Al confirmar, el sistema genera un código único de expediente. |
 | **Propósito** | Acelerar la atención en ventanilla mediante la precarga de datos y consolidar la carpeta virtual del postulante sin duplicados. |
 | **Precondiciones** | • El operador debe haber iniciado sesión.<br>• El postulante se presenta con su C.I. |
-| **Postcondiciones** | • El expediente queda formalizado con un código único (EXP-2026-XXX).<br>• El formulario queda en estado "Aprobado". |
-| **Flujo Normal** | **Buscar Postulante**<br>**Acción del actor:**<br>• Accede a Ventanilla Rápida.<br>• Ingresa la C.I. del postulante.<br>• Presiona "Buscar".<br>**Respuesta del sistema:**<br>• Recupera los datos del Pre-Registro Web (si existen).<br>• Muestra los datos en pantalla.<br><br>**Confirmar Expediente**<br>**Acción del actor:**<br>• Revisa los datos precargados.<br>• Presiona "Confirmar y Generar Expediente".<br>**Respuesta del sistema:**<br>• Genera el código `EXP-2026-XXX`.<br>• Cambia el estado a "APROBADO".<br>• Registra en auditoría y dispara evento Observer.<br>• Muestra mensaje de éxito con el código generado.<br><br>**Registro Directo (sin pre-registro)**<br>**Acción del actor:**<br>• Si no hay pre-registro, ingresa los datos personales.<br>• Presiona "Guardar".<br>**Respuesta del sistema:**<br>• Valida los datos.<br>• Crea el expediente con origen "VENTANILLA".<br>• Genera el código y muestra mensaje de éxito. |
+| **Postcondiciones** | • El expediente queda formalizado con un código único (EXP-2026-XXX).<br>• El formulario queda en estado `PRE_REGISTRADO`. |
+| **Flujo Normal** | **Buscar Postulante**<br>**Acción del actor:**<br>• Accede a Ventanilla Rápida.<br>• Ingresa la C.I. del postulante.<br>• Presiona "Buscar".<br>**Respuesta del sistema:**<br>• Recupera los datos del Pre-Registro Web (si existen).<br>• Muestra los datos en pantalla.<br><br>**Confirmar Expediente**<br>**Acción del actor:**<br>• Revisa los datos precargados.<br>• Presiona "Confirmar y Generar Expediente".<br>**Respuesta del sistema:**<br>• Genera el código `EXP-2026-XXX`.<br>• Deja el expediente en estado `PRE_REGISTRADO`.<br>• Registra en auditoría y dispara evento Observer.<br>• Muestra mensaje de éxito con el código generado.<br><br>**Registro Directo (sin pre-registro)**<br>**Acción del actor:**<br>• Si no hay pre-registro, ingresa los datos personales.<br>• Presiona "Guardar".<br>**Respuesta del sistema:**<br>• Valida los datos.<br>• Crea el expediente con origen "VENTANILLA".<br>• Genera el código y deja el expediente en estado `PRE_REGISTRADO`. |
 
 ---
 
@@ -70,7 +70,7 @@ Este documento detalla los casos de uso del Sistema de Admisión y Registro FICH
 | **Propósito** | Llevar un control financiero cruzado, evitando recibos duplicados o trámites sin pago confirmado. |
 | **Precondiciones** | • El expediente debe estar activo (CU3).<br>• Los conceptos de pago deben estar configurados. |
 | **Postcondiciones** | • La Orden de Pago es emitida.<br>• El Recibo es registrado y validado. |
-| **Flujo Normal** | **Generar Orden de Pago**<br>**Acción del actor:**<br>• Accede al expediente.<br>• Presiona "Generar Orden de Pago".<br>• Selecciona los conceptos.<br>• Presiona "Emitir".<br>**Respuesta del sistema:**<br>• Calcula el total.<br>• Genera la Orden en PDF.<br>• Muestra mensaje de éxito.<br><br>**Registrar Recibo**<br>**Acción del actor:**<br>• Accede al expediente.<br>• Presiona "Registrar Recibo".<br>• Ingresa Nro, fecha y monto.<br>• Presiona "Guardar".<br>**Respuesta del sistema:**<br>• Valida que el Nro no esté duplicado.<br>• Asocia el recibo a la Orden.<br>• Muestra mensaje de éxito.<br><br>**Validar Pago**<br>**Acción del actor:**<br>• Accede al recibo.<br>• Presiona "Validar".<br>**Respuesta del sistema:**<br>• Cambia el estado del recibo a "VALIDADO".<br>• Registra el usuario y fecha.<br>• Muestra mensaje de confirmación. |
+| **Flujo Normal** | **Generar Orden de Pago**<br>**Acción del actor:**<br>• Encargado, Secretaria o Auxiliar accede al expediente y selecciona conceptos configurados.<br>**Respuesta del sistema:**<br>• Calcula el total, genera el código único y emite la orden `EMITIDA` en PDF.<br><br>**Anular Orden**<br>**Acción del actor:**<br>• Encargado o Secretaria selecciona una orden emitida y escribe el motivo.<br>**Respuesta del sistema:**<br>• Impide la anulación si existe un recibo `VALIDADO`; de lo contrario cambia la orden a `ANULADA` y registra el motivo y responsable.<br><br>**Registrar Recibo**<br>**Acción del actor:**<br>• Encargado, Secretaria o Auxiliar registra número, fecha y monto positivo asociado a la orden.<br>**Respuesta del sistema:**<br>• Valida duplicados y monto, y crea el recibo `REGISTRADO`.<br><br>**Validar Pago**<br>**Acción del actor:**<br>• Encargado o Secretaria valida el recibo sin haberlo registrado.<br>**Respuesta del sistema:**<br>• Cambia el recibo a `VALIDADO` y registra el validador.<br>• Puede disparar solo `PRE_REGISTRADO -> APROBADO` si se cumplen las demás condiciones de D2.<br>• Nunca realiza el cierre a `LISTO_REGISTRO`.<br><br>**Simular Pago**<br>**Acción del actor:**<br>• El postulante accede al enlace público con C.I. y código, sobre su propia orden `EMITIDA`.<br>**Respuesta del sistema:**<br>• Crea un recibo `SIMULADO` ya `VALIDADO`, pasa la orden a `PAGADA` y audita el resultado. La interfaz informa que no tiene valor real. |
 
 ---
 
@@ -94,11 +94,11 @@ Este documento detalla los casos de uso del Sistema de Admisión y Registro FICH
 | :--- | :--- |
 | **ID Caso de Uso** | CU-7 |
 | **Actor** | Encargado y Secretaria (Principales), Auxiliar (Secundario, solo visualiza). |
-| **Descripción** | El operador visualiza el semáforo de cumplimiento del expediente y puede cerrarlo como "Listo para Registro Institucional". |
+| **Descripción** | El operador visualiza el semáforo de cumplimiento del expediente. Encargado o Secretaria pueden cerrarlo como "Listo para Registro Institucional"; solo el Encargado puede reabrirlo. |
 | **Propósito** | Asegurar el control de calidad total del expediente antes de su remisión institucional. |
 | **Precondiciones** | • El expediente debe tener datos en CU3, CU4, CU5 y CU6. |
 | **Postcondiciones** | • El expediente queda cerrado y bloqueado para modificaciones.<br>• Se registra en auditoría. |
-| **Flujo Normal** | **Verificar y Cerrar Expediente**<br>**Acción del actor:**<br>• Accede al Panel de Alertas.<br>• Selecciona el expediente.<br>• Presiona "Verificar Condiciones de Cierre".<br>• Si todo está en verde, presiona "Marcar como Listo".<br>**Respuesta del sistema:**<br>• Bloquea el expediente.<br>• Registra el cierre en auditoría.<br>• Dispara evento Observer.<br>• Muestra mensaje de confirmación. |
+| **Flujo Normal** | **Verificar y Cerrar Expediente**<br>**Acción del actor:**<br>• Encargado o Secretaria accede al semáforo y solicita el cierre.<br>**Respuesta del sistema:**<br>• Dentro del bloqueo reevalúa las seis condiciones de `docs/estados.md`.<br>• Si falta una condición, conserva el estado y muestra alertas.<br>• Si todas pasan, cambia a `LISTO_REGISTRO`, registra responsable y fecha, y bloquea mutaciones con HTTP 423.<br><br>**Reabrir Expediente**<br>**Acción del actor:**<br>• Solo el Encargado selecciona el expediente cerrado e indica el motivo obligatorio.<br>**Respuesta del sistema:**<br>• Cambia `LISTO_REGISTRO -> APROBADO`, registra el motivo y auditoría y desbloquea las acciones permitidas. |
 
 ---
 
@@ -107,7 +107,7 @@ Este documento detalla los casos de uso del Sistema de Admisión y Registro FICH
 | Campo | Detalle |
 | :--- | :--- |
 | **ID Caso de Uso** | CU-8 |
-| **Actor** | Encargado y Secretaria (Principales), Auxiliar (solo reportes operativos), Autoridades (solo lectura). |
+| **Actor** | Encargado y Secretaria (Principales), Auxiliar (solo reportes operativos). |
 | **Descripción** | El operador genera reportes operativos, financieros y de accesos al sitio web, exportables a PDF y Excel. |
 | **Propósito** | Proporcionar información oportuna para la toma de decisiones y rendición de cuentas. |
 | **Precondiciones** | • El usuario debe haber iniciado sesión.<br>• Debe haber datos operativos registrados. |

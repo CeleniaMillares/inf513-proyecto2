@@ -74,4 +74,4 @@
 | **RN-03** | Cotejo físico-digital | El operador debe validar los documentos físicos contra los digitales subidos en el Pre-Registro. |
 | **RN-04** | Estados del Expediente | Los estados son: PRE_REGISTRADO, OBSERVADO, APROBADO, LISTO_REGISTRO. |
 | **RN-05** | Roles y Permisos | El Auxiliar no valida pagos ni cierra expedientes; solo el Encargado o Secretaria lo hacen. |
-| **RN-06** | Código único de expediente | El sistema debe generar un código único (EXP-2026-XXX) y un código de pre-registro (PRE-2026-XXX) 
+| **RN-06** | Código único de expediente | El sistema debe generar códigos únicos para expedientes y pre-registros con formato `EXP-AAAA-XXX` y `PRE-AAAA-XXX`, respectivamente. La generación debe usar una secuencia o bloqueo que garantice unicidad bajo concurrencia. |
