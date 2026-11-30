@@ -1,0 +1,51 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+class DocumentoRecibido extends Model
+{
+    use HasUuids;
+
+    protected $table = 'documentos_recibidos';
+
+    protected $primaryKey = 'id_documento';
+
+    public $incrementing = false;
+
+    protected $keyType = 'string';
+
+    public $timestamps = false;
+
+    protected $fillable = [
+        'id_expediente', 'id_requisito', 'archivo_digital', 'recibido_fisico',
+        'estado', 'observacion', 'id_usuario_valida', 'fecha_validacion', 'created_at',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'recibido_fisico' => 'boolean',
+            'fecha_validacion' => 'datetime',
+            'created_at' => 'datetime',
+        ];
+    }
+
+    public function expediente(): BelongsTo
+    {
+        return $this->belongsTo(Expediente::class, 'id_expediente', 'id_expediente');
+    }
+
+    public function requisito(): BelongsTo
+    {
+        return $this->belongsTo(Requisito::class, 'id_requisito', 'id_requisito');
+    }
+
+    public function validador(): BelongsTo
+    {
+        return $this->belongsTo(Usuario::class, 'id_usuario_valida', 'id_usuario');
+    }
+}

@@ -1,0 +1,85 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+
+class Expediente extends Model
+{
+    use HasUuids;
+
+    protected $table = 'expedientes';
+
+    protected $primaryKey = 'id_expediente';
+
+    public $incrementing = false;
+
+    protected $keyType = 'string';
+
+    public $timestamps = false;
+
+    protected $fillable = [
+        'id_postulante', 'id_carrera', 'id_gestion', 'id_tipo_tramite',
+        'codigo_expediente', 'codigo_preregistro', 'origen', 'estado',
+        'fecha_registro', 'id_usuario_cierre', 'fecha_cierre',
+    ];
+
+    protected function casts(): array
+    {
+        return ['fecha_registro' => 'datetime', 'fecha_cierre' => 'datetime'];
+    }
+
+    public function postulante(): BelongsTo
+    {
+        return $this->belongsTo(Postulante::class, 'id_postulante', 'id_postulante');
+    }
+
+    public function carrera(): BelongsTo
+    {
+        return $this->belongsTo(Carrera::class, 'id_carrera', 'id_carrera');
+    }
+
+    public function gestion(): BelongsTo
+    {
+        return $this->belongsTo(Gestion::class, 'id_gestion', 'id_gestion');
+    }
+
+    public function tipoTramite(): BelongsTo
+    {
+        return $this->belongsTo(TipoTramite::class, 'id_tipo_tramite', 'id_tipo_tramite');
+    }
+
+    public function formulario(): HasOne
+    {
+        return $this->hasOne(Formulario::class, 'id_expediente', 'id_expediente');
+    }
+
+    public function documentos(): HasMany
+    {
+        return $this->hasMany(DocumentoRecibido::class, 'id_expediente', 'id_expediente');
+    }
+
+    public function ordenesPago(): HasMany
+    {
+        return $this->hasMany(OrdenPago::class, 'id_expediente', 'id_expediente');
+    }
+
+    public function alertas(): HasMany
+    {
+        return $this->hasMany(Alerta::class, 'id_expediente', 'id_expediente');
+    }
+
+    public function ubicacion(): HasOne
+    {
+        return $this->hasOne(UbicacionArchivo::class, 'id_expediente', 'id_expediente');
+    }
+
+    public function prestamos(): HasMany
+    {
+        return $this->hasMany(PrestamoExpediente::class, 'id_expediente', 'id_expediente');
+    }
+}

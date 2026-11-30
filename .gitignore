@@ -1,0 +1,18 @@
+# Backend (Laravel)
+/backend/vendor/
+/backend/node_modules/
+/backend/.env
+/backend/storage/*.key
+/backend/storage/logs/*.log
+
+# Frontend (React)
+/frontend/node_modules/
+/frontend/dist/
+/frontend/.env
+
+# Archivos del sistema
+.DS_Store
+Thumbs.db
+
+# Opcional: Si no quieres subir el script SQL pesado
+# database-schema.sql

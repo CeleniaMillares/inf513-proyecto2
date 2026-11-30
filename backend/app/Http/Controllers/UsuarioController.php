@@ -1,0 +1,167 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Auditoria;
+use App\Models\Usuario;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
+
+class UsuarioController extends Controller
+{
+    public function index(): JsonResponse
+    {
+        $usuarios = Usuario::with(['rol', 'roles', 'preferencia'])
+            ->orderByDesc('created_at')
+            ->get();
+
+        return response()->json(['usuarios' => $usuarios]);
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'id_rol' => ['required', 'uuid', 'exists:roles,id_rol'],
+            'nombres' => ['required', 'string', 'max:100'],
+            'apellidos' => ['required', 'string', 'max:100'],
+            'ci' => ['required', 'string', 'max:20', 'unique:usuarios,ci'],
+            'email' => ['required', 'email', 'max:150', 'ends_with:@gmail.com', 'unique:usuarios,email'],
+            'password' => ['required', 'string', 'min:8'],
+            'foto_perfil' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+            'activo' => ['nullable', 'boolean'],
+        ], $this->mensajes());
+
+        $datos = $validated;
+        unset($datos['password'], $datos['foto_perfil']);
+
+        $datos['password_hash'] = Hash::make($validated['password']);
+        $datos['activo'] = $validated['activo'] ?? true;
+
+        if ($request->hasFile('foto_perfil')) {
+            $datos['foto_perfil'] = $request->file('foto_perfil')->store('fotos', 'public');
+        }
+
+        $usuario = Usuario::create($datos);
+        $usuario->roles()->syncWithoutDetaching([$validated['id_rol']]);
+        $usuario->load(['rol', 'roles', 'preferencia']);
+
+        $this->registrarAuditoria($request, 'CREAR_USUARIO', $usuario, 'Usuario creado correctamente.');
+
+        return response()->json([
+            'mensaje' => 'Usuario creado correctamente.',
+            'usuario' => $usuario,
+        ], 201);
+    }
+
+    public function update(Request $request, string $id): JsonResponse
+    {
+        $usuario = Usuario::findOrFail($id);
+
+        $validated = $request->validate([
+            'id_rol' => ['sometimes', 'required', 'uuid', 'exists:roles,id_rol'],
+            'nombres' => ['sometimes', 'required', 'string', 'max:100'],
+            'apellidos' => ['sometimes', 'required', 'string', 'max:100'],
+            'ci' => [
+                'sometimes',
+                'required',
+                'string',
+                'max:20',
+                Rule::unique('usuarios', 'ci')->ignore($usuario->id_usuario, 'id_usuario'),
+            ],
+            'email' => [
+                'sometimes',
+                'required',
+                'email',
+                'max:150',
+                'ends_with:@gmail.com',
+                Rule::unique('usuarios', 'email')->ignore($usuario->id_usuario, 'id_usuario'),
+            ],
+            'password' => ['nullable', 'string', 'min:8'],
+            'foto_perfil' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+            'activo' => ['nullable', 'boolean'],
+        ], $this->mensajes());
+
+        $datos = $validated;
+        unset($datos['password'], $datos['foto_perfil']);
+
+        if (! empty($validated['password'])) {
+            $datos['password_hash'] = Hash::make($validated['password']);
+        }
+
+        if ($request->hasFile('foto_perfil')) {
+            $datos['foto_perfil'] = $request->file('foto_perfil')->store('fotos', 'public');
+        }
+
+        $usuario->update($datos);
+
+        if (array_key_exists('id_rol', $validated)) {
+            $usuario->roles()->sync([$validated['id_rol']]);
+        }
+
+        $usuario->load(['rol', 'roles', 'preferencia']);
+
+        $this->registrarAuditoria($request, 'ACTUALIZAR_USUARIO', $usuario, 'Datos del usuario actualizados.');
+
+        return response()->json([
+            'mensaje' => 'Usuario actualizado correctamente.',
+            'usuario' => $usuario,
+        ]);
+    }
+
+    public function destroy(Request $request, string $id): JsonResponse
+    {
+        $usuario = Usuario::findOrFail($id);
+        $usuario->update(['activo' => false]);
+        $usuario->tokens()->delete();
+
+        $this->registrarAuditoria($request, 'DESACTIVAR_USUARIO', $usuario, 'Usuario desactivado lógicamente.');
+
+        return response()->json(['mensaje' => 'Usuario desactivado correctamente.']);
+    }
+
+    private function registrarAuditoria(Request $request, string $accion, Usuario $usuario, string $detalle): void
+    {
+        Auditoria::create([
+            'id_usuario' => $request->user()?->id_usuario,
+            'accion' => $accion,
+            'recurso' => 'usuarios/'.$usuario->id_usuario,
+            'resultado' => 'EXITO',
+            'ip' => $request->ip() ?? '0.0.0.0',
+            'detalle' => $detalle,
+            'created_at' => now(),
+        ]);
+    }
+
+    private function mensajes(): array
+    {
+        return [
+            'id_rol.required' => 'El rol es obligatorio.',
+            'id_rol.uuid' => 'El rol debe ser un UUID válido.',
+            'id_rol.exists' => 'El rol seleccionado no existe.',
+            'nombres.required' => 'El campo nombres es obligatorio.',
+            'nombres.string' => 'El campo nombres debe ser una cadena de texto.',
+            'nombres.max' => 'Los nombres no pueden superar los 100 caracteres.',
+            'apellidos.required' => 'El campo apellidos es obligatorio.',
+            'apellidos.string' => 'El campo apellidos debe ser una cadena de texto.',
+            'apellidos.max' => 'Los apellidos no pueden superar los 100 caracteres.',
+            'ci.required' => 'El campo CI es obligatorio.',
+            'ci.string' => 'El campo CI debe ser una cadena de texto.',
+            'ci.max' => 'El CI no puede superar los 20 caracteres.',
+            'ci.unique' => 'El CI ya está registrado.',
+            'email.required' => 'El campo correo electrónico es obligatorio.',
+            'email.email' => 'El correo electrónico no tiene un formato válido.',
+            'email.ends_with' => 'El correo debe ser de Gmail',
+            'email.max' => 'El correo electrónico no puede superar los 150 caracteres.',
+            'email.unique' => 'El correo electrónico ya está registrado.',
+            'password.required' => 'El campo contraseña es obligatorio.',
+            'password.string' => 'El campo contraseña debe ser una cadena de texto.',
+            'password.min' => 'La contraseña debe tener al menos 8 caracteres.',
+            'foto_perfil.image' => 'La foto de perfil debe ser una imagen.',
+            'foto_perfil.mimes' => 'La foto debe ser JPG, JPEG, PNG o WEBP.',
+            'foto_perfil.max' => 'La foto no puede superar los 2MB.',
+            'activo.boolean' => 'El estado activo debe ser verdadero o falso.',
+        ];
+    }
+}

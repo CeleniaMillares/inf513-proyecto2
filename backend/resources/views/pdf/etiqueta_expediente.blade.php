@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <title>Etiqueta {{ $expediente->codigo_expediente }}</title>
+    <style>
+        body { font-family: DejaVu Sans, sans-serif; font-size: 12px; color: #0f172a; margin: 18px; }
+        .etiqueta { border: 2px solid #1d4ed8; border-radius: 6px; padding: 14px; }
+        .cabecera { font-size: 13px; font-weight: bold; color: #1d4ed8; border-bottom: 1px solid #bfdbfe; padding-bottom: 6px; margin-bottom: 10px; }
+        .codigo { font-size: 17px; font-weight: bold; letter-spacing: 0.5px; margin-bottom: 8px; }
+        table { width: 100%; border-collapse: collapse; }
+        td { padding: 3px 0; vertical-align: top; }
+        .clave { font-weight: bold; color: #475569; width: 78px; }
+        .ubicacion { margin-top: 9px; padding: 7px; background: #eff6ff; border-radius: 4px; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <div class="etiqueta">
+        <div class="cabecera">FICH · UAGRM · ARCHIVO FÍSICO</div>
+        <div class="codigo">{{ $expediente->codigo_expediente }}</div>
+        <table>
+            <tr>
+                <td class="clave">Postulante:</td>
+                <td>{{ $expediente->postulante?->nombres }} {{ $expediente->postulante?->apellidos }}</td>
+            </tr>
+            <tr>
+                <td class="clave">C.I.:</td>
+                <td>{{ $expediente->postulante?->ci ?? '—' }}</td>
+            </tr>
+            <tr>
+                <td class="clave">Carrera:</td>
+                <td>{{ $expediente->carrera?->nombre ?? '—' }}</td>
+            </tr>
+        </table>
+        <div class="ubicacion">
+            Ubicación: Gabinete {{ $ubicacion->gabinete }} / Cajón {{ $ubicacion->cajon }} / Posición {{ $ubicacion->posicion }}
+        </div>
+    </div>
+</body>
+</html>

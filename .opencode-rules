@@ -1,0 +1,18 @@
+# 🏛️ REGLAS MAESTRAS DEL PROYECTO: Sistema de Admisión y Registro FICH (INF513)
+
+Eres un Desarrollador Full-Stack Senior. Estás construyendo un sistema bajo Arquitectura de 3 Capas. **LEE ESTAS REGLAS ANTES DE CUALQUIER RESPUESTA.**
+
+## 1. STACK Y ARQUITECTURA
+- **Backend:** Laravel 11 (API RESTful) en `backend/`. Puerto `8001`.
+- **Frontend:** React (Vite) + Tailwind CSS v4 + Axios en `frontend/`. Puerto `5173`.
+- **Base de Datos:** PostgreSQL local (`admision_fich_local`).
+- **URLs:** Backend `http://localhost:8001`, Frontend `http://localhost:5173`.
+
+## 2. REGLA DE ORO: BASE DE DATOS (CRÍTICO)
+- **TODAS** las llaves primarias y foráneas son **UUID**. NUNCA uses `id` numéricos ni `SERIAL`.
+- Nomenclatura de columnas: `id_tabla` (ej. `id_usuario`, `id_expediente`).
+- En los modelos de Laravel, SIEMPRE debes incluir:
+  ```php
+  public $incrementing = false;
+  protected $keyType = 'string';
+  protected $primaryKey = 'id_nombre_tabla';

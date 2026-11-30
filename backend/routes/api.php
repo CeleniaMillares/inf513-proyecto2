@@ -1,0 +1,139 @@
+<?php
+
+use App\Http\Controllers\ArchivoController;
+use App\Http\Controllers\AuditoriaController;
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\BusquedaController;
+use App\Http\Controllers\CarreraController;
+use App\Http\Controllers\ConceptoPagoController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DocumentoController;
+use App\Http\Controllers\ExpedienteController;
+use App\Http\Controllers\FormularioController;
+use App\Http\Controllers\GestionController;
+use App\Http\Controllers\PagoController;
+use App\Http\Controllers\PermisoController;
+use App\Http\Controllers\PostulanteController;
+use App\Http\Controllers\PreregistroController;
+use App\Http\Controllers\ReporteController;
+use App\Http\Controllers\RequisitoController;
+use App\Http\Controllers\RolController;
+use App\Http\Controllers\SeguimientoController;
+use App\Http\Controllers\TipoTramiteController;
+use App\Http\Controllers\UsuarioController;
+use App\Http\Controllers\VisitaController;
+use Illuminate\Support\Facades\Route;
+
+Route::get('/visitas/total', [VisitaController::class, 'total']);
+
+Route::prefix('catalogo')->group(function () {
+    Route::get('/carreras', [CarreraController::class, 'index']);
+    Route::get('/gestiones', [GestionController::class, 'index']);
+    Route::get('/tipos-tramite', [TipoTramiteController::class, 'indexPublic']);
+    Route::get('/requisitos', [RequisitoController::class, 'index']);
+});
+
+Route::post('/preregistro', [PreregistroController::class, 'store']);
+Route::get('/consulta/estado', [PreregistroController::class, 'consultarEstadoPorRequest']);
+
+Route::post('/login', [AuthController::class, 'login']);
+
+Route::middleware('auth:sanctum')->group(function () {
+    Route::post('/logout', [AuthController::class, 'logout']);
+    Route::get('/me', [AuthController::class, 'me']);
+    Route::get('/dashboard', [DashboardController::class, 'index']);
+
+    Route::middleware('permiso:gestionar_usuarios')->group(function () {
+        Route::get('/permisos', [PermisoController::class, 'index']);
+
+        Route::get('/roles', [RolController::class, 'index']);
+        Route::post('/roles', [RolController::class, 'store']);
+        Route::put('/roles/{id}', [RolController::class, 'update']);
+        Route::delete('/roles/{id}', [RolController::class, 'destroy']);
+
+        Route::get('/usuarios', [UsuarioController::class, 'index']);
+        Route::post('/usuarios', [UsuarioController::class, 'store']);
+        Route::post('/usuarios/{id}', [UsuarioController::class, 'update']);
+        Route::delete('/usuarios/{id}', [UsuarioController::class, 'destroy']);
+
+        Route::get('/auditoria/pdf', [AuditoriaController::class, 'exportarPdf']);
+        Route::get('/auditoria', [AuditoriaController::class, 'index']);
+    });
+
+    Route::middleware('permiso:ver_ventanilla')->group(function () {
+        Route::get('/buscar', [BusquedaController::class, 'search']);
+
+        Route::get('/expedientes/buscar/{ci}', [ExpedienteController::class, 'buscarPorCi']);
+        Route::post('/expedientes/confirmar', [ExpedienteController::class, 'confirmar']);
+        Route::get('/expedientes/{id}', [ExpedienteController::class, 'show']);
+
+        Route::get('/expedientes/{id}/documentos', [DocumentoController::class, 'indexPorExpediente']);
+        Route::put('/documentos/{id}/recibido', [DocumentoController::class, 'marcarRecibido']);
+        Route::put('/documentos/{id}/validar', [DocumentoController::class, 'validar']);
+        Route::put('/documentos/{id}/observar', [DocumentoController::class, 'observar']);
+        Route::put('/expedientes/{id}/formulario/aprobar', [FormularioController::class, 'aprobar']);
+
+        Route::post('/archivo/ubicacion', [ArchivoController::class, 'registrarUbicacion']);
+        Route::get('/archivo/ubicacion/{id}', [ArchivoController::class, 'showUbicacion']);
+        Route::post('/archivo/prestamo', [ArchivoController::class, 'registrarPrestamo']);
+        Route::put('/archivo/devolucion/{id}', [ArchivoController::class, 'registrarDevolucion']);
+        Route::get('/expedientes/{id}/seguimiento', [SeguimientoController::class, 'estadoExpediente']);
+
+        Route::middleware('token.query')->group(function () {
+            Route::get('/archivo/etiqueta/{id}', [ArchivoController::class, 'descargarEtiqueta']);
+        });
+    });
+
+    Route::middleware('permiso:ver_catalogo')->group(function () {
+        Route::get('/carreras', [CarreraController::class, 'index']);
+        Route::get('/carreras/{carrera}', [CarreraController::class, 'show']);
+        Route::get('/gestiones', [GestionController::class, 'index']);
+        Route::get('/gestiones/{gestion}', [GestionController::class, 'show']);
+        Route::get('/tipos-tramite', [TipoTramiteController::class, 'index']);
+        Route::get('/tipos-tramite/{tipos_tramite}', [TipoTramiteController::class, 'show']);
+        Route::get('/requisitos', [RequisitoController::class, 'index']);
+        Route::get('/requisitos/{requisito}', [RequisitoController::class, 'show']);
+
+        Route::get('/postulantes', [PostulanteController::class, 'index']);
+        Route::get('/conceptos-pago/admin', [ConceptoPagoController::class, 'adminIndex']);
+    });
+
+    Route::middleware('permiso:gestionar_catalogo')->group(function () {
+        Route::apiResource('carreras', CarreraController::class)->except(['index', 'show']);
+        Route::apiResource('gestiones', GestionController::class)->except(['index', 'show']);
+        Route::apiResource('tipos-tramite', TipoTramiteController::class)->except(['index', 'show']);
+        Route::apiResource('requisitos', RequisitoController::class)->except(['index', 'show']);
+
+        Route::post('/postulantes', [PostulanteController::class, 'store']);
+        Route::put('/postulantes/{id}', [PostulanteController::class, 'update']);
+
+        Route::post('/conceptos-pago', [ConceptoPagoController::class, 'store']);
+        Route::put('/conceptos-pago/{id}', [ConceptoPagoController::class, 'update']);
+        Route::delete('/conceptos-pago/{id}', [ConceptoPagoController::class, 'destroy']);
+    });
+
+    Route::middleware('permiso:gestionar_pagos')->group(function () {
+        Route::get('/conceptos-pago', [ConceptoPagoController::class, 'index']);
+        Route::get('/ordenes-pago', [PagoController::class, 'index']);
+        Route::get('/ordenes-pago/{id}', [PagoController::class, 'show']);
+        Route::post('/ordenes-pago', [PagoController::class, 'generarOrden']);
+        Route::post('/ordenes-pago/{id}/recibo', [PagoController::class, 'registrarRecibo']);
+        Route::put('/recibos/{id}/validar', [PagoController::class, 'validarRecibo']);
+
+        Route::middleware('token.query')->group(function () {
+            Route::get('/ordenes-pago/{id}/pdf', [PagoController::class, 'descargarPdf']);
+        });
+    });
+
+    Route::middleware('permiso:cerrar_expedientes')->group(function () {
+        Route::post('/expedientes/{id}/cerrar', [SeguimientoController::class, 'cerrarExpediente']);
+    });
+
+    Route::middleware('permiso:ver_reportes')->group(function () {
+        Route::get('/reportes/operativos', [ReporteController::class, 'operativos']);
+        Route::get('/reportes/financieros', [ReporteController::class, 'financieros']);
+        Route::get('/reportes/accesos', [ReporteController::class, 'accesos']);
+        Route::get('/reportes/expedientes/excel', [ReporteController::class, 'exportarExcel']);
+        Route::get('/reportes/expedientes/pdf', [ReporteController::class, 'exportarPdf']);
+    });
+});
