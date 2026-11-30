@@ -296,7 +296,7 @@ export default function Sidebar() {
             </NavLink>
           )}
 
-          {hasPermiso('gestionar_pagos') && (
+          {hasPermiso(['gestionar_pagos', 'registrar_recibos']) && (
             <NavLink to="/admin/pagos" className={linkClass}>
               <Icono nombre="pagos" />
               <span>Pagos y Recibos</span>

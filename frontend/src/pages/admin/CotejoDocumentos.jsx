@@ -1,271 +1,567 @@
 ﻿import { useCallback, useEffect, useState } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 import Sidebar from '../../components/layout/Sidebar';
-import { aprobarFormulario, getDocumentos, marcarDocumentoRecibido, validarDocumento, observarDocumento } from '../../services/expedienteService';
+import { useAuth } from '../../context/AuthContext';
+import {
+  aprobarFormulario,
+  getDocumentos,
+  marcarDocumentoRecibido,
+  validarDocumento,
+  observarDocumento,
+  adjuntarDocumento,
+  crearDocumentoAdicional,
+} from '../../services/expedienteService';
 
+const STORAGE_BASE_URL = 'http://127.0.0.1:8001/storage/';
+const RESUMEN_VACIO = { total: 0, pendientes: 0, recibidos: 0, validados: 0, observados: 0 };
+const ETIQUETAS_RESUMEN = {
+  total: 'Total documentos',
+  pendientes: 'Pendientes',
+  recibidos: 'Recibidos',
+  validados: 'Validados',
+  observados: 'Observados',
+};
 const estadoClase = {
-  PENDIENTE: 'bg-yellow-100 text-yellow-800',
-  VALIDADO: 'bg-green-100 text-green-800',
-  OBSERVADO: 'bg-red-100 text-red-800',
+  PENDIENTE: 'bg-amber-100 text-amber-800',
+  RECIBIDO: 'bg-blue-100 text-blue-800',
+  VALIDADO: 'bg-emerald-100 text-emerald-800',
+  OBSERVADO: 'bg-rose-100 text-rose-800',
 };
 
-function mensajeBackend(error, porDefecto) {
-  const data = error?.response?.data;
-  if (data?.mensaje) return data.mensaje;
-  if (data?.errors && typeof data.errors === 'object') return Object.values(data.errors).flat().join(' ');
-  if (data?.message && /[áéíóúñ¿¡]/i.test(data.message)) return data.message;
-  return porDefecto;
+function extraerMensaje(error) {
+  const datos = error?.response?.data;
+  if (typeof datos === 'string') return datos;
+  return datos?.mensaje || datos?.message || 'No se pudo completar la operación.';
+}
+
+function nombreValidador(documento) {
+  const nombres = documento?.validador?.nombres ?? '';
+  const apellidos = documento?.validador?.apellidos ?? '';
+  return `${nombres} ${apellidos}`.trim() || '—';
+}
+
+function formatearFecha(valor) {
+  if (!valor) return '—';
+  const fecha = new Date(valor);
+  return Number.isNaN(fecha.getTime()) ? String(valor) : fecha.toLocaleString('es-BO');
+}
+
+function nombreArchivo(ruta) {
+  return String(ruta).split('/').pop();
 }
 
 export default function CotejoDocumentos() {
-  const { id: idRuta } = useParams();
+  const { id } = useParams();
   const location = useLocation();
-  const id = idRuta || location.state?.id_expediente;
-
+  const { hasRole } = useAuth();
+  const puedeValidar = hasRole(['Encargado', 'Secretaria']);
+  const [expediente, setExpediente] = useState(location.state?.expediente ?? null);
   const [documentos, setDocumentos] = useState([]);
-  const [expediente, setExpediente] = useState(null);
-  const [error, setError] = useState('');
-  const [mensajeFormulario, setMensajeFormulario] = useState('');
+  const [resumen, setResumen] = useState(RESUMEN_VACIO);
   const [cargando, setCargando] = useState(Boolean(id));
-  const [modal, setModal] = useState({ open: false, doc: null, motivo: '' });
+  const [error, setError] = useState('');
+  const [mensaje, setMensaje] = useState('');
   const [procesando, setProcesando] = useState('');
+  const [modalObservacion, setModalObservacion] = useState({ abierto: false, documento: null, motivo: '' });
+  const [modalArchivo, setModalArchivo] = useState({ abierto: false, documento: null, archivo: null });
+  const [modalExtra, setModalExtra] = useState({ abierto: false, nombre: '', archivo: null });
 
   const cargar = useCallback(async () => {
+    if (!id) return;
     setError('');
     try {
       const data = await getDocumentos(id);
-      setDocumentos(data.documentos || []);
-      setExpediente(data.expediente || null);
-    } catch (error) {
-      console.error('[CotejoDocumentos] Error al cargar documentos:', error);
-      setError(mensajeBackend(error, 'No se pudieron cargar los documentos.'));
+      setExpediente(data.expediente);
+      setDocumentos(data.documentos ?? []);
+      setResumen(data.resumen ?? RESUMEN_VACIO);
+    } catch (errorCarga) {
+      setError(extraerMensaje(errorCarga));
     } finally {
       setCargando(false);
     }
   }, [id]);
 
   useEffect(() => {
-    if (id) cargar();
-  }, [cargar, id]);
+    cargar();
+  }, [cargar]);
 
   const aplicarCambio = (actualizado) => {
-    if (!actualizado?.id_documento) return;
+    if (!actualizado) return;
     setDocumentos((actuales) =>
-      actuales.map((doc) => (doc.id_documento === actualizado.id_documento ? { ...doc, ...actualizado } : doc))
+      actuales.map((documento) =>
+        documento.id_documento === actualizado.id_documento ? actualizado : documento
+      )
     );
   };
 
-  const marcarRecibido = async (doc) => {
-    setProcesando(doc.id_documento);
+  const marcarRecibido = async (documento) => {
     setError('');
+    setMensaje('');
+    setProcesando(documento.id_documento);
     try {
-      const res = await marcarDocumentoRecibido(doc.id_documento, !doc.recibido_fisico);
-      aplicarCambio(res.documento);
-    } catch (e) {
-      setError(mensajeBackend(e, 'No se pudo actualizar la recepción física.'));
+      const respuesta = await marcarDocumentoRecibido(documento.id_documento, !documento.recibido_fisico);
+      aplicarCambio(respuesta.documento);
+      await cargar();
+    } catch (errorOperacion) {
+      setError(extraerMensaje(errorOperacion));
+    } finally {
+      setProcesando('');
+    }
+  };
+
+  const validar = async (documento) => {
+    setError('');
+    setMensaje('');
+    setProcesando(documento.id_documento);
+    try {
+      const respuesta = await validarDocumento(documento.id_documento);
+      aplicarCambio(respuesta.documento);
+      setMensaje(respuesta.mensaje ?? 'Documento validado correctamente.');
+      await cargar();
+    } catch (errorOperacion) {
+      setError(extraerMensaje(errorOperacion));
+    } finally {
+      setProcesando('');
+    }
+  };
+
+  const abrirObservacion = (documento) => {
+    setError('');
+    setMensaje('');
+    setModalObservacion({ abierto: true, documento, motivo: '' });
+  };
+
+  const cerrarObservacion = () => {
+    setModalObservacion({ abierto: false, documento: null, motivo: '' });
+  };
+
+  const confirmarObservacion = async () => {
+    const motivo = modalObservacion.motivo.trim();
+    if (!motivo) {
+      setError('Debe indicar el motivo de la observación.');
+      return;
+    }
+
+    setError('');
+    setProcesando(modalObservacion.documento.id_documento);
+    try {
+      const respuesta = await observarDocumento(modalObservacion.documento.id_documento, motivo);
+      aplicarCambio(respuesta.documento);
+      cerrarObservacion();
+      await cargar();
+    } catch (errorOperacion) {
+      setError(extraerMensaje(errorOperacion));
+    } finally {
+      setProcesando('');
+    }
+  };
+
+  const abrirArchivo = (documento) => {
+    setError('');
+    setMensaje('');
+    setModalArchivo({ abierto: true, documento, archivo: null });
+  };
+
+  const cerrarArchivo = () => {
+    setModalArchivo({ abierto: false, documento: null, archivo: null });
+  };
+
+  const confirmarArchivo = async () => {
+    if (!modalArchivo.archivo) {
+      setError('Debe seleccionar un archivo PDF, JPG o PNG.');
+      return;
+    }
+
+    setError('');
+    setProcesando(modalArchivo.documento.id_documento);
+    try {
+      const respuesta = await adjuntarDocumento(modalArchivo.documento.id_documento, modalArchivo.archivo);
+      aplicarCambio(respuesta.documento);
+      setMensaje(respuesta.mensaje ?? 'Archivo adjuntado correctamente.');
+      cerrarArchivo();
+    } catch (errorOperacion) {
+      setError(extraerMensaje(errorOperacion));
+    } finally {
+      setProcesando('');
+    }
+  };
+
+  const abrirExtra = () => {
+    setError('');
+    setMensaje('');
+    setModalExtra({ abierto: true, nombre: '', archivo: null });
+  };
+
+  const cerrarExtra = () => {
+    setModalExtra({ abierto: false, nombre: '', archivo: null });
+  };
+
+  const confirmarExtra = async () => {
+    const nombre = modalExtra.nombre.trim();
+    if (!nombre) {
+      setError('Debe indicar el nombre del documento adicional.');
+      return;
+    }
+
+    setError('');
+    setProcesando('extra');
+    try {
+      const respuesta = await crearDocumentoAdicional(id, { nombre, archivo: modalExtra.archivo });
+      cerrarExtra();
+      setMensaje(respuesta.mensaje ?? 'Documento adicional agregado correctamente.');
+      await cargar();
+    } catch (errorOperacion) {
+      setError(extraerMensaje(errorOperacion));
     } finally {
       setProcesando('');
     }
   };
 
   const aprobar = async () => {
-    if (!id) return;
+    setError('');
+    setMensaje('');
     setProcesando('formulario');
-    setError('');
     try {
-      const res = await aprobarFormulario(id);
-      setMensajeFormulario(res.mensaje ?? 'Formulario aprobado correctamente.');
-    } catch (e) {
-      setError(mensajeBackend(e, 'No se pudo aprobar el formulario.'));
+      const respuesta = await aprobarFormulario(id);
+      setMensaje(respuesta.mensaje ?? 'Formulario aprobado correctamente.');
+    } catch (errorOperacion) {
+      setError(extraerMensaje(errorOperacion));
     } finally {
       setProcesando('');
     }
   };
 
-  const validar = async (doc) => {
-    setProcesando(doc.id_documento);
-    setError('');
-    try {
-      const res = await validarDocumento(doc.id_documento);
-      aplicarCambio(res.documento);
-    } catch (e) {
-      setError(mensajeBackend(e, 'No se pudo validar el documento.'));
-    } finally {
-      setProcesando('');
-    }
-  };
-
-  const abrirObservar = (doc) => setModal({ open: true, doc, motivo: '' });
-  const cerrarModal = () => setModal({ open: false, doc: null, motivo: '' });
-
-  const confirmarObservar = async () => {
-    if (!modal.doc || !modal.motivo.trim()) {
-      setError('El motivo de observación es obligatorio.');
-      return;
-    }
-    setProcesando(modal.doc.id_documento);
-    setError('');
-    try {
-      const res = await observarDocumento(modal.doc.id_documento, modal.motivo.trim());
-      aplicarCambio(res.documento);
-      cerrarModal();
-    } catch (e) {
-      setError(mensajeBackend(e, 'No se pudo observar el documento.'));
-    } finally {
-      setProcesando('');
-    }
-  };
+  if (!id) {
+    return (
+      <Sidebar>
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-900">
+          No se indicó un expediente para cotejar.
+        </div>
+      </Sidebar>
+    );
+  }
 
   return (
-    <div className="flex-1 bg-slate-100 flex">
-      <Sidebar />
-      <main className="min-w-0 flex-1 p-4 md:p-8">
-        <div className="rounded-xl bg-white p-4 shadow-sm sm:p-6">
-          <h1 className="text-2xl font-bold text-slate-800">Cotejo de Documentos</h1>
-          <p className="text-slate-500 text-sm mb-4">Expediente: {expediente?.codigo_expediente || id || '-'}</p>
+    <Sidebar>
+      <div className="space-y-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900">Cotejo de documentos</h1>
+            <p className="mt-1 text-sm text-slate-600">
+              Expediente {expediente?.codigo_expediente ?? id}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={abrirExtra}
+            className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800"
+          >
+            + Agregar Documento Extra
+          </button>
+        </div>
 
-          {mensajeFormulario && (
-            <div className="mb-4 text-sm text-green-700 bg-green-50 border border-green-200 p-3 rounded">
-              {mensajeFormulario}
-            </div>
-          )}
+        {error && (
+          <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
+            {error}
+          </div>
+        )}
+        {mensaje && (
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+            {mensaje}
+          </div>
+        )}
 
-          {id && (
-            <button
-              type="button"
-              onClick={aprobar}
-              disabled={procesando === 'formulario'}
-              className="mb-4 w-full min-h-11 rounded-md bg-indigo-600 px-4 py-2 text-white hover:bg-indigo-700 disabled:opacity-60 sm:w-auto"
-            >
-              {procesando === 'formulario' ? 'Aprobando...' : 'Aprobar formulario'}
-            </button>
-          )}
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+          {Object.entries(resumen).map(([clave, valor]) => (
+            <div key={clave} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                {ETIQUETAS_RESUMEN[clave] ?? clave}
+              </p>
+              <p className="mt-1 text-lg font-semibold text-slate-900">{valor}</p>
+            </div>
+          ))}
+        </div>
 
-          {!id && (
-            <div className="mb-4 text-sm text-red-700 bg-red-50 border border-red-200 p-3 rounded">
-              No se recibió el ID del expediente.
-            </div>
-          )}
-          {error && (
-            <div className="mb-4 text-sm text-red-700 bg-red-50 border border-red-200 p-3 rounded">
-              {error}
-            </div>
-          )}
+        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+            <h2 className="text-sm font-semibold text-slate-900">Documentos recibidos</h2>
+            <span className="text-xs text-slate-500">{resumen.total} en total</span>
+          </div>
 
           {cargando ? (
-            <p className="text-slate-500">Cargando...</p>
+            <p className="p-6 text-sm text-slate-500">Cargando documentos…</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[640px] text-sm">
-                <thead>
-                  <tr className="text-left border-b bg-slate-50">
-                    <th className="p-3">Requisito</th>
-                    <th className="p-3">Físico</th>
-                    <th className="p-3">Digital</th>
-                    <th className="p-3">Estado</th>
-                    <th className="p-3">Observación</th>
-                    <th className="p-3">Acciones</th>
+              <table className="w-full min-w-[1120px] text-left text-sm">
+                <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                  <tr>
+                    <th className="px-4 py-3">Requisito</th>
+                    <th className="px-4 py-3">Físico</th>
+                    <th className="px-4 py-3">Digital</th>
+                    <th className="px-4 py-3">Estado</th>
+                    <th className="px-4 py-3">Observación</th>
+                    <th className="px-4 py-3">Validado por</th>
+                    <th className="px-4 py-3">Fecha</th>
+                    <th className="px-4 py-3">Acciones</th>
                   </tr>
                 </thead>
-                <tbody>
-                  {documentos.map((doc) => (
-                    <tr key={doc.id_documento} className="border-b">
-                      <td className="p-3">
-                        <div className="font-medium">{doc.nombre_requisito ?? doc.requisito?.nombre}</div>
-                        <div className="text-xs text-slate-500">
-                          {(doc.obligatorio_requisito ?? doc.requisito?.obligatorio) ? 'Obligatorio' : 'Opcional'}
-                        </div>
-                      </td>
-                      <td className="p-3">
-                        <label className="flex items-center gap-2 text-xs">
-                          <input
-                            type="checkbox"
-                            checked={!!doc.recibido_fisico}
-                            disabled={procesando === doc.id_documento}
-                            onChange={() => marcarRecibido(doc)}
-                          />
-                          Recibido
-                        </label>
-                      </td>
-                      <td className="p-3 text-xs">
-                        {doc.archivo_digital ? (
-                          <span className="break-all text-blue-700">{doc.archivo_digital.split('/').pop()}</span>
-                        ) : (
-                          <span className="text-slate-400">Sin archivo</span>
-                        )}
-                      </td>
-                      <td className="p-3">
-                        <span
-                          className={`px-2 py-1 rounded text-xs font-medium ${estadoClase[doc.estado] || 'bg-slate-100 text-slate-700'}`}
-                        >
-                          {doc.estado}
-                        </span>
-                      </td>
-                      <td className="p-3 text-slate-600">{doc.observacion || '-'}</td>
-                      <td className="p-3">
-                        <div className="flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          onClick={() => validar(doc)}
-                          disabled={procesando === doc.id_documento}
-                          className="min-h-10 rounded bg-green-600 px-3 py-1.5 text-white hover:bg-green-700 disabled:opacity-60"
-                        >
-                          Validar
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => abrirObservar(doc)}
-                          disabled={procesando === doc.id_documento}
-                          className="min-h-10 rounded bg-amber-600 px-3 py-1.5 text-white hover:bg-amber-700 disabled:opacity-60"
-                        >
-                          Observar
-                        </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                  {!documentos.length && (
+                <tbody className="divide-y divide-slate-100">
+                  {documentos.length === 0 ? (
                     <tr>
-                        <td className="p-4 text-slate-500" colSpan={6}>
-                        No hay documentos/requisitos para este expediente.
+                      <td colSpan={8} className="px-4 py-6 text-center text-slate-500">
+                        No hay documentos registrados para este expediente.
                       </td>
                     </tr>
+                  ) : (
+                    documentos.map((documento) => (
+                      <tr key={documento.id_documento} className="align-top">
+                        <td className="px-4 py-3">
+                          <p className="font-medium text-slate-900">
+                            {documento.nombre_requisito ?? 'Documento'}
+                          </p>
+                          <p className="mt-0.5 text-xs text-slate-500">
+                            {documento.es_adicional
+                              ? 'Adicional'
+                              : documento.obligatorio_requisito
+                                ? 'Obligatorio'
+                                : 'Opcional'}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3">
+                          <label className="inline-flex items-center gap-2 text-xs text-slate-700">
+                            <input
+                              type="checkbox"
+                              checked={documento.recibido_fisico}
+                              onChange={() => marcarRecibido(documento)}
+                              disabled={procesando === documento.id_documento}
+                              className="h-4 w-4 rounded border-slate-300"
+                            />
+                            {documento.recibido_fisico ? 'Recibido' : 'Pendiente'}
+                          </label>
+                        </td>
+                        <td className="px-4 py-3">
+                          {documento.archivo_digital ? (
+                            <a
+                              href={`${STORAGE_BASE_URL}${documento.archivo_digital}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="break-all text-blue-700 underline decoration-blue-300"
+                            >
+                              {nombreArchivo(documento.archivo_digital)}
+                            </a>
+                          ) : (
+                            <span className="text-xs text-slate-400">Sin archivo</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`inline-flex rounded-full px-2 py-1 text-[11px] font-semibold ${estadoClase[documento.estado] ?? 'bg-slate-100 text-slate-700'}`}
+                          >
+                            {documento.estado}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-xs text-slate-700">
+                          {documento.observacion ?? '—'}
+                        </td>
+                        <td className="px-4 py-3 text-xs text-slate-700">
+                          {nombreValidador(documento)}
+                        </td>
+                        <td className="px-4 py-3 text-xs text-slate-700">
+                          {formatearFecha(documento.fecha_validacion)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              onClick={() => abrirArchivo(documento)}
+                              disabled={procesando === documento.id_documento}
+                              className="rounded-md border border-slate-300 px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                            >
+                              Adjuntar
+                            </button>
+                            {puedeValidar && (
+                              <button
+                                type="button"
+                                onClick={() => validar(documento)}
+                                disabled={procesando === documento.id_documento}
+                                className="rounded-md bg-emerald-600 px-2 py-1 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+                              >
+                                Validar
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => abrirObservacion(documento)}
+                              disabled={procesando === documento.id_documento}
+                              className="rounded-md bg-rose-600 px-2 py-1 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
+                            >
+                              Observar
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
                   )}
                 </tbody>
               </table>
             </div>
           )}
         </div>
-      </main>
 
-      {modal.open && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/40 p-4">
-          <div className="my-auto w-full max-w-md rounded-xl bg-white p-4 shadow-xl sm:p-6">
-            <h3 className="text-lg font-semibold mb-2">Observar documento</h3>
-            <p className="text-sm text-slate-600 mb-3">{modal.doc?.nombre_requisito ?? modal.doc?.requisito?.nombre}</p>
+        <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900">Aprobación del formulario</h2>
+            <p className="mt-1 text-xs text-slate-500">
+              Disponible cuando el expediente y sus documentos estén conformes.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={aprobar}
+            disabled={procesando === 'formulario'}
+            className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+          >
+            Aprobar formulario
+          </button>
+        </div>
+      </div>
+
+      {modalObservacion.abierto && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
+            <h3 className="text-lg font-semibold text-slate-900">Observar documento</h3>
+            <p className="mt-1 text-xs text-slate-500">
+              {modalObservacion.documento?.nombre_requisito ?? 'Documento'}
+            </p>
+            <label className="mt-4 block text-sm font-medium text-slate-700" htmlFor="motivo-observacion">
+              Motivo de la observación
+            </label>
             <textarea
-              className="w-full border border-slate-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              id="motivo-observacion"
               rows={4}
-              placeholder="Ingrese el motivo de la observación"
-              value={modal.motivo}
-              onChange={(e) => setModal((m) => ({ ...m, motivo: e.target.value }))}
+              value={modalObservacion.motivo}
+              onChange={(evento) =>
+                setModalObservacion((actual) => ({ ...actual, motivo: evento.target.value }))
+              }
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              placeholder="Indique qué debe corregirse"
             />
-            <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:justify-end">
-              <button type="button" onClick={cerrarModal} className="w-full min-h-11 rounded-md border px-4 py-2 sm:w-auto">
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={cerrarObservacion}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700"
+              >
                 Cancelar
               </button>
               <button
                 type="button"
-                onClick={confirmarObservar}
-                disabled={procesando === modal.doc?.id_documento}
-                className="w-full min-h-11 rounded-md bg-amber-600 px-4 py-2 text-white disabled:opacity-60 sm:w-auto"
+                onClick={confirmarObservacion}
+                disabled={procesando === modalObservacion.documento?.id_documento}
+                className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
               >
-                {procesando === modal.doc?.id_documento ? 'Guardando...' : 'Observar'}
+                Guardar observación
               </button>
             </div>
           </div>
         </div>
       )}
-    </div>
+
+      {modalArchivo.abierto && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
+            <h3 className="text-lg font-semibold text-slate-900">Adjuntar archivo</h3>
+            <p className="mt-1 text-xs text-slate-500">
+              {modalArchivo.documento?.nombre_requisito ?? 'Documento'}
+            </p>
+            <label className="mt-4 block text-sm font-medium text-slate-700" htmlFor="archivo-documento">
+              Archivo PDF, JPG o PNG (máximo 5MB)
+            </label>
+            <input
+              id="archivo-documento"
+              type="file"
+              accept=".pdf,.jpg,.jpeg,.png"
+              onChange={(evento) =>
+                setModalArchivo((actual) => ({
+                  ...actual,
+                  archivo: evento.target.files?.[0] ?? null,
+                }))
+              }
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={cerrarArchivo}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={confirmarArchivo}
+                disabled={procesando === modalArchivo.documento?.id_documento}
+                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+              >
+                Adjuntar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {modalExtra.abierto && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
+            <h3 className="text-lg font-semibold text-slate-900">Agregar documento extra</h3>
+            <label className="mt-4 block text-sm font-medium text-slate-700" htmlFor="nombre-extra">
+              Nombre del documento
+            </label>
+            <input
+              id="nombre-extra"
+              type="text"
+              value={modalExtra.nombre}
+              onChange={(evento) =>
+                setModalExtra((actual) => ({ ...actual, nombre: evento.target.value }))
+              }
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              placeholder="Ej. Certificado de nacimiento"
+            />
+            <label className="mt-3 block text-sm font-medium text-slate-700" htmlFor="archivo-extra">
+              Archivo PDF, JPG o PNG (opcional, máximo 5MB)
+            </label>
+            <input
+              id="archivo-extra"
+              type="file"
+              accept=".pdf,.jpg,.jpeg,.png"
+              onChange={(evento) =>
+                setModalExtra((actual) => ({
+                  ...actual,
+                  archivo: evento.target.files?.[0] ?? null,
+                }))
+              }
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={cerrarExtra}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={confirmarExtra}
+                disabled={procesando === 'extra'}
+                className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+              >
+                Agregar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </Sidebar>
   );
 }

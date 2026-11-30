@@ -27,17 +27,27 @@ class DocumentoController extends Controller
 
         $expediente->load('documentos.requisito', 'documentos.validador');
 
+        $documentos = $expediente->documentos;
+
         return response()->json([
             'expediente' => [
                 'id_expediente' => $expediente->id_expediente,
                 'codigo_expediente' => $expediente->codigo_expediente,
             ],
-            'documentos' => $expediente->documentos->map(fn ($documento) => [
+            'resumen' => [
+                'total' => $documentos->count(),
+                'pendientes' => $documentos->where('estado', 'PENDIENTE')->count(),
+                'recibidos' => $documentos->where('estado', 'RECIBIDO')->count(),
+                'validados' => $documentos->where('estado', 'VALIDADO')->count(),
+                'observados' => $documentos->where('estado', 'OBSERVADO')->count(),
+            ],
+            'documentos' => $documentos->map(fn ($documento) => [
                 'id_documento' => $documento->id_documento,
                 'id_requisito' => $documento->id_requisito,
                 'requisito' => RequisitosSnapshot::serializarRequisito($documento),
                 'nombre_requisito' => $documento->nombre_requisito_historico,
                 'obligatorio_requisito' => $documento->obligatorio_requisito_historico,
+                'es_adicional' => $documento->es_adicional,
                 'estado' => $documento->estado,
                 'recibido_fisico' => $documento->recibido_fisico,
                 'archivo_digital' => $documento->archivo_digital,
@@ -62,11 +72,20 @@ class DocumentoController extends Controller
             return response()->json(['mensaje' => 'Documento no encontrado.'], 404);
         }
 
-        $documento->update(['recibido_fisico' => $validated['recibido_fisico']]);
+        $datos = ['recibido_fisico' => $validated['recibido_fisico']];
+
+        if ($validated['recibido_fisico']) {
+            $datos['estado'] = 'RECIBIDO';
+            $datos['observacion'] = null;
+        } elseif ($documento->estado !== 'VALIDADO') {
+            $datos['estado'] = 'PENDIENTE';
+        }
+
+        $documento->update($datos);
 
         return response()->json([
             'mensaje' => $validated['recibido_fisico']
-                ? 'Documento marcado como recibido físicamente.'
+                ? 'Documento recibido físicamente.'
                 : 'Documento marcado como no recibido físicamente.',
             'documento' => $documento->fresh(['requisito', 'validador']),
         ]);
@@ -80,9 +99,16 @@ class DocumentoController extends Controller
             return response()->json(['mensaje' => 'Documento no encontrado.'], 404);
         }
 
-        if (! $documento->recibido_fisico) {
+        if ($documento->estado === 'VALIDADO') {
             return response()->json([
-                'mensaje' => 'Marque el documento como recibido físicamente antes de validarlo.',
+                'mensaje' => 'El documento ya se encuentra validado.',
+                'documento' => $documento->fresh(['requisito', 'validador']),
+            ]);
+        }
+
+        if ($documento->estado !== 'RECIBIDO' || ! $documento->recibido_fisico) {
+            return response()->json([
+                'mensaje' => 'El documento debe estar RECIBIDO físicamente antes de validarlo.',
             ], 422);
         }
 
@@ -138,5 +164,71 @@ class DocumentoController extends Controller
             'mensaje' => 'Documento observado correctamente.',
             'documento' => $documento->fresh(['requisito', 'validador']),
         ]);
+    }
+
+    public function adjuntar(Request $request, string $id_documento): JsonResponse
+    {
+        $request->validate([
+            'archivo' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
+        ], [
+            'archivo.required' => 'Debe seleccionar un archivo.',
+            'archivo.file' => 'El archivo seleccionado no es válido.',
+            'archivo.mimes' => 'Solo se permiten archivos .pdf, .jpg, .jpeg o .png.',
+            'archivo.max' => 'El archivo supera los 5MB permitidos.',
+        ]);
+
+        $documento = DocumentoRecibido::find($id_documento);
+
+        if (! $documento) {
+            return response()->json(['mensaje' => 'Documento no encontrado.'], 404);
+        }
+
+        $ruta = $request->file('archivo')->store('documentos/'.$documento->id_expediente, 'public');
+        $documento->update(['archivo_digital' => $ruta]);
+
+        return response()->json([
+            'mensaje' => 'Archivo adjuntado correctamente.',
+            'documento' => $documento->fresh(['requisito', 'validador']),
+        ]);
+    }
+
+    public function crearAdicional(Request $request, string $id_expediente): JsonResponse
+    {
+        $validated = $request->validate([
+            'nombre' => ['required', 'string', 'max:150'],
+            'archivo' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
+        ], [
+            'nombre.required' => 'El nombre del documento adicional es obligatorio.',
+            'nombre.max' => 'El nombre del documento adicional no puede superar los 150 caracteres.',
+            'archivo.mimes' => 'Solo se permiten archivos .pdf, .jpg, .jpeg o .png.',
+            'archivo.max' => 'El archivo supera los 5MB permitidos.',
+        ]);
+
+        $expediente = Expediente::find($id_expediente);
+
+        if (! $expediente) {
+            return response()->json(['mensaje' => 'Expediente no encontrado.'], 404);
+        }
+
+        $ruta = $request->hasFile('archivo')
+            ? $request->file('archivo')->store('documentos/'.$expediente->id_expediente, 'public')
+            : null;
+
+        $documento = DocumentoRecibido::create([
+            'id_expediente' => $expediente->id_expediente,
+            'id_requisito' => null,
+            'nombre_requisito_snapshot' => $validated['nombre'],
+            'obligatorio_snapshot' => false,
+            'archivo_digital' => $ruta,
+            'recibido_fisico' => false,
+            'estado' => 'PENDIENTE',
+            'es_adicional' => true,
+            'created_at' => now(),
+        ]);
+
+        return response()->json([
+            'mensaje' => 'Documento adicional agregado correctamente.',
+            'documento' => $documento->load('validador'),
+        ], 201);
     }
 }

@@ -73,7 +73,7 @@ export default function AppRoutes() {
         </Route>
       </Route>
 
-      <Route element={<ProtectedRoute requiredPermiso="gestionar_pagos" />}>
+      <Route element={<ProtectedRoute requiredPermiso={['gestionar_pagos', 'registrar_recibos']} />}>
         <Route element={<AdminLayout />}>
           <Route path="/admin/pagos" element={<GestionPagos />} />
         </Route>

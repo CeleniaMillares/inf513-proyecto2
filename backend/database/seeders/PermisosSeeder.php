@@ -14,7 +14,8 @@ class PermisosSeeder extends Seeder
             'ver_catalogo' => 'Ver catálogo académico, postulantes y conceptos de pago.',
             'gestionar_catalogo' => 'Crear, editar y eliminar catálogo académico y conceptos de pago.',
             'ver_ventanilla' => 'Atender ventanilla, cotejo, archivo físico y seguimiento.',
-            'gestionar_pagos' => 'Registrar órdenes de pago, recibos y validaciones.',
+            'gestionar_pagos' => 'Generar órdenes de pago, descargar PDFs y administrar conceptos.',
+            'registrar_recibos' => 'Registrar recibos de órdenes de pago desde ventanilla.',
             'ver_reportes' => 'Consultar y exportar reportes del sistema.',
             'gestionar_usuarios' => 'Gestionar usuarios, roles, permisos y auditoría.',
             'cerrar_expedientes' => 'Verificar y cerrar expedientes.',
@@ -33,7 +34,7 @@ class PermisosSeeder extends Seeder
         $asignaciones = [
             'Encargado' => $todos,
             'Secretaria' => array_values(array_diff($todos, [$ids['gestionar_usuarios']])),
-            'Auxiliar' => [$ids['ver_ventanilla']],
+            'Auxiliar' => [$ids['ver_ventanilla'], $ids['registrar_recibos']],
             'Postulante' => [],
         ];
 

@@ -11,9 +11,8 @@ class ConceptoPagoSeeder extends Seeder
     public function run(): void
     {
         $conceptos = [
-            ['nombre' => 'Inscripción', 'monto' => 50.00],
-            ['nombre' => 'Examen de admisión', 'monto' => 80.00],
-            ['nombre' => 'Matrícula', 'monto' => 150.00],
+            ['nombre' => 'Aporte Facultativo', 'monto' => 300.00],
+            ['nombre' => 'Matrícula', 'monto' => 50.00],
         ];
 
         foreach ($conceptos as $concepto) {

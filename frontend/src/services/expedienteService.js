@@ -11,3 +11,20 @@ export const validarDocumento = (id) => api.put(`/documentos/${id}/validar`).the
 export const observarDocumento = (id, motivo) => api.put(`/documentos/${id}/observar`, { observacion: motivo }).then((r) => r.data);
 export const aprobarFormulario = (idExpediente) =>
   api.put(`/expedientes/${idExpediente}/formulario/aprobar`).then((r) => r.data);
+export const adjuntarDocumento = (idDocumento, archivo) => {
+  const formData = new FormData();
+  formData.append('archivo', archivo);
+  return api
+    .post(`/documentos/${idDocumento}/adjuntar`, formData, { headers: { 'Content-Type': undefined } })
+    .then((r) => r.data);
+};
+export const crearDocumentoAdicional = (idExpediente, datos) => {
+  const formData = new FormData();
+  formData.append('nombre', datos.nombre);
+  if (datos.archivo) formData.append('archivo', datos.archivo);
+  return api
+    .post(`/expedientes/${idExpediente}/documentos-adicionales`, formData, {
+      headers: { 'Content-Type': undefined },
+    })
+    .then((r) => r.data);
+};

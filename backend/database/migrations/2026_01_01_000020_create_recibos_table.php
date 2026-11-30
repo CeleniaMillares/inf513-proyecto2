@@ -16,6 +16,7 @@ return new class extends Migration
             $table->date('fecha_recibo');
             $table->decimal('monto', 10, 2);
             $table->string('estado', 20)->default('PENDIENTE');
+            $table->string('motivo_observacion', 500)->nullable();
             $table->uuid('id_usuario_valida')->nullable();
             $table->timestamp('fecha_validacion')->nullable();
 

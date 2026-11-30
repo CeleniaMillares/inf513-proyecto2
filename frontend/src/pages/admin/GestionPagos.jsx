@@ -9,10 +9,13 @@ import {
   getConceptosPagoAdmin,
 } from '../../services/conceptoPagoService';
 import {
+  anularOrden,
   buscarExpediente,
+  corregirRecibo,
   generarOrden,
   getConceptosPago,
   getOrdenesPago,
+  observarRecibo,
   registrarRecibo,
   validarRecibo,
 } from '../../services/pagoService';
@@ -39,8 +42,14 @@ function classEstadoRecibo(estado) {
 }
 
 export default function GestionPagos() {
-  const { hasPermiso } = useAuth();
-  const puedeValidar = hasPermiso('gestionar_pagos');
+  const { hasPermiso, hasRole } = useAuth();
+  const puedeGenerarOrden = hasPermiso('gestionar_pagos');
+  const puedeRegistrarRecibo = hasPermiso('registrar_recibos');
+  const puedeValidar = hasRole(['Encargado', 'Secretaria']);
+  const puedeAnular = hasRole(['Encargado', 'Secretaria']);
+  const puedeObservar = hasRole(['Encargado', 'Secretaria']);
+  const puedeCorregir = hasRole('Encargado');
+  const puedeGestionarConceptos = hasPermiso('gestionar_catalogo');
 
   const descargarOrdenPdf = (idOrden) => {
     window.open(urlConToken(`/ordenes-pago/${idOrden}/pdf`), '_blank', 'noopener,noreferrer');
@@ -74,9 +83,20 @@ export default function GestionPagos() {
     numero_recibo: '',
     fecha_recibo: '',
     monto: '',
+    observar_diferencia: false,
+    motivo_observacion: '',
   });
   const [registrando, setRegistrando] = useState(false);
   const [validando, setValidando] = useState(null);
+  const [procesandoAccion, setProcesandoAccion] = useState('');
+  const [modalAnular, setModalAnular] = useState({ abierto: false, orden: null, motivo: '' });
+  const [modalObservar, setModalObservar] = useState({ abierto: false, recibo: null, motivo: '' });
+  const [modalCorregir, setModalCorregir] = useState({
+    abierto: false,
+    recibo: null,
+    numero_recibo: '',
+    monto: '',
+  });
 
   const [mensaje, setMensaje] = useState('');
   const [error, setError] = useState('');
@@ -84,7 +104,10 @@ export default function GestionPagos() {
   useEffect(() => {
     let activo = true;
 
-    Promise.all([getConceptosPago(), getOrdenesPago()])
+    Promise.all([
+      puedeGenerarOrden ? getConceptosPago() : Promise.resolve([]),
+      getOrdenesPago(),
+    ])
       .then(([listaConceptos, listaOrdenes]) => {
         if (activo) {
           setConceptos(listaConceptos);
@@ -101,7 +124,7 @@ export default function GestionPagos() {
     return () => {
       activo = false;
     };
-  }, []);
+  }, [puedeGenerarOrden]);
 
   const refrescarOrdenes = async () => {
     try {
@@ -272,9 +295,17 @@ export default function GestionPagos() {
         numero_recibo: formRecibo.numero_recibo,
         fecha_recibo: formRecibo.fecha_recibo,
         monto: Number(formRecibo.monto),
+        observar_diferencia: formRecibo.observar_diferencia,
+        motivo_observacion: formRecibo.motivo_observacion || null,
       });
 
-      setFormRecibo({ numero_recibo: '', fecha_recibo: '', monto: '' });
+      setFormRecibo({
+        numero_recibo: '',
+        fecha_recibo: '',
+        monto: '',
+        observar_diferencia: false,
+        motivo_observacion: '',
+      });
       const actualizado = await refrescarOrdenes();
       setMensaje(`${respuesta.mensaje ?? 'Recibo registrado correctamente.'}${actualizado ? '' : ' No se pudo actualizar la lista.'}`);
     } catch (err) {
@@ -300,6 +331,120 @@ export default function GestionPagos() {
     }
   };
 
+  const abrirAnular = (orden) => {
+    setError('');
+    setMensaje('');
+    setModalAnular({ abierto: true, orden, motivo: '' });
+  };
+
+  const cerrarAnular = () => {
+    setModalAnular({ abierto: false, orden: null, motivo: '' });
+  };
+
+  const confirmarAnular = async () => {
+    const motivo = modalAnular.motivo.trim();
+    if (!motivo) {
+      setError('Debe indicar el motivo de la anulación.');
+      return;
+    }
+
+    setError('');
+    setProcesandoAccion(modalAnular.orden.id_orden_pago);
+    try {
+      const respuesta = await anularOrden(modalAnular.orden.id_orden_pago, motivo);
+      cerrarAnular();
+      await refrescarOrdenes();
+      setMensaje(respuesta.mensaje ?? 'Orden anulada correctamente.');
+    } catch (err) {
+      setError(mensajeBackend(err, 'No se pudo anular la orden.'));
+    } finally {
+      setProcesandoAccion('');
+    }
+  };
+
+  const abrirObservar = (recibo) => {
+    setError('');
+    setMensaje('');
+    setModalObservar({ abierto: true, recibo, motivo: recibo.motivo_observacion ?? '' });
+  };
+
+  const cerrarObservar = () => {
+    setModalObservar({ abierto: false, recibo: null, motivo: '' });
+  };
+
+  const confirmarObservar = async () => {
+    const motivo = modalObservar.motivo.trim();
+    if (!motivo) {
+      setError('Debe indicar el motivo de la observación.');
+      return;
+    }
+
+    setError('');
+    setProcesandoAccion(modalObservar.recibo.id_recibo);
+    try {
+      const respuesta = await observarRecibo(modalObservar.recibo.id_recibo, motivo);
+      cerrarObservar();
+      await refrescarOrdenes();
+      setMensaje(respuesta.mensaje ?? 'Recibo observado correctamente.');
+    } catch (err) {
+      setError(mensajeBackend(err, 'No se pudo observar el recibo.'));
+    } finally {
+      setProcesandoAccion('');
+    }
+  };
+
+  const abrirCorregir = (recibo) => {
+    setError('');
+    setMensaje('');
+    setModalCorregir({
+      abierto: true,
+      recibo,
+      numero_recibo: recibo.numero_recibo ?? '',
+      monto: String(recibo.monto ?? ''),
+    });
+  };
+
+  const cerrarCorregir = () => {
+    setModalCorregir({ abierto: false, recibo: null, numero_recibo: '', monto: '' });
+  };
+
+  const confirmarCorregir = async () => {
+    const numeroRecibo = modalCorregir.numero_recibo.trim();
+    const monto = Number(modalCorregir.monto);
+
+    if (!numeroRecibo) {
+      setError('El número de recibo es obligatorio.');
+      return;
+    }
+
+    if (!Number.isFinite(monto) || monto < 0) {
+      setError('El monto debe ser un número válido mayor o igual a 0.');
+      return;
+    }
+
+    const cambios = {};
+    if (numeroRecibo !== modalCorregir.recibo.numero_recibo) cambios.numero_recibo = numeroRecibo;
+    if (monto !== Number(modalCorregir.recibo.monto)) cambios.monto = monto;
+
+    if (Object.keys(cambios).length === 0) {
+      setError('No hay cambios para guardar.');
+      return;
+    }
+
+    setError('');
+    setProcesandoAccion(modalCorregir.recibo.id_recibo);
+    try {
+      const respuesta = await corregirRecibo(modalCorregir.recibo.id_recibo, cambios);
+      cerrarCorregir();
+      await refrescarOrdenes();
+      setMensaje(respuesta.mensaje ?? 'Recibo corregido correctamente.');
+    } catch (err) {
+      setError(mensajeBackend(err, 'No se pudo corregir el recibo.'));
+    } finally {
+      setProcesandoAccion('');
+    }
+  };
+
   return (
     <div className="flex-1 bg-slate-100 flex">
       <Sidebar />
@@ -311,7 +456,7 @@ export default function GestionPagos() {
               Registro presencial de órdenes de pago, recibos y validación de recibos.
             </p>
           </div>
-          {puedeValidar && (
+          {puedeGestionarConceptos && (
             <button
               type="button"
               onClick={abrirModalConceptos}
@@ -347,13 +492,15 @@ export default function GestionPagos() {
                 >
                   Imprimir Orden
                 </button>
-                <button
-                  type="button"
-                  onClick={() => descargarOrdenPdf(ordenParaImprimir.id_orden_pago)}
-                  className="w-full min-h-11 rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 md:w-auto"
-                >
-                  Descargar PDF
-                </button>
+                {puedeGenerarOrden && (
+                  <button
+                    type="button"
+                    onClick={() => descargarOrdenPdf(ordenParaImprimir.id_orden_pago)}
+                    className="w-full min-h-11 rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 md:w-auto"
+                  >
+                    Descargar PDF
+                  </button>
+                )}
               </div>
             </div>
 
@@ -395,181 +542,264 @@ export default function GestionPagos() {
               <p className="text-slate-600">
                 {expediente.carrera?.nombre ?? '—'} · Estado: {expediente.estado}
               </p>
-              <button
-                type="button"
-                onClick={() => setModalAbierto(true)}
-                className="mt-4 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
-              >
-                Generar Orden
-              </button>
+              {puedeGenerarOrden && (
+                <button
+                  type="button"
+                  onClick={() => setModalAbierto(true)}
+                  className="mt-4 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+                >
+                  Generar Orden
+                </button>
+              )}
             </div>
           )}
         </section>
 
-        <section className="rounded-xl bg-white p-6 shadow-sm">
-          <h2 className="text-lg font-semibold text-slate-800">Registrar Recibo</h2>
-          <form onSubmit={handleRegistrarRecibo} className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <label className="text-sm">
-              <span className="block text-slate-600">Orden de pago</span>
-              <select
-                value={idOrdenRecibo}
-                onChange={(evento) => seleccionarOrden(evento.target.value)}
-                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+        {puedeRegistrarRecibo && (
+          <section className="rounded-xl bg-white p-6 shadow-sm">
+            <h2 className="text-lg font-semibold text-slate-800">Registrar Recibo</h2>
+            <form onSubmit={handleRegistrarRecibo} className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <label className="text-sm">
+                <span className="block text-slate-600">Orden de pago</span>
+                <select
+                  value={idOrdenRecibo}
+                  onChange={(evento) => seleccionarOrden(evento.target.value)}
+                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                >
+                  <option value="">Seleccione una orden</option>
+                  {ordenes.map((orden) => (
+                    <option key={orden.id_orden_pago} value={orden.id_orden_pago}>
+                      {orden.numero_orden}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="text-sm">
+                <span className="block text-slate-600">Nro. de recibo</span>
+                <input
+                  type="text"
+                  value={formRecibo.numero_recibo}
+                  onChange={(evento) =>
+                    setFormRecibo((actual) => ({
+                      ...actual,
+                      numero_recibo: evento.target.value,
+                    }))
+                  }
+                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                  required
+                />
+              </label>
+
+              <label className="text-sm">
+                <span className="block text-slate-600">Fecha</span>
+                <input
+                  type="date"
+                  value={formRecibo.fecha_recibo}
+                  onChange={(evento) =>
+                    setFormRecibo((actual) => ({
+                      ...actual,
+                      fecha_recibo: evento.target.value,
+                    }))
+                  }
+                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                  required
+                />
+              </label>
+
+              <label className="text-sm">
+                <span className="block text-slate-600">Monto</span>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={formRecibo.monto}
+                  onChange={(evento) =>
+                    setFormRecibo((actual) => ({ ...actual, monto: evento.target.value }))
+                  }
+                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                  required
+                />
+              </label>
+
+              <label className="text-sm sm:col-span-2">
+                <span className="flex items-center gap-2 text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={formRecibo.observar_diferencia}
+                    onChange={(evento) =>
+                      setFormRecibo((actual) => ({
+                        ...actual,
+                        observar_diferencia: evento.target.checked,
+                      }))
+                    }
+                    className="h-4 w-4 rounded border-slate-300"
+                  />
+                  Registrar como observado si hay diferencia de importe
+                </span>
+              </label>
+
+              <label className="text-sm sm:col-span-2">
+                <span className="block text-slate-600">Motivo de observación (opcional)</span>
+                <textarea
+                  rows={2}
+                  value={formRecibo.motivo_observacion}
+                  onChange={(evento) =>
+                    setFormRecibo((actual) => ({
+                      ...actual,
+                      motivo_observacion: evento.target.value,
+                    }))
+                  }
+                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                  placeholder="Ej. El comprobante indica un monto distinto"
+                />
+              </label>
+
+              <button
+                type="submit"
+                disabled={registrando}
+                className="w-full min-h-11 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 xl:col-span-4 xl:w-auto xl:justify-self-start"
               >
-                <option value="">Seleccione una orden</option>
-                {ordenes.map((orden) => (
-                  <option key={orden.id_orden_pago} value={orden.id_orden_pago}>
-                    {orden.numero_orden}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="text-sm">
-              <span className="block text-slate-600">Nro. de recibo</span>
-              <input
-                type="text"
-                value={formRecibo.numero_recibo}
-                onChange={(evento) =>
-                  setFormRecibo((actual) => ({
-                    ...actual,
-                    numero_recibo: evento.target.value,
-                  }))
-                }
-                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-                required
-              />
-            </label>
-
-            <label className="text-sm">
-              <span className="block text-slate-600">Fecha</span>
-              <input
-                type="date"
-                value={formRecibo.fecha_recibo}
-                onChange={(evento) =>
-                  setFormRecibo((actual) => ({
-                    ...actual,
-                    fecha_recibo: evento.target.value,
-                  }))
-                }
-                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-                required
-              />
-            </label>
-
-            <label className="text-sm">
-              <span className="block text-slate-600">Monto</span>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                value={formRecibo.monto}
-                onChange={(evento) =>
-                  setFormRecibo((actual) => ({ ...actual, monto: evento.target.value }))
-                }
-                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-                required
-              />
-            </label>
-
-            <button
-              type="submit"
-              disabled={registrando}
-              className="w-full min-h-11 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 xl:col-span-4 xl:w-auto xl:justify-self-start"
-            >
-              {registrando ? 'Registrando…' : 'Registrar Recibo'}
-            </button>
-          </form>
-        </section>
+                {registrando ? 'Registrando…' : 'Registrar Recibo'}
+              </button>
+            </form>
+          </section>
+        )}
 
         <div className="rounded-xl bg-white shadow-sm">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left text-sm">
+            <table className="w-full min-w-[980px] text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase text-slate-500">
-              <tr>
-                <th className="px-4 py-3">Orden</th>
-                <th className="px-4 py-3">Expediente</th>
-                <th className="px-4 py-3">Conceptos</th>
-                <th className="px-4 py-3">Total</th>
-                <th className="px-4 py-3">Recibo</th>
-                <th className="px-4 py-3">Estado recibo</th>
-                <th className="px-4 py-3">Acción</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {cargandoOrdenes && (
                 <tr>
-                  <td colSpan="7" className="px-4 py-6 text-center text-slate-500">
-                    Cargando órdenes…
-                  </td>
+                  <th className="px-4 py-3">Orden</th>
+                  <th className="px-4 py-3">Expediente</th>
+                  <th className="px-4 py-3">Conceptos</th>
+                  <th className="px-4 py-3">Total</th>
+                  <th className="px-4 py-3">Estado orden</th>
+                  <th className="px-4 py-3">Recibo</th>
+                  <th className="px-4 py-3">Estado recibo</th>
+                  <th className="px-4 py-3">Acción</th>
                 </tr>
-              )}
-
-              {!cargandoOrdenes && ordenes.length === 0 && (
-                <tr>
-                  <td colSpan="7" className="px-4 py-6 text-center text-slate-500">
-                    No hay órdenes de pago registradas.
-                  </td>
-                </tr>
-              )}
-
-              {!cargandoOrdenes &&
-                ordenes.map((orden) => (
-                  <tr key={orden.id_orden_pago}>
-                    <td className="px-4 py-3 font-medium text-slate-800">{orden.numero_orden}</td>
-                    <td className="px-4 py-3 text-slate-600">
-                      {orden.expediente?.codigo_expediente ?? '—'}
-                    </td>
-                    <td className="px-4 py-3 text-slate-600">
-                      {(orden.detalles ?? [])
-                        .map((detalle) => detalle.concepto?.nombre)
-                        .filter(Boolean)
-                        .join(', ') || '—'}
-                    </td>
-                    <td className="px-4 py-3 text-slate-700">{formatearMonto(orden.monto_total)}</td>
-                    <td className="px-4 py-3 text-slate-600">
-                      {orden.recibo?.numero_recibo ?? '—'}
-                      {orden.recibo && (
-                        <span className="block text-xs text-slate-500">
-                          {formatearMonto(orden.recibo.monto)}
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`rounded-full px-2 py-1 text-xs font-medium ${classEstadoRecibo(
-                          orden.recibo?.estado ?? 'SIN_RECIBO'
-                        )}`}
-                      >
-                        {orden.recibo?.estado ?? 'SIN RECIBO'}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setOrdenParaImprimir(orden)}
-                          className="rounded-md bg-slate-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-900"
-                        >
-                          Imprimir Orden
-                        </button>
-                        {puedeValidar && orden.recibo && orden.recibo.estado !== 'VALIDADO' && (
-                          <button
-                            type="button"
-                            disabled={validando === orden.recibo.id_recibo}
-                            onClick={() => handleValidarRecibo(orden.recibo.id_recibo)}
-                            className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-                          >
-                            {validando === orden.recibo.id_recibo
-                              ? 'Validando…'
-                              : 'Validar Recibo'}
-                          </button>
-                        )}
-                      </div>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {cargandoOrdenes && (
+                  <tr>
+                    <td colSpan="8" className="px-4 py-6 text-center text-slate-500">
+                      Cargando órdenes…
                     </td>
                   </tr>
-                ))}
-            </tbody>
+                )}
+
+                {!cargandoOrdenes && ordenes.length === 0 && (
+                  <tr>
+                    <td colSpan="8" className="px-4 py-6 text-center text-slate-500">
+                      No hay órdenes de pago registradas.
+                    </td>
+                  </tr>
+                )}
+
+                {!cargandoOrdenes &&
+                  ordenes.map((orden) => (
+                    <tr key={orden.id_orden_pago}>
+                      <td className="px-4 py-3 font-medium text-slate-800">{orden.numero_orden}</td>
+                      <td className="px-4 py-3 text-slate-600">
+                        {orden.expediente?.codigo_expediente ?? '—'}
+                      </td>
+                      <td className="px-4 py-3 text-slate-600">
+                        {(orden.detalles ?? [])
+                          .map((detalle) => detalle.concepto?.nombre)
+                          .filter(Boolean)
+                          .join(', ') || '—'}
+                      </td>
+                      <td className="px-4 py-3 text-slate-700">{formatearMonto(orden.monto_total)}</td>
+                      <td className="px-4 py-3 text-slate-600">
+                        <span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">
+                          {orden.estado}
+                        </span>
+                        {orden.motivo_anulacion && (
+                          <span className="mt-1 block text-xs text-rose-600">
+                            {orden.motivo_anulacion}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-slate-600">
+                        {orden.recibo?.numero_recibo ?? '—'}
+                        {orden.recibo && (
+                          <span className="block text-xs text-slate-500">
+                            {formatearMonto(orden.recibo.monto)}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`rounded-full px-2 py-1 text-xs font-medium ${classEstadoRecibo(
+                            orden.recibo?.estado ?? 'SIN_RECIBO'
+                          )}`}
+                        >
+                          {orden.recibo?.estado ?? 'SIN RECIBO'}
+                        </span>
+                        {orden.recibo?.motivo_observacion && (
+                          <span className="mt-1 block text-xs text-rose-600">
+                            {orden.recibo.motivo_observacion}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setOrdenParaImprimir(orden)}
+                            className="rounded-md bg-slate-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-900"
+                          >
+                            Imprimir Orden
+                          </button>
+                          {puedeAnular && orden.estado !== 'ANULADA' && (
+                            <button
+                              type="button"
+                              disabled={procesandoAccion === orden.id_orden_pago}
+                              onClick={() => abrirAnular(orden)}
+                              className="rounded-md bg-rose-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-rose-500 disabled:opacity-50"
+                            >
+                              Anular
+                            </button>
+                          )}
+                          {puedeObservar && orden.recibo && orden.recibo.estado !== 'OBSERVADO' && (
+                            <button
+                              type="button"
+                              disabled={procesandoAccion === orden.recibo.id_recibo}
+                              onClick={() => abrirObservar(orden.recibo)}
+                              className="rounded-md bg-amber-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-500 disabled:opacity-50"
+                            >
+                              Observar
+                            </button>
+                          )}
+                          {puedeCorregir && orden.recibo && orden.recibo.estado !== 'VALIDADO' && (
+                            <button
+                              type="button"
+                              disabled={procesandoAccion === orden.recibo.id_recibo}
+                              onClick={() => abrirCorregir(orden.recibo)}
+                              className="rounded-md bg-slate-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-500 disabled:opacity-50"
+                            >
+                              Corregir
+                            </button>
+                          )}
+                          {puedeValidar && orden.recibo && orden.recibo.estado !== 'VALIDADO' && (
+                            <button
+                              type="button"
+                              disabled={validando === orden.recibo.id_recibo}
+                              onClick={() => handleValidarRecibo(orden.recibo.id_recibo)}
+                              className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                            >
+                              {validando === orden.recibo.id_recibo
+                                ? 'Validando…'
+                                : 'Validar Recibo'}
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+              </tbody>
             </table>
           </div>
         </div>
@@ -803,6 +1033,140 @@ export default function GestionPagos() {
                 className="w-full min-h-11 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
               >
                 {generando ? 'Generando…' : 'Generar Orden'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {modalAnular.abierto && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl">
+            <h2 className="text-xl font-bold text-slate-800">Anular Orden de Pago</h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Orden {modalAnular.orden?.numero_orden ?? '—'}
+            </p>
+            <label className="mt-4 block text-sm">
+              <span className="block text-slate-600">Motivo de la anulación</span>
+              <textarea
+                rows={4}
+                value={modalAnular.motivo}
+                onChange={(evento) =>
+                  setModalAnular((actual) => ({ ...actual, motivo: evento.target.value }))
+                }
+                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                placeholder="Indique el motivo de la anulación"
+              />
+            </label>
+            <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={cerrarAnular}
+                className="w-full min-h-11 rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-100 sm:w-auto"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={procesandoAccion === modalAnular.orden?.id_orden_pago}
+                onClick={confirmarAnular}
+                className="w-full min-h-11 rounded-md bg-rose-600 px-4 py-2 text-sm font-medium text-white hover:bg-rose-500 disabled:opacity-50 sm:w-auto"
+              >
+                Anular Orden
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {modalObservar.abierto && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl">
+            <h2 className="text-xl font-bold text-slate-800">Observar Recibo</h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Recibo {modalObservar.recibo?.numero_recibo ?? '—'}
+            </p>
+            <label className="mt-4 block text-sm">
+              <span className="block text-slate-600">Motivo de la observación</span>
+              <textarea
+                rows={4}
+                value={modalObservar.motivo}
+                onChange={(evento) =>
+                  setModalObservar((actual) => ({ ...actual, motivo: evento.target.value }))
+                }
+                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                placeholder="Indique la diferencia o el problema encontrado"
+              />
+            </label>
+            <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={cerrarObservar}
+                className="w-full min-h-11 rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-100 sm:w-auto"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={procesandoAccion === modalObservar.recibo?.id_recibo}
+                onClick={confirmarObservar}
+                className="w-full min-h-11 rounded-md bg-amber-600 px-4 py-2 text-sm font-medium text-white hover:bg-amber-500 disabled:opacity-50 sm:w-auto"
+              >
+                Guardar observación
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {modalCorregir.abierto && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl">
+            <h2 className="text-xl font-bold text-slate-800">Corregir Recibo</h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Recibo {modalCorregir.recibo?.numero_recibo ?? '—'}
+            </p>
+            <div className="mt-4 space-y-4">
+              <label className="block text-sm">
+                <span className="block text-slate-600">Nro. de recibo</span>
+                <input
+                  type="text"
+                  value={modalCorregir.numero_recibo}
+                  onChange={(evento) =>
+                    setModalCorregir((actual) => ({ ...actual, numero_recibo: evento.target.value }))
+                  }
+                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                />
+              </label>
+              <label className="block text-sm">
+                <span className="block text-slate-600">Monto</span>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={modalCorregir.monto}
+                  onChange={(evento) =>
+                    setModalCorregir((actual) => ({ ...actual, monto: evento.target.value }))
+                  }
+                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                />
+              </label>
+            </div>
+            <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={cerrarCorregir}
+                className="w-full min-h-11 rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-100 sm:w-auto"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={procesandoAccion === modalCorregir.recibo?.id_recibo}
+                onClick={confirmarCorregir}
+                className="w-full min-h-11 rounded-md bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-900 disabled:opacity-50 sm:w-auto"
+              >
+                Guardar corrección
               </button>
             </div>
           </div>

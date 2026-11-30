@@ -13,6 +13,7 @@ return new class extends Migration
             $table->uuid('id_carrera')->primary()->default(DB::raw('gen_random_uuid()'));
             $table->string('nombre', 150)->unique();
             $table->string('codigo', 20)->unique();
+            $table->text('descripcion')->nullable();
             $table->enum('tipo', ['ANUAL', 'SEMESTRAL'])->default('SEMESTRAL');
             $table->boolean('activo')->default(true);
             $table->timestamp('created_at')->useCurrent();

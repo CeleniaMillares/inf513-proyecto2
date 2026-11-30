@@ -15,6 +15,7 @@ return new class extends Migration
             $table->uuid('id_carrera');
             $table->uuid('id_gestion');
             $table->uuid('id_tipo_tramite');
+            $table->json('requisitos_snapshot')->nullable();
             $table->string('codigo_expediente', 30)->unique();
             $table->string('codigo_preregistro', 30)->unique()->nullable();
             $table->string('origen', 15);

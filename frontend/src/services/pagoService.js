@@ -30,6 +30,21 @@ export async function validarRecibo(idRecibo) {
   return data;
 }
 
+export async function observarRecibo(idRecibo, motivo) {
+  const { data } = await api.put(`/recibos/${idRecibo}/observar`, { motivo });
+  return data;
+}
+
+export async function corregirRecibo(idRecibo, cambios) {
+  const { data } = await api.put(`/recibos/${idRecibo}/corregir`, cambios);
+  return data;
+}
+
+export async function anularOrden(idOrden, motivo) {
+  const { data } = await api.put(`/ordenes-pago/${idOrden}/anular`, { motivo });
+  return data;
+}
+
 async function getExpediente(idExpediente) {
   const { data } = await api.get(`/expedientes/${idExpediente}`);
   return data.expediente ?? null;

@@ -11,7 +11,7 @@ return new class extends Migration
     {
         Schema::create('gestiones', function (Blueprint $table) {
             $table->uuid('id_gestion')->primary()->default(DB::raw('gen_random_uuid()'));
-            $table->string('nombre', 50);
+            $table->string('nombre', 50)->unique('gestiones_nombre_unique');
             $table->date('fecha_inicio')->nullable();
             $table->date('fecha_fin')->nullable();
             $table->boolean('activa')->default(true);

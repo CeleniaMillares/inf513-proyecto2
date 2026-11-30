@@ -23,7 +23,7 @@ class DocumentoRecibido extends Model
     protected $fillable = [
         'id_expediente', 'id_requisito', 'nombre_requisito_snapshot', 'obligatorio_snapshot',
         'archivo_digital', 'recibido_fisico', 'estado', 'observacion', 'id_usuario_valida',
-        'fecha_validacion', 'created_at',
+        'fecha_validacion', 'es_adicional', 'created_at',
     ];
 
     protected $appends = ['nombre_requisito_historico', 'obligatorio_requisito_historico'];
@@ -33,6 +33,7 @@ class DocumentoRecibido extends Model
         return [
             'obligatorio_snapshot' => 'boolean',
             'recibido_fisico' => 'boolean',
+            'es_adicional' => 'boolean',
             'fecha_validacion' => 'datetime',
             'created_at' => 'datetime',
         ];

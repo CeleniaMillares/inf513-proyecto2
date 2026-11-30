@@ -11,7 +11,7 @@ return new class extends Migration
     {
         Schema::create('tipos_tramite', function (Blueprint $table) {
             $table->uuid('id_tipo_tramite')->primary()->default(DB::raw('gen_random_uuid()'));
-            $table->string('nombre', 100);
+            $table->string('nombre', 100)->unique('tipos_tramite_nombre_unique');
             $table->text('descripcion')->nullable();
             $table->boolean('activo')->default(true);
             $table->timestamp('created_at')->useCurrent();

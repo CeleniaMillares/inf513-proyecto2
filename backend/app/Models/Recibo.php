@@ -26,6 +26,7 @@ class Recibo extends Model
         'fecha_recibo',
         'monto',
         'estado',
+        'motivo_observacion',
         'id_usuario_valida',
         'fecha_validacion',
     ];

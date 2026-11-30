@@ -27,6 +27,7 @@ class OrdenPago extends Model
         'numero_orden',
         'monto_total',
         'estado',
+        'motivo_anulacion',
         'created_at',
     ];
 

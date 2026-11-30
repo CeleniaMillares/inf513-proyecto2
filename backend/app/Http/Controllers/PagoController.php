@@ -3,16 +3,20 @@
 namespace App\Http\Controllers;
 
 use App\Mail\AvisoOrdenPago;
+use App\Models\Auditoria;
 use App\Models\ConceptoPago;
 use App\Models\DetalleOrdenPago;
 use App\Models\OrdenPago;
 use App\Models\Recibo;
+use App\Models\SecuenciaOrdenPago;
 use Barryvdh\DomPDF\Facade\Pdf as PDF;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Validation\Rule;
 use Throwable;
 
 class PagoController extends Controller
@@ -79,9 +83,11 @@ class PagoController extends Controller
         $total = round((float) $conceptos->sum('monto'), 2);
 
         $orden = DB::transaction(function () use ($validated, $conceptos, $total): OrdenPago {
+            $numeroOrden = $this->generarNumeroOrden();
+
             $orden = OrdenPago::create([
                 'id_expediente' => $validated['id_expediente'],
-                'numero_orden' => $this->generarNumeroOrden(),
+                'numero_orden' => $numeroOrden,
                 'monto_total' => $total,
                 'estado' => 'PENDIENTE',
             ]);
@@ -97,6 +103,14 @@ class PagoController extends Controller
             return $orden->load(self::RELACIONES_ORDEN);
         });
 
+        Auditoria::registrar(
+            'crear_orden_pago',
+            'ordenes_pago',
+            $orden->id_orden_pago,
+            "Orden {$orden->numero_orden} generada. Total: {$total}. Conceptos: ".$conceptos->pluck('nombre')->implode(', '),
+            $request->user()?->id_usuario
+        );
+
         $this->notificarOrden($orden);
 
         return response()->json([
@@ -111,6 +125,8 @@ class PagoController extends Controller
             'numero_recibo' => ['required', 'string', 'max:30', 'unique:recibos,numero_recibo'],
             'fecha_recibo' => ['required', 'date'],
             'monto' => ['required', 'numeric', 'min:0'],
+            'observar_diferencia' => ['sometimes', 'boolean'],
+            'motivo_observacion' => ['nullable', 'string', 'max:500'],
         ], [
             'numero_recibo.required' => 'El número de recibo es obligatorio.',
             'numero_recibo.unique' => 'El número de recibo ya está registrado.',
@@ -123,16 +139,28 @@ class PagoController extends Controller
 
         $orden = OrdenPago::findOrFail($id_orden);
 
-        if (round((float) $validated['monto'], 2) !== round((float) $orden->monto_total, 2)) {
-            return response()->json([
-                'mensaje' => 'El monto del recibo debe ser igual al total de la orden ('.number_format((float) $orden->monto_total, 2, '.', '').').',
-            ], 422);
-        }
-
         if ($orden->recibo()->exists()) {
             return response()->json([
                 'mensaje' => 'La orden ya tiene un recibo registrado.',
             ], 422);
+        }
+
+        $montoRecibo = round((float) $validated['monto'], 2);
+        $totalOrden = round((float) $orden->monto_total, 2);
+        $hayDiferencia = $montoRecibo !== $totalOrden;
+        $estado = 'PENDIENTE';
+        $motivoObservacion = null;
+
+        if ($hayDiferencia) {
+            if (! ($validated['observar_diferencia'] ?? false)) {
+                return response()->json([
+                    'mensaje' => 'El monto del recibo difiere del total de la orden ('.number_format($totalOrden, 2, '.', '').'). Marque "Registrar como observado" para guardarlo o corrija el monto.',
+                ], 422);
+            }
+
+            $estado = 'OBSERVADO';
+            $motivoObservacion = $validated['motivo_observacion']
+                ?? "Monto del recibo {$montoRecibo} difiere del total de la orden {$totalOrden}.";
         }
 
         $recibo = Recibo::create([
@@ -140,18 +168,29 @@ class PagoController extends Controller
             'numero_recibo' => $validated['numero_recibo'],
             'fecha_recibo' => $validated['fecha_recibo'],
             'monto' => $validated['monto'],
-            'estado' => 'PENDIENTE',
+            'estado' => $estado,
+            'motivo_observacion' => $motivoObservacion,
         ]);
 
+        Auditoria::registrar(
+            'registrar_recibo',
+            'recibos',
+            $recibo->id_recibo,
+            "Recibo {$recibo->numero_recibo} registrado para la orden {$orden->numero_orden}. Estado: {$estado}. Monto: {$montoRecibo}.",
+            $request->user()?->id_usuario
+        );
+
         return response()->json([
-            'mensaje' => 'Recibo registrado correctamente.',
+            'mensaje' => $hayDiferencia
+                ? 'Recibo registrado como observado por diferencia de importe.'
+                : 'Recibo registrado correctamente.',
             'recibo' => $recibo,
         ], 201);
     }
 
     public function validarRecibo(Request $request, string $id_recibo): JsonResponse
     {
-        $recibo = Recibo::findOrFail($id_recibo);
+        $recibo = Recibo::with('ordenPago.expediente')->findOrFail($id_recibo);
 
         if ($recibo->estado === 'VALIDADO') {
             return response()->json([
@@ -160,18 +199,169 @@ class PagoController extends Controller
             ]);
         }
 
-        DB::transaction(function () use ($recibo, $request): void {
+        $orden = $recibo->ordenPago;
+        $montoRecibo = round((float) $recibo->monto, 2);
+        $totalOrden = round((float) ($orden?->monto_total ?? 0), 2);
+
+        if ($montoRecibo !== $totalOrden) {
+            return response()->json([
+                'mensaje' => 'No se puede validar: el importe del recibo ('.number_format($montoRecibo, 2, '.', '')
+                    .') no coincide con el total de la orden ('.number_format($totalOrden, 2, '.', '').').',
+            ], 422);
+        }
+
+        DB::transaction(function () use ($recibo, $orden, $request): void {
             $recibo->estado = 'VALIDADO';
             $recibo->id_usuario_valida = $request->user()?->id_usuario;
             $recibo->fecha_validacion = now();
             $recibo->save();
 
-            $recibo->ordenPago()->update(['estado' => 'PAGADA']);
+            $orden?->update(['estado' => 'PAGADA']);
+
+            $expediente = $orden?->expediente;
+            if ($expediente) {
+                $expediente->update(['estado' => 'LISTO_REGISTRO']);
+            }
         });
+
+        Auditoria::registrar(
+            'validar_recibo',
+            'recibos',
+            $recibo->id_recibo,
+            "Recibo {$recibo->numero_recibo} validado. Orden {$orden?->numero_orden}. Expediente actualizado a LISTO_REGISTRO.",
+            $request->user()?->id_usuario
+        );
 
         return response()->json([
             'mensaje' => 'Recibo validado correctamente.',
             'recibo' => $recibo->load('ordenPago', 'validador'),
+        ]);
+    }
+
+    public function observarRecibo(Request $request, string $id_recibo): JsonResponse
+    {
+        $validated = $request->validate([
+            'motivo' => ['required', 'string', 'max:500'],
+        ], [
+            'motivo.required' => 'El motivo de la observación es obligatorio.',
+        ]);
+
+        $recibo = Recibo::with('ordenPago')->findOrFail($id_recibo);
+
+        $recibo->update([
+            'estado' => 'OBSERVADO',
+            'motivo_observacion' => $validated['motivo'],
+            'id_usuario_valida' => null,
+            'fecha_validacion' => null,
+        ]);
+
+        Auditoria::registrar(
+            'observar_recibo',
+            'recibos',
+            $recibo->id_recibo,
+            "Recibo {$recibo->numero_recibo} observado. Motivo: {$validated['motivo']}",
+            $request->user()?->id_usuario
+        );
+
+        return response()->json([
+            'mensaje' => 'Recibo observado correctamente.',
+            'recibo' => $recibo->load('ordenPago', 'validador'),
+        ]);
+    }
+
+    public function corregirRecibo(Request $request, string $id_recibo): JsonResponse
+    {
+        $recibo = Recibo::findOrFail($id_recibo);
+
+        if ($recibo->estado === 'VALIDADO') {
+            return response()->json([
+                'mensaje' => 'No se puede corregir un recibo ya validado.',
+            ], 422);
+        }
+
+        $validated = $request->validate([
+            'numero_recibo' => [
+                'sometimes',
+                'required',
+                'string',
+                'max:30',
+                Rule::unique('recibos', 'numero_recibo')->ignore($recibo->id_recibo, 'id_recibo'),
+            ],
+            'monto' => ['sometimes', 'required', 'numeric', 'min:0'],
+        ], [
+            'numero_recibo.unique' => 'El número de recibo ya está registrado.',
+            'monto.numeric' => 'El monto debe ser un número.',
+            'monto.min' => 'El monto no puede ser negativo.',
+        ]);
+
+        if (! array_key_exists('numero_recibo', $validated) && ! array_key_exists('monto', $validated)) {
+            return response()->json([
+                'mensaje' => 'Debe enviar al menos el número de recibo o el monto a corregir.',
+            ], 422);
+        }
+
+        $anterior = [
+            'numero_recibo' => (string) $recibo->numero_recibo,
+            'monto' => (string) $recibo->monto,
+        ];
+
+        $recibo->update($validated);
+        $recibo->refresh();
+
+        $nuevo = [
+            'numero_recibo' => (string) $recibo->numero_recibo,
+            'monto' => (string) $recibo->monto,
+        ];
+
+        Auditoria::registrar(
+            'corregir_recibo',
+            'recibos',
+            $recibo->id_recibo,
+            'Corrección de recibo. Valores anteriores: '.json_encode($anterior, JSON_UNESCAPED_UNICODE)
+                .'. Valores nuevos: '.json_encode($nuevo, JSON_UNESCAPED_UNICODE),
+            $request->user()?->id_usuario
+        );
+
+        return response()->json([
+            'mensaje' => 'Recibo corregido correctamente.',
+            'recibo' => $recibo->load('ordenPago', 'validador'),
+        ]);
+    }
+
+    public function anularOrden(Request $request, string $id_orden): JsonResponse
+    {
+        $validated = $request->validate([
+            'motivo' => ['required', 'string', 'max:500'],
+        ], [
+            'motivo.required' => 'El motivo de la anulación es obligatorio.',
+        ]);
+
+        $orden = OrdenPago::findOrFail($id_orden);
+
+        if ($orden->estado === 'ANULADA') {
+            return response()->json([
+                'mensaje' => 'La orden ya se encuentra anulada.',
+                'orden_pago' => $orden->load(self::RELACIONES_ORDEN),
+            ]);
+        }
+
+        $estadoAnterior = $orden->estado;
+        $orden->update([
+            'estado' => 'ANULADA',
+            'motivo_anulacion' => $validated['motivo'],
+        ]);
+
+        Auditoria::registrar(
+            'anular_orden_pago',
+            'ordenes_pago',
+            $orden->id_orden_pago,
+            "Orden {$orden->numero_orden} anulada. Estado anterior: {$estadoAnterior}. Motivo: {$validated['motivo']}",
+            $request->user()?->id_usuario
+        );
+
+        return response()->json([
+            'mensaje' => 'Orden de pago anulada correctamente.',
+            'orden_pago' => $orden->load(self::RELACIONES_ORDEN),
         ]);
     }
 
@@ -201,16 +391,30 @@ class PagoController extends Controller
     private function generarNumeroOrden(): string
     {
         $anio = now()->format('Y');
-        $prefijo = "ORD-{$anio}-";
-        $ultimoCodigo = OrdenPago::where('numero_orden', 'like', $prefijo.'%')
-            ->orderByDesc('numero_orden')
-            ->value('numero_orden');
 
-        $secuencia = $ultimoCodigo ? (int) substr($ultimoCodigo, -3) + 1 : 1;
+        try {
+            $secuencia = SecuenciaOrdenPago::firstOrCreate(
+                ['anio' => $anio],
+                ['ultimo_numero' => 0]
+            );
+        } catch (QueryException) {
+            $secuencia = SecuenciaOrdenPago::where('anio', $anio)->firstOrFail();
+        }
 
-        do {
-            $numero = sprintf('%s%03d', $prefijo, $secuencia++);
-        } while (OrdenPago::where('numero_orden', $numero)->exists());
+        $secuencia = SecuenciaOrdenPago::whereKey($secuencia->id_secuencia)
+            ->lockForUpdate()
+            ->firstOrFail();
+
+        $secuencia->ultimo_numero = (int) $secuencia->ultimo_numero + 1;
+        $secuencia->save();
+
+        $numero = sprintf('ORD-%s-%03d', $anio, $secuencia->ultimo_numero);
+
+        while (OrdenPago::where('numero_orden', $numero)->exists()) {
+            $secuencia->ultimo_numero = (int) $secuencia->ultimo_numero + 1;
+            $secuencia->save();
+            $numero = sprintf('ORD-%s-%03d', $anio, $secuencia->ultimo_numero);
+        }
 
         return $numero;
     }

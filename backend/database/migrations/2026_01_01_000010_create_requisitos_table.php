@@ -11,7 +11,7 @@ return new class extends Migration
     {
         Schema::create('requisitos', function (Blueprint $table) {
             $table->uuid('id_requisito')->primary()->default(DB::raw('gen_random_uuid()'));
-            $table->string('nombre', 150);
+            $table->string('nombre', 150)->unique('requisitos_nombre_unique');
             $table->text('descripcion')->nullable();
             $table->boolean('obligatorio')->default(true);
             $table->boolean('activo')->default(true);

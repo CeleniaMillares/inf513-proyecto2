@@ -72,10 +72,14 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/postulantes', [PostulanteController::class, 'store']);
         Route::put('/postulantes/{id}', [PostulanteController::class, 'update']);
 
+        Route::get('/ordenes-pago', [PagoController::class, 'index']);
+        Route::get('/ordenes-pago/{id}', [PagoController::class, 'show']);
+
         Route::get('/expedientes/{id}/documentos', [DocumentoController::class, 'indexPorExpediente']);
         Route::put('/documentos/{id}/recibido', [DocumentoController::class, 'marcarRecibido']);
-        Route::put('/documentos/{id}/validar', [DocumentoController::class, 'validar']);
         Route::put('/documentos/{id}/observar', [DocumentoController::class, 'observar']);
+        Route::post('/documentos/{id}/adjuntar', [DocumentoController::class, 'adjuntar']);
+        Route::post('/expedientes/{id}/documentos-adicionales', [DocumentoController::class, 'crearAdicional']);
         Route::put('/expedientes/{id}/formulario/aprobar', [FormularioController::class, 'aprobar']);
 
         Route::post('/archivo/ubicacion', [ArchivoController::class, 'registrarUbicacion']);
@@ -87,6 +91,10 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::middleware('token.query')->group(function () {
             Route::get('/archivo/etiqueta/{id}', [ArchivoController::class, 'descargarEtiqueta']);
         });
+    });
+
+    Route::middleware('role:Encargado,Secretaria')->group(function () {
+        Route::put('/documentos/{id}/validar', [DocumentoController::class, 'validar']);
     });
 
     Route::middleware('permiso:ver_catalogo')->group(function () {
@@ -115,15 +123,25 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::middleware('permiso:gestionar_pagos')->group(function () {
         Route::get('/conceptos-pago', [ConceptoPagoController::class, 'index']);
-        Route::get('/ordenes-pago', [PagoController::class, 'index']);
-        Route::get('/ordenes-pago/{id}', [PagoController::class, 'show']);
         Route::post('/ordenes-pago', [PagoController::class, 'generarOrden']);
-        Route::post('/ordenes-pago/{id}/recibo', [PagoController::class, 'registrarRecibo']);
-        Route::put('/recibos/{id}/validar', [PagoController::class, 'validarRecibo']);
 
         Route::middleware('token.query')->group(function () {
             Route::get('/ordenes-pago/{id}/pdf', [PagoController::class, 'descargarPdf']);
         });
+    });
+
+    Route::middleware('permiso:registrar_recibos')->group(function () {
+        Route::post('/ordenes-pago/{id}/recibo', [PagoController::class, 'registrarRecibo']);
+    });
+
+    Route::middleware('role:Encargado,Secretaria')->group(function () {
+        Route::put('/recibos/{id}/validar', [PagoController::class, 'validarRecibo']);
+        Route::put('/recibos/{id}/observar', [PagoController::class, 'observarRecibo']);
+        Route::put('/ordenes-pago/{id}/anular', [PagoController::class, 'anularOrden']);
+    });
+
+    Route::middleware('role:Encargado')->group(function () {
+        Route::put('/recibos/{id}/corregir', [PagoController::class, 'corregirRecibo']);
     });
 
     Route::middleware('permiso:cerrar_expedientes')->group(function () {
