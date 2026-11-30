@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Auditoria;
 use App\Models\Carrera;
 use App\Models\Expediente;
 use App\Models\Postulante;
+use App\Support\EstadoExpediente;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -38,13 +40,14 @@ class BusquedaController extends Controller
 
         $expedientes = Expediente::query()
             ->where('codigo_expediente', 'ilike', $termino)
+            ->orWhere('codigo_preregistro', 'ilike', $termino)
             ->limit(5)
             ->get()
             ->map(fn (Expediente $expediente): array => [
                 'tipo' => 'EXPEDIENTE',
                 'id' => $expediente->id_expediente,
-                'titulo' => $expediente->codigo_expediente,
-                'detalle' => 'Estado: '.$expediente->estado,
+                'titulo' => $expediente->codigo_expediente ?? $expediente->codigo_preregistro,
+                'detalle' => 'Estado: '.EstadoExpediente::etiqueta($expediente->estado),
                 'url' => '/admin/cotejo/'.$expediente->id_expediente,
             ]);
 
@@ -64,6 +67,15 @@ class BusquedaController extends Controller
             ->concat($expedientes)
             ->concat($carreras)
             ->values();
+
+        Auditoria::registrar(
+            'buscar_global',
+            'busqueda',
+            'admin',
+            'Búsqueda global administrativa con '.$resultados->count().' resultado(s).',
+            $request->user()?->id_usuario,
+            $resultados->isEmpty() ? 'FALLO' : 'EXITO'
+        );
 
         return response()->json(['resultados' => $resultados]);
     }

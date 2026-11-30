@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import Sidebar from '../../components/layout/Sidebar';
 import { useAuth } from '../../context/AuthContext';
+import { urlConToken } from '../../services/api';
 import {
   buscarExpediente,
   cerrarExpediente,
@@ -13,6 +14,56 @@ const tarjetas = [
   { clave: 'pagos', titulo: 'Pagos', detalle: 'Recibo de pago validado' },
   { clave: 'archivo', titulo: 'Archivo', detalle: 'Ubicación registrada en el archivo físico' },
 ];
+
+const ESTADOS_LEGIBLES = {
+  PRE_REGISTRADO: 'En revisión',
+  OBSERVADO: 'Observado',
+  APROBADO: 'Documentos Aprobados',
+  LISTO_REGISTRO: 'Listo para Registro',
+};
+
+const ACCIONES_HISTORIAL = {
+  CAMBIO_ESTADO_EXPEDIENTE: 'Cambio de estado',
+  APROBAR_FORMULARIO: 'Formulario aprobado',
+  VALIDAR_DOCUMENTO: 'Documento validado',
+  OBSERVAR_DOCUMENTO: 'Documento observado',
+  MARCAR_DOCUMENTO_RECIBIDO: 'Documento recibido',
+  MARCAR_DOCUMENTO_NO_RECIBIDO: 'Documento marcado como no recibido',
+  ADJUNTAR_DOCUMENTO: 'Archivo de documento actualizado',
+  CREAR_DOCUMENTO_ADICIONAL: 'Documento adicional creado',
+  REGISTRAR_UBICACION_EXPEDIENTE: 'Ubicación física registrada',
+  ACTUALIZAR_UBICACION_EXPEDIENTE: 'Ubicación física actualizada',
+  REGISTRAR_PRESTAMO_EXPEDIENTE: 'Expediente prestado',
+  REGISTRAR_DEVOLUCION_EXPEDIENTE: 'Expediente devuelto',
+  CREAR_ORDEN_PAGO: 'Orden de pago generada',
+  REGISTRAR_RECIBO: 'Recibo registrado',
+  VALIDAR_RECIBO: 'Recibo validado',
+  OBSERVAR_RECIBO: 'Recibo observado',
+  CORREGIR_RECIBO: 'Recibo corregido',
+  ANULAR_ORDEN_PAGO: 'Orden de pago anulada',
+  CONSULTAR_SEGUIMIENTO: 'Seguimiento consultado',
+  CONSULTAR_ESTADO_PUBLICO: 'Estado consultado por el postulante',
+  CONSULTAR_EXPEDIENTE: 'Detalle del expediente consultado',
+  BUSCAR_EXPEDIENTE_ADMIN: 'Expediente buscado por el personal',
+  BUSCAR_GLOBAL: 'Búsqueda global realizada',
+  DESCARGAR_RESUMEN_EXPEDIENTE_PDF: 'Resumen PDF descargado',
+  DESCARGAR_ETIQUETA_EXPEDIENTE: 'Etiqueta física descargada',
+  DESCARGAR_ORDEN_PAGO_PDF: 'Orden de pago PDF descargada',
+};
+
+function estadoLegible(estado) {
+  return ESTADOS_LEGIBLES[estado] ?? String(estado ?? '—').replaceAll('_', ' ');
+}
+
+function accionLegible(accion) {
+  return ACCIONES_HISTORIAL[accion] ?? String(accion ?? 'Evento').replaceAll('_', ' ');
+}
+
+function fechaLegible(valor) {
+  if (!valor) return '—';
+  const fecha = new Date(valor);
+  return Number.isNaN(fecha.getTime()) ? String(valor) : fecha.toLocaleString('es-BO');
+}
 
 function mensajeError(error, porDefecto) {
   const data = error?.response?.data;
@@ -101,17 +152,8 @@ export default function Seguimiento() {
     try {
       const datos = await cerrarExpediente(expediente.id_expediente);
 
+      await cargarSeguimiento(expediente.id_expediente);
       setMensaje(datos.mensaje);
-      setCerrado(true);
-      setSeguimiento((actual) =>
-        actual
-          ? {
-              ...actual,
-              estado_expediente: datos.expediente?.estado ?? 'LISTO_REGISTRO',
-              puede_cerrar: true,
-            }
-          : actual
-      );
     } catch (err) {
       setError(mensajeError(err, 'No se pudo cerrar el expediente.'));
 
@@ -165,7 +207,7 @@ export default function Seguimiento() {
               type="text"
               value={termino}
               onChange={(evento) => setTermino(evento.target.value)}
-              placeholder="C.I. o código EXP"
+              placeholder="C.I., código EXP- o PRE-"
               className="w-full min-w-0 flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm"
             />
             <button
@@ -181,7 +223,12 @@ export default function Seguimiento() {
 
           {expediente && (
             <div className="mt-4 rounded-lg border border-slate-200 p-4 text-sm">
-              <p className="font-semibold text-slate-800">{expediente.codigo_expediente}</p>
+              <p className="font-semibold text-slate-800">
+                {expediente.codigo_expediente ?? expediente.codigo_preregistro ?? '—'}
+              </p>
+              {expediente.codigo_preregistro && (
+                <p className="text-slate-600">Pre-registro: {expediente.codigo_preregistro}</p>
+              )}
               <p className="text-slate-600">
                 {expediente.postulante?.nombres} {expediente.postulante?.apellidos} · C.I.{' '}
                 {expediente.postulante?.ci ?? '—'}
@@ -189,9 +236,22 @@ export default function Seguimiento() {
               <p className="text-slate-600">
                 Estado actual:{' '}
                 <span className="font-medium text-slate-800">
-                  {seguimiento?.estado_expediente ?? expediente.estado}
+                  {seguimiento?.estado_expediente_legible ?? estadoLegible(expediente.estado)}
                 </span>
               </p>
+              <button
+                type="button"
+                onClick={() =>
+                  window.open(
+                    urlConToken(`/expedientes/${expediente.id_expediente}/pdf`),
+                    '_blank',
+                    'noopener,noreferrer'
+                  )
+                }
+                className="mt-3 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Descargar resumen PDF
+              </button>
             </div>
           )}
         </section>
@@ -232,6 +292,34 @@ export default function Seguimiento() {
                   </article>
                 );
               })}
+            </section>
+
+            <section className="rounded-xl bg-white p-6 shadow-sm">
+              <h2 className="text-lg font-semibold text-slate-800">Historial real del expediente</h2>
+              <p className="mt-1 text-sm text-slate-600">
+                Eventos registrados en la bitácora: quién realizó cada acción y cuándo.
+              </p>
+
+              {seguimiento.historial?.length ? (
+                <ol className="mt-4 space-y-4 border-l-2 border-blue-100 pl-5">
+                  {seguimiento.historial.map((evento) => (
+                    <li key={evento.id_auditoria} className="relative">
+                      <span className="absolute -left-[27px] top-1 h-3 w-3 rounded-full bg-blue-500" />
+                      <p className="text-sm font-semibold text-slate-800">
+                        {accionLegible(evento.accion)}
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        {fechaLegible(evento.fecha)} · {evento.usuario} · {evento.resultado}
+                      </p>
+                      <p className="mt-1 break-words text-sm text-slate-600">{evento.detalle}</p>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p className="mt-4 text-sm text-slate-500">
+                  Todavía no hay eventos registrados para este expediente.
+                </p>
+              )}
             </section>
 
             {cerrado && (

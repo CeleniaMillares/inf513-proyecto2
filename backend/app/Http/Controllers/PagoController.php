@@ -45,11 +45,21 @@ class PagoController extends Controller
         return response()->json(['orden_pago' => $orden]);
     }
 
-    public function descargarPdf(string $id)
+    public function descargarPdf(Request $request, string $id)
     {
         $orden = OrdenPago::with(self::RELACIONES_ORDEN)->findOrFail($id);
 
-        return PDF::loadView('pdf.orden_pago', ['orden' => $orden])->download('orden.pdf');
+        $pdf = PDF::loadView('pdf.orden_pago', ['orden' => $orden]);
+
+        Auditoria::registrar(
+            'descargar_orden_pago_pdf',
+            'ordenes_pago',
+            $orden->id_orden_pago,
+            "Orden de pago {$orden->numero_orden} descargada en PDF.",
+            $request->user()?->id_usuario
+        );
+
+        return $pdf->download('orden.pdf');
     }
 
     public function generarOrden(Request $request): JsonResponse

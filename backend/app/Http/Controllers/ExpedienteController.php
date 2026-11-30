@@ -3,13 +3,18 @@
 namespace App\Http\Controllers;
 
 use App\Events\ExpedienteEstadoCambiado;
+use App\Models\Auditoria;
 use App\Models\Carrera;
 use App\Models\Expediente;
 use App\Models\Formulario;
 use App\Models\Gestion;
 use App\Models\Postulante;
 use App\Models\TipoTramite;
+use App\Support\EstadoExpediente;
+use App\Support\HistorialExpediente;
+use App\Support\QrCodePng;
 use App\Support\RequisitosSnapshot;
+use Barryvdh\DomPDF\Facade\Pdf as PDF;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -17,9 +22,7 @@ use Illuminate\Validation\ValidationException;
 
 class ExpedienteController extends Controller
 {
-    private const ESTADOS_BUSCABLES = ['PRE_REGISTRADO', 'APROBADO'];
-
-    public function buscarPorCi(string $termino): JsonResponse
+    public function buscarPorCi(Request $request, string $termino): JsonResponse
     {
         $termino = trim($termino);
 
@@ -36,17 +39,34 @@ class ExpedienteController extends Controller
                     ->orWhere('codigo_expediente', $termino)
                     ->orWhere('codigo_preregistro', $termino);
             })
-            ->whereIn('estado', self::ESTADOS_BUSCABLES)
             ->orderByDesc('fecha_registro')
             ->first();
 
         if (! $expediente) {
+            Auditoria::registrar(
+                'buscar_expediente_admin',
+                'expedientes',
+                'sin-resultado',
+                'Búsqueda administrativa sin resultados por C.I. o código.',
+                $request->user()?->id_usuario,
+                'FALLO'
+            );
+
             return response()->json(['mensaje' => 'No se encontró un expediente para el C.I. o código proporcionado.'], 404);
         }
 
         RequisitosSnapshot::congelar($expediente);
         RequisitosSnapshot::sincronizarDocumentos($expediente);
         $expediente->load('documentos.requisito', 'documentos.validador');
+        $expediente->setAttribute('estado_legible', EstadoExpediente::etiqueta($expediente->estado));
+
+        Auditoria::registrar(
+            'buscar_expediente_admin',
+            'expedientes',
+            $expediente->id_expediente,
+            'Expediente localizado desde búsqueda administrativa.',
+            $request->user()?->id_usuario
+        );
 
         return response()->json(['expediente' => $expediente]);
     }
@@ -231,7 +251,7 @@ class ExpedienteController extends Controller
         ]);
     }
 
-    public function show(string $id): JsonResponse
+    public function show(Request $request, string $id): JsonResponse
     {
         $expediente = Expediente::with([
             'postulante',
@@ -245,10 +265,90 @@ class ExpedienteController extends Controller
         ])->find($id);
 
         if (! $expediente) {
+            Auditoria::registrar(
+                'consultar_expediente',
+                'expedientes',
+                'no-encontrado',
+                'Consulta de detalle de expediente sin resultados.',
+                $request->user()?->id_usuario,
+                'FALLO'
+            );
+
             return response()->json(['mensaje' => 'Expediente no encontrado.'], 404);
         }
 
-        return response()->json(['expediente' => $expediente]);
+        $expediente->setAttribute('estado_legible', EstadoExpediente::etiqueta($expediente->estado));
+        $historial = HistorialExpediente::obtener($expediente);
+
+        Auditoria::registrar(
+            'consultar_expediente',
+            'expedientes',
+            $expediente->id_expediente,
+            'Detalle e historial del expediente consultados desde el administrador.',
+            $request->user()?->id_usuario
+        );
+
+        return response()->json([
+            'expediente' => $expediente,
+            'historial' => $historial,
+            'estado_legible' => EstadoExpediente::etiqueta($expediente->estado),
+        ]);
+    }
+
+    public function descargarPdf(Request $request, string $id)
+    {
+        $expediente = Expediente::with([
+            'postulante',
+            'carrera',
+            'gestion',
+            'tipoTramite',
+            'formulario',
+            'documentos.validador',
+            'ordenesPago.detalles.concepto',
+            'ordenesPago.recibo',
+        ])->findOrFail($id);
+
+        $documentos = $expediente->documentos->map(fn ($documento) => [
+            'nombre' => $documento->nombre_requisito_historico,
+            'estado' => $documento->estado,
+            'fecha_validacion' => optional($documento->fecha_validacion)->format('d/m/Y H:i'),
+            'validador' => trim(($documento->validador?->nombres ?? '').' '.($documento->validador?->apellidos ?? '')) ?: null,
+            'observacion' => $documento->observacion,
+        ])->values()->all();
+
+        $ordenes = $expediente->ordenesPago->map(fn ($orden) => [
+            'numero_orden' => $orden->numero_orden,
+            'estado' => $orden->estado,
+            'monto_total' => number_format((float) $orden->monto_total, 2, '.', ''),
+            'numero_recibo' => $orden->recibo?->numero_recibo,
+            'estado_recibo' => $orden->recibo?->estado,
+        ])->values()->all();
+
+        $estadoLegible = EstadoExpediente::etiqueta($expediente->estado);
+        $codigoQr = $expediente->codigo_expediente ?? $expediente->codigo_preregistro ?? $id;
+        $urlQr = rtrim((string) config('app.url'), '/').'/consulta?codigo='.urlencode((string) $codigoQr);
+        $qr = QrCodePng::base64($urlQr);
+
+        $pdf = PDF::loadView('pdf.resumen_expediente', [
+            'expediente' => $expediente,
+            'documentos' => $documentos,
+            'ordenes' => $ordenes,
+            'estadoLegible' => $estadoLegible,
+            'qr' => $qr,
+            'generado' => now()->format('d/m/Y H:i'),
+        ]);
+
+        Auditoria::registrar(
+            'descargar_resumen_expediente_pdf',
+            'expedientes',
+            $expediente->id_expediente,
+            'Resumen PDF del expediente descargado desde seguimiento.',
+            $request->user()?->id_usuario
+        );
+
+        $codigo = preg_replace('/[^A-Za-z0-9_-]/', '_', $expediente->codigo_expediente ?? $id);
+
+        return $pdf->download("resumen-{$codigo}.pdf");
     }
 
     private function codigoEsVigente(?string $codigo): bool

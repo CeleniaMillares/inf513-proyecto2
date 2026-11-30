@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Auditoria;
 use Barryvdh\DomPDF\Facade\Pdf as PDF;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -33,6 +34,14 @@ class AuditoriaController extends Controller
         $registros = $this->construirConsulta($filtros)
             ->orderByDesc('a.created_at')
             ->get();
+
+        Auditoria::registrar(
+            'descargar_auditoria_pdf',
+            'auditoria',
+            'general',
+            'Bitácora exportada en PDF con '.$registros->count().' registro(s).',
+            $request->user()?->id_usuario
+        );
 
         return PDF::loadView('pdf.auditoria', [
             'registros' => $registros,

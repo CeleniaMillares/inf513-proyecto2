@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Auditoria;
 use App\Models\Carrera;
 use App\Models\DocumentoRecibido;
 use App\Models\Expediente;
@@ -9,7 +10,10 @@ use App\Models\Formulario;
 use App\Models\Gestion;
 use App\Models\Postulante;
 use App\Models\TipoTramite;
+use App\Support\EstadoExpediente;
+use App\Support\QrCodePng;
 use App\Support\RequisitosSnapshot;
+use Barryvdh\DomPDF\Facade\Pdf as PDF;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -163,25 +167,161 @@ class PreregistroController extends Controller
             'ci' => ['required', 'string', 'max:20'],
             'codigo' => ['required', 'string', 'max:30'],
         ], [
-            'ci.required' => 'El CI es obligatorio.',
-            'codigo.required' => 'El código de pre-registro es obligatorio.',
+            'ci.required' => 'Debe ingresar el CI.',
+            'codigo.required' => 'Debe ingresar el código de expediente o pre-registro.',
         ]);
 
-        return $this->consultarEstado($validated['ci'], $validated['codigo']);
+        return $this->consultarEstado($validated['ci'] ?? null, $validated['codigo'] ?? null);
     }
 
-    public function consultarEstado(string $ci, string $codigo): JsonResponse
+    public function consultarEstado(?string $ci = null, ?string $codigo = null): JsonResponse
     {
-        $ci = trim($ci);
-        $codigo = trim($codigo);
+        $ci = trim((string) $ci);
+        $codigo = trim((string) $codigo);
 
-        if ($ci === '' || $codigo === '') {
+        if ($ci === '' && $codigo === '') {
+            Auditoria::registrar(
+                'consultar_estado_publico',
+                'consulta/estado',
+                'sin-criterio',
+                'Consulta pública rechazada: no se proporcionó CI ni código.',
+                null,
+                'FALLO'
+            );
+
             return response()->json([
-                'mensaje' => 'El CI y el código de pre-registro son obligatorios.',
+                'mensaje' => 'Debe ingresar el CI o un código de expediente/pre-registro.',
             ], 422);
         }
 
         return $this->consultarEstadoPublico($ci, $codigo);
+    }
+
+    public function consultarEstadoPublicoPorCodigo(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'codigo' => ['required', 'string', 'max:30'],
+        ], [
+            'codigo.required' => 'Debe ingresar el código de expediente o pre-registro.',
+        ]);
+
+        $codigo = trim($validated['codigo']);
+        $expediente = $this->buscarPorCodigoPublico($codigo);
+
+        if (! $expediente) {
+            Auditoria::registrar(
+                'consulta_publica_por_codigo',
+                'consulta/estado-publico',
+                $codigo,
+                'Consulta pública por código sin resultados.',
+                null,
+                'FALLO'
+            );
+
+            return response()->json(['mensaje' => 'No se encontró un expediente con ese código.'], 404);
+        }
+
+        Auditoria::registrar(
+            'consulta_publica_por_codigo',
+            'consulta/estado-publico',
+            $codigo,
+            'Consulta pública por código realizada.',
+            null
+        );
+
+        return response()->json([
+            'codigo' => $expediente->codigo_preregistro ?? $expediente->codigo_expediente,
+            'estado_actual' => $expediente->estado,
+            'estado_label' => EstadoExpediente::etiqueta($expediente->estado),
+            'timeline_simplificado' => $this->timelineSimplificado($expediente),
+        ]);
+    }
+
+    public function descargarComprobantePdf(string $codigo)
+    {
+        $codigo = trim($codigo);
+        $expediente = $this->buscarPorCodigoPublico($codigo);
+
+        if (! $expediente) {
+            Auditoria::registrar(
+                'descarga_comprobante_publico',
+                'consulta/estado-publico',
+                $codigo,
+                'Descarga de comprobante público sin resultados.',
+                null,
+                'FALLO'
+            );
+
+            return response()->json(['mensaje' => 'No se encontró un expediente con ese código.'], 404);
+        }
+
+        $url = rtrim((string) config('app.url'), '/').'/consulta?codigo='.urlencode($codigo);
+        $nombre = trim(($expediente->postulante?->nombres ?? '').' '.($expediente->postulante?->apellidos ?? '')) ?: '—';
+
+        $pdf = PDF::loadView('pdf.comprobante_publico', [
+            'expediente' => $expediente,
+            'nombre' => $nombre,
+            'ciParcial' => $this->ciParcial($expediente->postulante?->ci),
+            'codigo' => $codigo,
+            'estadoLabel' => EstadoExpediente::etiqueta($expediente->estado),
+            'timeline' => $this->timelineSimplificado($expediente),
+            'qr' => QrCodePng::base64($url),
+            'generado' => now()->format('d/m/Y H:i'),
+        ])->setPaper('a4', 'portrait');
+
+        Auditoria::registrar(
+            'descarga_comprobante_publico',
+            'consulta/estado-publico',
+            $codigo,
+            'Comprobante público descargado.',
+            null
+        );
+
+        $archivo = preg_replace('/[^A-Za-z0-9_-]/', '_', $codigo);
+
+        return $pdf->download('comprobante-'.$archivo.'.pdf');
+    }
+
+    private function buscarPorCodigoPublico(string $codigo): ?Expediente
+    {
+        if ($codigo === '') {
+            return null;
+        }
+
+        return Expediente::with(['postulante', 'carrera', 'gestion'])
+            ->where('codigo_preregistro', $codigo)
+            ->orWhere('codigo_expediente', $codigo)
+            ->first();
+    }
+
+    private function timelineSimplificado(Expediente $expediente): array
+    {
+        $timeline = [
+            [
+                'accion' => 'Pre-registro recibido',
+                'fecha' => optional($expediente->fecha_registro)->format('d/m/Y H:i'),
+            ],
+        ];
+
+        if ($expediente->fecha_cierre) {
+            $timeline[] = [
+                'accion' => 'Expediente cerrado',
+                'fecha' => optional($expediente->fecha_cierre)->format('d/m/Y H:i'),
+            ];
+        }
+
+        return $timeline;
+    }
+
+    private function ciParcial(?string $ci): string
+    {
+        $ci = trim((string) $ci);
+
+        if ($ci === '') {
+            return '—';
+        }
+
+        return substr($ci, 0, 4).'****';
     }
 
     private function consultarEstadoPublico(string $ci, string $codigo): JsonResponse
@@ -197,13 +337,39 @@ class PreregistroController extends Controller
             'ordenesPago.recibo',
             'ubicacion',
         ])
-            ->where('codigo_preregistro', $codigo)
-            ->whereHas('postulante', fn ($q) => $q->where('ci', $ci))
+            ->when($ci !== '', fn ($query) => $query->whereHas(
+                'postulante',
+                fn ($q) => $q->where('ci', $ci)
+            ))
+            ->when($codigo !== '', fn ($query) => $query->where(function ($q) use ($codigo): void {
+                $q->where('codigo_preregistro', $codigo)
+                    ->orWhere('codigo_expediente', $codigo);
+            }))
+            ->orderByDesc('fecha_registro')
             ->first();
 
+        $criterio = $ci !== '' ? 'CI '.$ci : 'código '.$codigo;
+
         if (! $expediente) {
+            Auditoria::registrar(
+                'consultar_estado_publico',
+                'consulta/estado',
+                str_replace(' ', '_', $criterio),
+                "Consulta pública sin resultados mediante {$criterio}.",
+                null,
+                'FALLO'
+            );
+
             return response()->json(['mensaje' => 'No se encontró un expediente con los datos proporcionados.'], 404);
         }
+
+        Auditoria::registrar(
+            'consultar_estado_publico',
+            'expedientes',
+            $expediente->id_expediente,
+            "Consulta pública de estado mediante {$criterio}.",
+            null
+        );
 
         $documentosModelo = $expediente->documentos;
         $documentos = $documentosModelo->map(fn ($documento) => [
@@ -310,6 +476,7 @@ class PreregistroController extends Controller
                 'codigo_preregistro' => $expediente->codigo_preregistro,
                 'codigo_expediente' => $expediente->codigo_expediente,
                 'estado' => $expediente->estado,
+                'estado_legible' => EstadoExpediente::etiqueta($expediente->estado),
                 'origen' => $expediente->origen,
                 'fecha_registro' => $expediente->fecha_registro,
                 'postulante' => $expediente->postulante,
@@ -332,6 +499,7 @@ class PreregistroController extends Controller
             ],
             'ubicacion' => $ubicacion,
             'timeline' => $timeline,
+            'estado_legible' => EstadoExpediente::etiqueta($expediente->estado),
         ]);
     }
 

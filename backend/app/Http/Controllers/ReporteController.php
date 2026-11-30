@@ -9,6 +9,7 @@ use App\Models\Recibo;
 use App\Models\Visita;
 use Barryvdh\DomPDF\Facade\Pdf as PDF;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Maatwebsite\Excel\Facades\Excel;
 
 class ReporteController extends Controller
@@ -91,17 +92,33 @@ class ReporteController extends Controller
         ]);
     }
 
-    public function exportarExcel()
+    public function exportarExcel(Request $request)
     {
+        Auditoria::registrar(
+            'descargar_reporte_expedientes_excel',
+            'reportes',
+            'expedientes',
+            'Reporte de expedientes exportado en Excel.',
+            $request->user()?->id_usuario
+        );
+
         return Excel::download(new ExpedientesExport, 'expedientes.xlsx');
     }
 
-    public function exportarPdf()
+    public function exportarPdf(Request $request)
     {
         $pdf = PDF::loadView('pdf.reporte_expedientes', [
             'filas' => ExpedientesExport::filas(),
             'generado' => now()->format('d/m/Y H:i'),
         ]);
+
+        Auditoria::registrar(
+            'descargar_reporte_expedientes_pdf',
+            'reportes',
+            'expedientes',
+            'Reporte de expedientes exportado en PDF.',
+            $request->user()?->id_usuario
+        );
 
         return $pdf->download('reporte-expedientes.pdf');
     }

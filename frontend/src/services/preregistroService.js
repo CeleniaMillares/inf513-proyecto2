@@ -30,4 +30,23 @@ export const registrarPreregistro = (datos) => {
 };
 
 export const consultarEstado = (ci, codigo) =>
-  api.get('/consulta/estado', { params: { ci, codigo } }).then((r) => r.data);
+  api
+    .get('/consulta/estado', {
+      params: {
+        ci,
+        codigo,
+      },
+    })
+    .then((r) => r.data);
+
+export const consultarEstadoPorCodigo = (codigo) =>
+  api
+    .get('/consulta/estado-publico', {
+      params: {
+        codigo,
+      },
+    })
+    .then((r) => r.data);
+
+export const urlComprobantePublico = (codigo) =>
+  `http://localhost:8001/api/consulta/${encodeURIComponent(codigo)}/pdf`;

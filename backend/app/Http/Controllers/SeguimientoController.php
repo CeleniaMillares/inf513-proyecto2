@@ -4,10 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Events\ExpedienteEstadoCambiado;
 use App\Mail\AvisoExpedienteListo;
+use App\Models\Auditoria;
 use App\Models\Expediente;
 use App\Models\Formulario;
 use App\Models\OrdenPago;
 use App\Models\UbicacionArchivo;
+use App\Support\EstadoExpediente;
+use App\Support\HistorialExpediente;
 use App\Support\RequisitosSnapshot;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -25,12 +28,21 @@ class SeguimientoController extends Controller
         'archivo' => 'ubicación registrada en el archivo físico',
     ];
 
-    public function estadoExpediente(string $id_expediente): JsonResponse
+    public function estadoExpediente(Request $request, string $id_expediente): JsonResponse
     {
         $expediente = Expediente::with('postulante', 'tipoTramite.requisitos')
             ->findOrFail($id_expediente);
 
         $evaluacion = $this->evaluar($expediente);
+        $historial = HistorialExpediente::obtener($expediente);
+
+        Auditoria::registrar(
+            'consultar_seguimiento',
+            'expedientes',
+            $expediente->id_expediente,
+            'Semáforo e historial de seguimiento consultados desde el administrador.',
+            $request->user()?->id_usuario
+        );
 
         return response()->json([
             'formulario' => $evaluacion['formulario'],
@@ -40,10 +52,13 @@ class SeguimientoController extends Controller
             'faltantes' => $evaluacion['faltantes'],
             'puede_cerrar' => count($evaluacion['faltantes']) === 0,
             'estado_expediente' => $expediente->estado,
+            'estado_expediente_legible' => EstadoExpediente::etiqueta($expediente->estado),
+            'historial' => $historial,
             'expediente' => [
                 'id_expediente' => $expediente->id_expediente,
                 'codigo_expediente' => $expediente->codigo_expediente,
                 'estado' => $expediente->estado,
+                'estado_legible' => EstadoExpediente::etiqueta($expediente->estado),
                 'postulante' => $expediente->postulante,
             ],
         ]);

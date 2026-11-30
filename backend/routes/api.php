@@ -33,10 +33,12 @@ Route::prefix('catalogo')->group(function () {
     Route::get('/requisitos', [RequisitoController::class, 'indexPublic']);
 });
 
-Route::post('/preregistro', [PreregistroController::class, 'store']);
-Route::get('/consulta/estado', [PreregistroController::class, 'consultarEstadoPorRequest']);
+Route::post('/preregistro', [PreregistroController::class, 'store'])->middleware('throttle:10,1');
+Route::get('/consulta/estado', [PreregistroController::class, 'consultarEstadoPorRequest'])->middleware('throttle:10,1');
+Route::get('/consulta/estado-publico', [PreregistroController::class, 'consultarEstadoPublicoPorCodigo'])->middleware('throttle:10,1');
+Route::get('/consulta/{codigo}/pdf', [PreregistroController::class, 'descargarComprobantePdf'])->middleware('throttle:5,1');
 
-Route::post('/login', [AuthController::class, 'login']);
+Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1');
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
@@ -90,6 +92,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
         Route::middleware('token.query')->group(function () {
             Route::get('/archivo/etiqueta/{id}', [ArchivoController::class, 'descargarEtiqueta']);
+            Route::get('/expedientes/{id}/pdf', [ExpedienteController::class, 'descargarPdf']);
         });
     });
 

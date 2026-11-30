@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Events\DocumentoObservado;
+use App\Models\Auditoria;
 use App\Models\DocumentoRecibido;
 use App\Models\Expediente;
 use App\Support\RequisitosSnapshot;
@@ -83,6 +84,14 @@ class DocumentoController extends Controller
 
         $documento->update($datos);
 
+        Auditoria::registrar(
+            $validated['recibido_fisico'] ? 'marcar_documento_recibido' : 'marcar_documento_no_recibido',
+            'expedientes',
+            $documento->id_expediente,
+            "Documento {$documento->nombre_requisito_historico} marcado como ".($validated['recibido_fisico'] ? 'recibido' : 'no recibido').'.',
+            $request->user()?->id_usuario
+        );
+
         return response()->json([
             'mensaje' => $validated['recibido_fisico']
                 ? 'Documento recibido físicamente.'
@@ -118,6 +127,14 @@ class DocumentoController extends Controller
             'id_usuario_valida' => $request->user()?->id_usuario,
             'fecha_validacion' => now(),
         ]);
+
+        Auditoria::registrar(
+            'validar_documento',
+            'expedientes',
+            $documento->id_expediente,
+            "Documento {$documento->nombre_requisito_historico} validado.",
+            $request->user()?->id_usuario
+        );
 
         return response()->json([
             'mensaje' => 'Documento validado correctamente.',
@@ -160,6 +177,14 @@ class DocumentoController extends Controller
             ));
         });
 
+        Auditoria::registrar(
+            'observar_documento',
+            'expedientes',
+            $documento->id_expediente,
+            "Documento {$documento->nombre_requisito_historico} observado. Motivo: {$motivo}",
+            $usuario?->id_usuario
+        );
+
         return response()->json([
             'mensaje' => 'Documento observado correctamente.',
             'documento' => $documento->fresh(['requisito', 'validador']),
@@ -185,6 +210,14 @@ class DocumentoController extends Controller
 
         $ruta = $request->file('archivo')->store('documentos/'.$documento->id_expediente, 'public');
         $documento->update(['archivo_digital' => $ruta]);
+
+        Auditoria::registrar(
+            'adjuntar_documento',
+            'expedientes',
+            $documento->id_expediente,
+            "Archivo actualizado para el documento {$documento->nombre_requisito_historico}.",
+            $request->user()?->id_usuario
+        );
 
         return response()->json([
             'mensaje' => 'Archivo adjuntado correctamente.',
@@ -225,6 +258,14 @@ class DocumentoController extends Controller
             'es_adicional' => true,
             'created_at' => now(),
         ]);
+
+        Auditoria::registrar(
+            'crear_documento_adicional',
+            'expedientes',
+            $expediente->id_expediente,
+            "Documento adicional {$validated['nombre']} creado.",
+            $request->user()?->id_usuario
+        );
 
         return response()->json([
             'mensaje' => 'Documento adicional agregado correctamente.',

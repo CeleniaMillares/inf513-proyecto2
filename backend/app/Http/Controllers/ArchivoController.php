@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Auditoria;
 use App\Models\Expediente;
 use App\Models\PrestamoExpediente;
 use App\Models\UbicacionArchivo;
@@ -46,6 +47,14 @@ class ArchivoController extends Controller
         } else {
             $ubicacion->update($datos);
         }
+
+        Auditoria::registrar(
+            $creada ? 'registrar_ubicacion_expediente' : 'actualizar_ubicacion_expediente',
+            'expedientes',
+            $validated['id_expediente'],
+            "Ubicación física {$validated['gabinete']}-{$validated['cajon']}-{$validated['posicion']} ".($creada ? 'registrada' : 'actualizada').'.',
+            $request->user()?->id_usuario
+        );
 
         return response()->json([
             'mensaje' => $creada
@@ -102,13 +111,21 @@ class ArchivoController extends Controller
             return $prestamo->load('expediente');
         });
 
+        Auditoria::registrar(
+            'registrar_prestamo_expediente',
+            'expedientes',
+            $prestamo->id_expediente,
+            "Expediente prestado a {$prestamo->prestado_a}. Motivo: ".($prestamo->motivo ?? 'no indicado').'.',
+            $request->user()?->id_usuario
+        );
+
         return response()->json([
             'mensaje' => 'Préstamo registrado correctamente.',
             'prestamo' => $prestamo,
         ], 201);
     }
 
-    public function registrarDevolucion(string $id_prestamo): JsonResponse
+    public function registrarDevolucion(Request $request, string $id_prestamo): JsonResponse
     {
         $prestamo = DB::transaction(function () use ($id_prestamo): PrestamoExpediente {
             $prestamo = PrestamoExpediente::whereKey($id_prestamo)
@@ -130,27 +147,54 @@ class ArchivoController extends Controller
             return $prestamo->load('expediente');
         });
 
+        Auditoria::registrar(
+            'registrar_devolucion_expediente',
+            'expedientes',
+            $prestamo->id_expediente,
+            'Expediente devuelto al archivo físico.',
+            $request->user()?->id_usuario
+        );
+
         return response()->json([
             'mensaje' => 'Devolución registrada correctamente.',
             'prestamo' => $prestamo,
         ]);
     }
 
-    public function descargarEtiqueta(string $id_expediente)
+    public function descargarEtiqueta(Request $request, string $id_expediente)
     {
         $expediente = Expediente::with(['postulante', 'carrera'])->findOrFail($id_expediente);
         $ubicacion = UbicacionArchivo::where('id_expediente', $id_expediente)->first();
 
         if (! $ubicacion) {
+            Auditoria::registrar(
+                'descargar_etiqueta_expediente',
+                'expedientes',
+                $id_expediente,
+                'Descarga de etiqueta rechazada: el expediente no tiene ubicación registrada.',
+                $request->user()?->id_usuario,
+                'FALLO'
+            );
+
             abort(response()->json([
                 'mensaje' => 'El expediente no tiene una ubicación registrada.',
             ], 404));
         }
 
-        return PDF::loadView('pdf.etiqueta_expediente', [
+        $pdf = PDF::loadView('pdf.etiqueta_expediente', [
             'expediente' => $expediente,
             'ubicacion' => $ubicacion,
-        ])->setPaper('a6', 'portrait')->download('etiqueta.pdf');
+        ])->setPaper('a6', 'portrait');
+
+        Auditoria::registrar(
+            'descargar_etiqueta_expediente',
+            'expedientes',
+            $expediente->id_expediente,
+            'Etiqueta física del expediente descargada.',
+            $request->user()?->id_usuario
+        );
+
+        return $pdf->download('etiqueta.pdf');
     }
 
     public function showUbicacion(string $id_expediente): JsonResponse
