@@ -1,16 +1,16 @@
-﻿import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Sidebar from '../../components/layout/Sidebar';
 import { useAuth } from '../../context/AuthContext';
 
 import {
   getCarrerasAdmin, crearCarrera, actualizarCarrera, desactivarCarrera,
   getGestionesAdmin, crearGestion, actualizarGestion, desactivarGestion,
-  getTiposTramiteAdmin, crearTipoTramite, actualizarTipoTramite, desactivarTipoTramite,
   getRequisitosAdmin, crearRequisito, actualizarRequisito, desactivarRequisito,
+  getRequisitosCarreraAdmin, sincronizarRequisitosCarrera,
 } from '../../services/catalogoService';
 import { formatearFecha } from '../../utils/fechas';
 
-const tabs = ['Carreras', 'Periodos Académicos', 'Tipos de Trámite', 'Requisitos'];
+const tabs = ['Carreras', 'Periodos Académicos', 'Requisitos por Carrera'];
 const tiposCarrera = ['SEMESTRAL', 'ANUAL'];
 
 function mensajeBackend(error, porDefecto) {
@@ -30,7 +30,14 @@ function Modal({ open, title, onClose, children }) {
       <div className="my-auto w-full max-w-lg rounded-xl bg-white p-4 shadow-xl sm:p-6">
         <div className="mb-4 flex items-start justify-between gap-3">
           <h3 className="min-w-0 text-lg font-semibold">{title}</h3>
-          <button type="button" onClick={onClose} aria-label="Cerrar" className="min-h-11 min-w-11 shrink-0 p-2 text-slate-500 hover:text-slate-800">✕</button>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar"
+            className="min-h-11 min-w-11 shrink-0 p-2 text-slate-500 hover:text-slate-800"
+          >
+            ✕
+          </button>
         </div>
         {children}
       </div>
@@ -45,6 +52,13 @@ export default function Catalogo() {
 
   const [carreraTipo, setCarreraTipo] = useState('SEMESTRAL');
   const [items, setItems] = useState([]);
+  const [carrerasCatalogo, setCarrerasCatalogo] = useState([]);
+  const [requisitosCatalogo, setRequisitosCatalogo] = useState([]);
+  const [carreraSeleccionadaId, setCarreraSeleccionadaId] = useState('');
+  const [asignacionCarrera, setAsignacionCarrera] = useState({});
+  const [cargandoAsignacion, setCargandoAsignacion] = useState(false);
+  const [guardandoAsignacion, setGuardandoAsignacion] = useState(false);
+
   const [loading, setLoading] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState('');
@@ -52,79 +66,231 @@ export default function Catalogo() {
   const [modal, setModal] = useState({ open: false, item: null });
   const [form, setForm] = useState({});
 
+  const construirMapaAsignacion = useCallback((listaAsignados) => {
+    const mapa = {};
+    (Array.isArray(listaAsignados) ? listaAsignados : []).forEach((req, idx) => {
+      if (req?.id_requisito) {
+        mapa[req.id_requisito] = {
+          seleccionado: true,
+          obligatorio: req.obligatorio !== false,
+          orden: req.orden || idx + 1,
+        };
+      }
+    });
+    return mapa;
+  }, []);
+
+  const cargarRequisitosDeCarrera = useCallback(
+    async (idCarrera) => {
+      if (!idCarrera) {
+        setAsignacionCarrera({});
+        return;
+      }
+      setCargandoAsignacion(true);
+      try {
+        const res = await getRequisitosCarreraAdmin(idCarrera);
+        setAsignacionCarrera(construirMapaAsignacion(res?.requisitos));
+      } catch (e) {
+        setError(mensajeBackend(e, 'No se pudieron cargar los requisitos de la carrera seleccionada.'));
+      } finally {
+        setCargandoAsignacion(false);
+      }
+    },
+    [construirMapaAsignacion]
+  );
+
   const load = useCallback(async () => {
-    setLoading(true); setError('');
+    setLoading(true);
+    setError('');
     try {
-      if (tab === 'Carreras') setItems(await getCarrerasAdmin());
-      else if (tab === 'Periodos Académicos') setItems(await getGestionesAdmin());
-      else if (tab === 'Tipos de Trámite') setItems(await getTiposTramiteAdmin());
-      else setItems(await getRequisitosAdmin());
+      if (tab === 'Carreras') {
+        const listaCarreras = await getCarrerasAdmin();
+        setItems(listaCarreras);
+        setCarrerasCatalogo(listaCarreras);
+      } else if (tab === 'Periodos Académicos') {
+        setItems(await getGestionesAdmin());
+      } else {
+        const [listaCarreras, listaRequisitos] = await Promise.all([
+          getCarrerasAdmin(),
+          getRequisitosAdmin(),
+        ]);
+        setCarrerasCatalogo(listaCarreras);
+        setRequisitosCatalogo(listaRequisitos);
+        setItems(listaRequisitos);
+
+        const idObjetivo =
+          carreraSeleccionadaId && listaCarreras.some((c) => c.id_carrera === carreraSeleccionadaId)
+            ? carreraSeleccionadaId
+            : (listaCarreras[0]?.id_carrera ?? '');
+        if (idObjetivo !== carreraSeleccionadaId) {
+          setCarreraSeleccionadaId(idObjetivo);
+        }
+        if (idObjetivo) {
+          const res = await getRequisitosCarreraAdmin(idObjetivo);
+          setAsignacionCarrera(construirMapaAsignacion(res?.requisitos));
+        } else {
+          setAsignacionCarrera({});
+        }
+      }
     } catch (e) {
       console.error('[Catalogo] Error al cargar', { tab, status: e.response?.status, data: e.response?.data });
       setError(mensajeBackend(e, 'Error al cargar el catálogo.'));
+    } finally {
+      setLoading(false);
     }
-    finally { setLoading(false); }
-  }, [tab]);
+  }, [tab, carreraSeleccionadaId, construirMapaAsignacion]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+  }, [load]);
 
-  const openNew = () => { setForm(tab === 'Carreras' ? { nombre: '', codigo: '', tipo: carreraTipo, descripcion: '', cupo_maximo: '', activo: true } : tab === 'Periodos Académicos' ? { nombre: '', fecha_inicio: '', fecha_fin: '', activa: true } : tab === 'Tipos de Trámite' ? { nombre: '', descripcion: '', activo: true } : { nombre: '', descripcion: '', obligatorio: true, activo: true }); setModal({ open: true, item: null }); };
+  const requisitosActivos = requisitosCatalogo.filter((req) => req.activo !== false);
 
-  const openEdit = (item) => { setForm(tab === 'Carreras' ? { ...item, tipo: item.tipo || 'SEMESTRAL' } : { ...item }); setModal({ open: true, item }); };
-  const close = () => setModal({ open: false, item: null });
+  const openNew = () => {
+    setError('');
+    setMensaje('');
+    setForm(
+      tab === 'Carreras'
+        ? { nombre: '', codigo: '', plan: '', tipo: carreraTipo, descripcion: '', cupo_maximo: '', activo: true }
+        : tab === 'Periodos Académicos'
+          ? { nombre: '', tipo: 'SEMESTRAL', fecha_inicio: '', fecha_fin: '', activa: true }
+          : { nombre: '', descripcion: '', obligatorio: true, activo: true }
+    );
+    setModal({ open: true, item: null });
+  };
+
+  const openEdit = (item) => {
+    setError('');
+    setMensaje('');
+    if (tab === 'Carreras') {
+      setForm({ ...item, plan: item.plan ?? '', tipo: item.tipo || 'SEMESTRAL' });
+    } else if (tab === 'Periodos Académicos') {
+      setForm({
+        ...item,
+        tipo: item.tipo || 'SEMESTRAL',
+        fecha_inicio: item.fecha_inicio ? String(item.fecha_inicio).slice(0, 10) : '',
+        fecha_fin: item.fecha_fin ? String(item.fecha_fin).slice(0, 10) : '',
+      });
+    } else {
+      setForm({ ...item });
+    }
+    setModal({ open: true, item });
+  };
+
+  const close = () => {
+    setError('');
+    setModal({ open: false, item: null });
+  };
+
+  const cambiarCarreraAsignacion = (idCarrera) => {
+    setCarreraSeleccionadaId(idCarrera);
+    setError('');
+    setMensaje('');
+    void cargarRequisitosDeCarrera(idCarrera);
+  };
+
+  const alternarRequisitoEnCarrera = (req, seleccionado) => {
+    setAsignacionCarrera((actual) => {
+      if (!seleccionado) {
+        const copia = { ...actual };
+        delete copia[req.id_requisito];
+        return copia;
+      }
+      const maxOrden = Object.values(actual).reduce((acc, item) => Math.max(acc, item?.orden || 0), 0);
+      return {
+        ...actual,
+        [req.id_requisito]: {
+          seleccionado: true,
+          obligatorio: req.obligatorio !== false,
+          orden: maxOrden + 1,
+        },
+      };
+    });
+  };
+
+  const alternarObligatorioEnCarrera = (idRequisito, obligatorio) => {
+    setAsignacionCarrera((actual) => {
+      const existente = actual[idRequisito];
+      if (!existente?.seleccionado) return actual;
+      return {
+        ...actual,
+        [idRequisito]: {
+          ...existente,
+          obligatorio,
+        },
+      };
+    });
+  };
+
+  const guardarAsignacionCarrera = async () => {
+    if (!carreraSeleccionadaId) return;
+    setError('');
+    setMensaje('');
+    setGuardandoAsignacion(true);
+
+    try {
+      const listaParaEnviar = requisitosActivos
+        .filter((req) => asignacionCarrera[req.id_requisito]?.seleccionado)
+        .sort(
+          (a, b) =>
+            (asignacionCarrera[a.id_requisito]?.orden || 999) -
+            (asignacionCarrera[b.id_requisito]?.orden || 999)
+        )
+        .map((req, indice) => ({
+          id_requisito: req.id_requisito,
+          obligatorio: asignacionCarrera[req.id_requisito]?.obligatorio !== false,
+          orden: indice + 1,
+        }));
+
+      const res = await sincronizarRequisitosCarrera(carreraSeleccionadaId, listaParaEnviar);
+      setAsignacionCarrera(construirMapaAsignacion(res?.requisitos));
+      setMensaje(res?.mensaje || 'Requisitos de la carrera actualizados correctamente.');
+      const listaCarreras = await getCarrerasAdmin();
+      setCarrerasCatalogo(listaCarreras);
+    } catch (e) {
+      setError(mensajeBackend(e, 'No se pudieron guardar los requisitos de la carrera.'));
+    } finally {
+      setGuardandoAsignacion(false);
+    }
+  };
 
   const save = async (e) => {
     e.preventDefault();
     setError('');
     setMensaje('');
 
-    const id = modal.item && (modal.item.id_carrera || modal.item.id_gestion || modal.item.id_tipo_tramite || modal.item.id_requisito);
-    const url = tab === 'Carreras'
-      ? (modal.item ? `/carreras/${id}` : '/carreras')
-      : tab === 'Periodos Académicos'
-        ? (modal.item ? `/gestiones/${id}` : '/gestiones')
-        : tab === 'Tipos de Trámite'
-          ? (modal.item ? `/tipos-tramite/${id}` : '/tipos-tramite')
-          : (modal.item ? `/requisitos/${id}` : '/requisitos');
+    const id = modal.item && (modal.item.id_carrera || modal.item.id_gestion || modal.item.id_requisito);
+    let payload = form;
 
-    let payload = tab === 'Tipos de Trámite' && Array.isArray(form.requisitos)
-      ? { ...form, requisitos: form.requisitos.map((r) => r.id_requisito || r) }
-      : form;
-
-    if (tab === 'Carreras') {
+    if (tab === 'Periodos Académicos') {
       payload = {
         ...form,
+        nombre: (form.nombre || '').trim(),
+        tipo: form.tipo || 'SEMESTRAL',
+        fecha_inicio: form.fecha_inicio || null,
+        fecha_fin: form.fecha_fin || null,
+      };
+    } else if (tab === 'Carreras') {
+      payload = {
+        ...form,
+        codigo: (form.codigo || '').trim(),
+        plan: (form.plan || '').trim(),
         cupo_maximo: form.cupo_maximo === '' || form.cupo_maximo === null
           ? null
           : Number(form.cupo_maximo),
       };
     }
 
-    console.log('[Catalogo] Guardando', {
-      tab,
-      url: `http://127.0.0.1:8001/api${url}`,
-      metodo: modal.item ? 'PUT' : 'POST',
-      payload,
-      tokenEnviado: Boolean(localStorage.getItem('token')),
-    });
-
     setGuardando(true);
     try {
       let respuesta;
       if (tab === 'Carreras') respuesta = modal.item ? await actualizarCarrera(id, payload) : await crearCarrera(payload);
       else if (tab === 'Periodos Académicos') respuesta = modal.item ? await actualizarGestion(id, payload) : await crearGestion(payload);
-      else if (tab === 'Tipos de Trámite') respuesta = modal.item ? await actualizarTipoTramite(id, payload) : await crearTipoTramite(payload);
       else respuesta = modal.item ? await actualizarRequisito(id, payload) : await crearRequisito(payload);
       close();
       setMensaje(respuesta?.mensaje || 'Registro guardado correctamente.');
       await load();
     } catch (e) {
-      console.error('[Catalogo] Error al guardar', {
-        url: `http://127.0.0.1:8001/api${url}`,
-        status: e.response?.status,
-        data: e.response?.data,
-        message: e.message,
-      });
       setError(mensajeBackend(e, 'Error al guardar.'));
     } finally {
       setGuardando(false);
@@ -133,21 +299,23 @@ export default function Catalogo() {
 
   const deactivate = async (item) => {
     if (!confirm('¿Desea desactivar este registro?')) return;
-    const id = item.id_carrera || item.id_gestion || item.id_tipo_tramite || item.id_requisito;
+    const id = item.id_carrera || item.id_gestion || item.id_requisito;
     try {
       if (tab === 'Carreras') await desactivarCarrera(id);
       else if (tab === 'Periodos Académicos') await desactivarGestion(id);
-      else if (tab === 'Tipos de Trámite') await desactivarTipoTramite(id);
       else await desactivarRequisito(id);
       load();
     } catch (e) {
-      console.error('[Catalogo] Error al desactivar', { status: e.response?.status, data: e.response?.data });
       setError(mensajeBackend(e, 'Error al desactivar.'));
     }
   };
 
   const isActive = (it) => it.activo ?? it.activa;
   const itemsVisibles = tab === 'Carreras' ? items.filter((it) => it.tipo === carreraTipo) : items;
+  const carreraSeleccionadaObj = carrerasCatalogo.find((c) => c.id_carrera === carreraSeleccionadaId);
+  const totalMarcadosCarrera = requisitosActivos.filter(
+    (req) => asignacionCarrera[req.id_requisito]?.seleccionado
+  ).length;
 
   return (
     <div className="flex-1 bg-slate-100 flex">
@@ -155,98 +323,532 @@ export default function Catalogo() {
       <main className="min-w-0 flex-1 p-4 md:p-8">
         <div className="bg-white rounded-xl shadow-sm p-6">
           <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-
-            <h1 className="text-2xl font-bold text-slate-800">Catálogo Académico</h1>
-            {puedeGestionar && <button onClick={openNew} className="w-full bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 sm:w-auto">Nuevo</button>}
-
+            <div>
+              <h1 className="text-2xl font-bold text-slate-800">Catálogo Académico</h1>
+              <p className="mt-1 text-xs text-slate-500">
+                Configuración oficial para el <strong>Trámite Oficial de Ingreso Libre</strong>.
+              </p>
+            </div>
+            {puedeGestionar && (
+              <button
+                onClick={openNew}
+                className="w-full bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 sm:w-auto"
+              >
+                {tab === 'Requisitos por Carrera' ? '+ Nuevo requisito' : 'Nuevo'}
+              </button>
+            )}
           </div>
+
           <div className="mb-4 flex flex-wrap gap-2 border-b">
             {tabs.map((t) => (
-              <button key={t} onClick={() => setTab(t)} className={`min-h-11 px-4 py-2 -mb-px ${tab === t ? 'border-b-2 border-blue-600 text-blue-600 font-medium' : 'text-slate-600'}`}>{t}</button>
+              <button
+                key={t}
+                onClick={() => {
+                  setError('');
+                  setMensaje('');
+                  setTab(t);
+                }}
+                className={`min-h-11 px-4 py-2 -mb-px ${tab === t ? 'border-b-2 border-blue-600 text-blue-600 font-medium' : 'text-slate-600'}`}
+              >
+                {t}
+              </button>
             ))}
           </div>
+
           {tab === 'Carreras' && (
             <div className="mb-4 flex flex-wrap gap-2">
               {tiposCarrera.map((tipo) => (
-                <button key={tipo} onClick={() => setCarreraTipo(tipo)} className={`px-3 py-1.5 rounded-full text-sm ${carreraTipo === tipo ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
+                <button
+                  key={tipo}
+                  onClick={() => setCarreraTipo(tipo)}
+                  className={`px-3 py-1.5 rounded-full text-sm ${carreraTipo === tipo ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600'}`}
+                >
                   {tipo === 'SEMESTRAL' ? 'Semestralizadas' : 'Anualizadas'}
                 </button>
               ))}
             </div>
           )}
-          {error && <div className="mb-4 text-sm text-red-700 bg-red-50 border border-red-200 p-3 rounded">{error}</div>}
-          {mensaje && <div className="mb-4 text-sm text-green-700 bg-green-50 border border-green-200 p-3 rounded">{mensaje}</div>}
-          {loading ? <p>Cargando...</p> : (
+
+          {!modal.open && error && (
+            <div className="mb-4 text-sm text-red-700 bg-red-50 border border-red-200 p-3 rounded">
+              {error}
+            </div>
+          )}
+          {mensaje && (
+            <div className="mb-4 text-sm text-green-700 bg-green-50 border border-green-200 p-3 rounded">
+              {mensaje}
+            </div>
+          )}
+
+          {loading ? (
+            <p>Cargando...</p>
+          ) : tab === 'Requisitos por Carrera' ? (
+            <div className="space-y-6">
+              <section className="rounded-xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                  <div className="min-w-0 flex-1">
+                    <h2 className="text-lg font-bold text-slate-800">
+                      Asignar requisitos por carrera
+                    </h2>
+                    <p className="mt-0.5 text-xs text-slate-600">
+                      Selecciona una carrera y marca los requisitos documentales exigidos en el portal web y en Ventanilla Rápida (sin incluir folder amarillo ni matrícula).
+                    </p>
+                  </div>
+                  <span className="shrink-0 rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold text-blue-800">
+                    {totalMarcadosCarrera} requisitos asignados
+                  </span>
+                </div>
+
+                <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3 md:items-end">
+                  <label className="text-sm md:col-span-2">
+                    <span className="mb-1 block font-medium text-slate-700">Carrera</span>
+                    <select
+                      className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
+                      value={carreraSeleccionadaId}
+                      onChange={(e) => cambiarCarreraAsignacion(e.target.value)}
+                    >
+                      {carrerasCatalogo.map((c) => (
+                        <option key={c.id_carrera} value={c.id_carrera}>
+                          {c.codigo && c.plan ? `${c.codigo}-${c.plan} · ${c.nombre}` : c.nombre} ({c.tipo === 'ANUAL' ? 'Anualizada' : 'Semestralizada'})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  {puedeGestionar && (
+                    <button
+                      type="button"
+                      disabled={!carreraSeleccionadaId || guardandoAsignacion || cargandoAsignacion}
+                      onClick={guardarAsignacionCarrera}
+                      className="min-h-10 rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+                    >
+                      {guardandoAsignacion ? 'Guardando...' : 'Guardar requisitos de la carrera'}
+                    </button>
+                  )}
+                </div>
+
+                {carreraSeleccionadaObj && (
+                  <p className="mt-2 text-xs text-slate-500">
+                    Configurando:{' '}
+                    <span translate="no" className="notranslate font-semibold text-slate-700">
+                      {carreraSeleccionadaObj.codigo}-{carreraSeleccionadaObj.plan}
+                    </span>{' '}
+                    · {carreraSeleccionadaObj.nombre}
+                  </p>
+                )}
+
+                {cargandoAsignacion ? (
+                  <p className="mt-4 text-sm text-slate-500">Cargando requisitos asignados…</p>
+                ) : requisitosActivos.length === 0 ? (
+                  <p className="mt-4 rounded border border-slate-200 bg-white p-3 text-sm text-slate-500">
+                    No hay requisitos activos en el catálogo maestro.
+                  </p>
+                ) : (
+                  <div className="mt-4 grid grid-cols-1 gap-2 md:grid-cols-2">
+                    {requisitosActivos.map((req) => {
+                      const estado = asignacionCarrera[req.id_requisito];
+                      const marcado = Boolean(estado?.seleccionado);
+                      const esObligatorio = estado ? Boolean(estado.obligatorio) : Boolean(req.obligatorio);
+
+                      return (
+                        <div
+                          key={req.id_requisito}
+                          className={`flex items-start justify-between gap-3 rounded-lg border p-3 transition ${
+                            marcado
+                              ? 'border-blue-300 bg-white shadow-2xs'
+                              : 'border-slate-200 bg-white/70 opacity-85'
+                          }`}
+                        >
+                          <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-2.5 text-sm">
+                            <input
+                              type="checkbox"
+                              className="mt-1"
+                              disabled={!puedeGestionar}
+                              checked={marcado}
+                              onChange={(e) => alternarRequisitoEnCarrera(req, e.target.checked)}
+                            />
+                            <span className="min-w-0">
+                              <span className="block font-medium text-slate-800">{req.nombre}</span>
+                              {req.descripcion && (
+                                <span className="mt-0.5 block text-xs text-slate-500">{req.descripcion}</span>
+                              )}
+                            </span>
+                          </label>
+
+                          {marcado && (
+                            <label className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">
+                              <input
+                                type="checkbox"
+                                disabled={!puedeGestionar}
+                                checked={esObligatorio}
+                                onChange={(e) => alternarObligatorioEnCarrera(req.id_requisito, e.target.checked)}
+                              />
+                              Obligatorio
+                            </label>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+
+              <section>
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-lg font-bold text-slate-800">Catálogo Maestro de Requisitos</h2>
+                    <p className="text-xs text-slate-500">
+                      Documentos base disponibles para vincular a cualquier carrera de la FICH.
+                    </p>
+                  </div>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[640px] text-sm">
+                    <thead>
+                      <tr className="text-left border-b bg-slate-50">
+                        <th className="p-3">Nombre</th>
+                        <th className="p-3">Descripción</th>
+                        <th className="p-3">Obligatorio por defecto</th>
+                        <th className="p-3">Estado</th>
+                        <th className="p-3">Acciones</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {itemsVisibles.map((it) => (
+                        <tr key={it.id_requisito} className="border-b">
+                          <td className="p-3 font-medium text-slate-800">{it.nombre}</td>
+                          <td className="p-3 text-slate-600">{it.descripcion || '—'}</td>
+                          <td className="p-3">{it.obligatorio ? 'Sí' : 'No'}</td>
+                          <td className="p-3">
+                            <span
+                              className={`px-2 py-1 rounded text-xs ${isActive(it) ? 'bg-green-100 text-green-700' : 'bg-slate-200 text-slate-600'}`}
+                            >
+                              {isActive(it) ? 'Activo' : 'Inactivo'}
+                            </span>
+                          </td>
+                          <td className="p-3">
+                            <div className="flex flex-wrap gap-2">
+                              {puedeGestionar && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => openEdit(it)}
+                                    className="inline-flex min-h-10 items-center px-2 text-blue-600 hover:underline"
+                                  >
+                                    Editar
+                                  </button>
+                                  {isActive(it) && (
+                                    <button
+                                      type="button"
+                                      onClick={() => deactivate(it)}
+                                      className="inline-flex min-h-10 items-center px-2 text-red-600 hover:underline"
+                                    >
+                                      Desactivar
+                                    </button>
+                                  )}
+                                </>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                      {!itemsVisibles.length && (
+                        <tr>
+                          <td className="p-4 text-slate-500" colSpan={5}>
+                            No hay requisitos registrados.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            </div>
+          ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[640px] text-sm">
-                <thead><tr className="text-left border-b bg-slate-50">
-                  <th className="p-3">Nombre</th>
-                  {tab === 'Carreras' && <th className="p-3">Código</th>}
-                  {tab === 'Carreras' && <th className="p-3">Cupo Máximo</th>}
-
-                  {tab === 'Periodos Académicos' && <><th className="p-3">Inicio</th><th className="p-3">Fin</th></>}
-                  {tab === 'Tipos de Trámite' && <th className="p-3">Descripción</th>}
-                  {tab === 'Requisitos' && <th className="p-3">Obligatorio</th>}
-                  <th className="p-3">Estado</th><th className="p-3">Acciones</th>
-                </tr></thead>
+                <thead>
+                  <tr className="text-left border-b bg-slate-50">
+                    <th className="p-3">Nombre</th>
+                    {tab === 'Carreras' && <th className="p-3">Código</th>}
+                    {tab === 'Carreras' && <th className="p-3">Plan</th>}
+                    {tab === 'Carreras' && <th className="p-3">Cupo Máximo</th>}
+                    {tab === 'Periodos Académicos' && (
+                      <>
+                        <th className="p-3">Régimen / Modalidad</th>
+                        <th className="p-3">Inicio</th>
+                        <th className="p-3">Fin</th>
+                      </>
+                    )}
+                    <th className="p-3">Estado</th>
+                    <th className="p-3">Acciones</th>
+                  </tr>
+                </thead>
                 <tbody>
                   {itemsVisibles.map((it) => (
-                    <tr key={it.id_carrera || it.id_gestion || it.id_tipo_tramite || it.id_requisito} className="border-b">
-                      <td className="p-3">{it.nombre}</td>
-                      {tab === 'Carreras' && <td className="p-3">{it.codigo}</td>}
+                    <tr key={it.id_carrera || it.id_gestion} className="border-b">
+                      <td className="p-3">
+                        {tab === 'Periodos Académicos' ? (
+                          <span translate="no" className="notranslate font-semibold">{it.nombre}</span>
+                        ) : (
+                          it.nombre
+                        )}
+                      </td>
+                      {tab === 'Carreras' && (
+                        <td className="p-3">
+                          <span translate="no" className="notranslate">{it.codigo}</span>
+                        </td>
+                      )}
+                      {tab === 'Carreras' && (
+                        <td className="p-3">
+                          <span translate="no" className="notranslate">{it.plan || '—'}</span>
+                        </td>
+                      )}
                       {tab === 'Carreras' && <td className="p-3">{it.cupo_maximo ?? 'Sin límite'}</td>}
-                      {tab === 'Periodos Académicos' && <><td className="p-3">{formatearFecha(it.fecha_inicio)}</td><td className="p-3">{formatearFecha(it.fecha_fin)}</td></>}
-                      {tab === 'Tipos de Trámite' && <td className="p-3">{it.descripcion || '-'}</td>}
-                      {tab === 'Requisitos' && <td className="p-3">{it.obligatorio ? 'Sí' : 'No'}</td>}
-                      <td className="p-3"><span className={`px-2 py-1 rounded text-xs ${isActive(it) ? 'bg-green-100 text-green-700' : 'bg-slate-200 text-slate-600'}`}>{isActive(it) ? 'Activo' : 'Inactivo'}</span></td>
+                      {tab === 'Periodos Académicos' && (
+                        <>
+                          <td className="p-3">
+                            <span
+                              className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                                String(it.tipo || 'SEMESTRAL').toUpperCase() === 'ANUAL'
+                                  ? 'bg-purple-100 text-purple-800 dark:bg-purple-900/50 dark:text-purple-200'
+                                  : 'bg-sky-100 text-sky-800 dark:bg-sky-900/50 dark:text-sky-200'
+                              }`}
+                            >
+                              {String(it.tipo || 'SEMESTRAL').toUpperCase() === 'ANUAL'
+                                ? 'Anualizada'
+                                : 'Semestralizada'}
+                            </span>
+                          </td>
+                          <td className="p-3">{formatearFecha(it.fecha_inicio)}</td>
+                          <td className="p-3">{formatearFecha(it.fecha_fin)}</td>
+                        </>
+                      )}
+                      <td className="p-3">
+                        <span
+                          className={`px-2 py-1 rounded text-xs ${isActive(it) ? 'bg-green-100 text-green-700' : 'bg-slate-200 text-slate-600'}`}
+                        >
+                          {isActive(it) ? 'Activo' : 'Inactivo'}
+                        </span>
+                      </td>
                       <td className="p-3">
                         <div className="flex flex-wrap gap-2">
                           {puedeGestionar && (
                             <>
-                              <button type="button" onClick={() => openEdit(it)} className="inline-flex min-h-10 items-center px-2 text-blue-600 hover:underline">Editar</button>
-                              {isActive(it) && <button type="button" onClick={() => deactivate(it)} className="inline-flex min-h-10 items-center px-2 text-red-600 hover:underline">Desactivar</button>}
+                              <button
+                                type="button"
+                                onClick={() => openEdit(it)}
+                                className="inline-flex min-h-10 items-center px-2 text-blue-600 hover:underline"
+                              >
+                                Editar
+                              </button>
+                              {isActive(it) && (
+                                <button
+                                  type="button"
+                                  onClick={() => deactivate(it)}
+                                  className="inline-flex min-h-10 items-center px-2 text-red-600 hover:underline"
+                                >
+                                  Desactivar
+                                </button>
+                              )}
                             </>
                           )}
                         </div>
                       </td>
-
                     </tr>
                   ))}
-                  {!itemsVisibles.length && <tr><td className="p-4 text-slate-500" colSpan={6}>No hay registros.</td></tr>}
+                  {!itemsVisibles.length && (
+                    <tr>
+                      <td className="p-4 text-slate-500" colSpan={tab === 'Carreras' ? 7 : 6}>
+                        No hay registros.
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
           )}
         </div>
 
-        <Modal open={modal.open} title={`${modal.item ? 'Editar' : 'Nuevo'} - ${tab}`} onClose={close}>
+        <Modal
+          open={modal.open}
+          title={`${modal.item ? 'Editar' : 'Nuevo'} - ${tab === 'Requisitos por Carrera' ? 'Requisito' : tab}`}
+          onClose={close}
+        >
           <form onSubmit={save} className="grid grid-cols-1 gap-3 md:grid-cols-2">
-
-            <div><label className="block text-sm mb-1">{tab === 'Periodos Académicos' ? 'Periodo Académico' : 'Nombre'}</label><input className="w-full border rounded px-3 py-2" value={form.nombre || ''} onChange={(e) => setForm({ ...form, nombre: e.target.value })} placeholder={tab === 'Periodos Académicos' ? 'Ej. 1-2026' : undefined} required /></div>
-            {tab === 'Carreras' && <div><label className="block text-sm mb-1">Código</label><input className="w-full border rounded px-3 py-2" value={form.codigo || ''} onChange={(e) => setForm({ ...form, codigo: e.target.value })} required /></div>}
-            {tab === 'Carreras' && <div><label className="block text-sm mb-1">Cupo Máximo (opcional)</label><input type="number" min="1" max="10000" className="w-full border rounded px-3 py-2" value={form.cupo_maximo ?? ''} onChange={(e) => setForm({ ...form, cupo_maximo: e.target.value })} placeholder="Sin límite" /></div>}
-            {tab === 'Carreras' && (
-              <div>
-                <label className="block text-sm mb-1">Tipo</label>
-                <select className="w-full border rounded px-3 py-2" value={form.tipo || 'SEMESTRAL'} onChange={(e) => setForm({ ...form, tipo: e.target.value })} required>
-                  {tiposCarrera.map((tipo) => (
-                    <option key={tipo} value={tipo}>{tipo === 'SEMESTRAL' ? 'Semestralizada' : 'Anualizada'}</option>
-                  ))}
-                </select>
+            {error && (
+              <div className="rounded border border-red-200 bg-red-50 p-3 text-sm text-red-700 md:col-span-2">
+                {error}
               </div>
             )}
-            {tab === 'Periodos Académicos' && <>
-              <div><label className="block text-sm mb-1">Fecha inicio</label><input type="date" className="w-full border rounded px-3 py-2" value={form.fecha_inicio || ''} onChange={(e) => setForm({ ...form, fecha_inicio: e.target.value })} /></div>
-              <div><label className="block text-sm mb-1">Fecha fin</label><input type="date" className="w-full border rounded px-3 py-2" value={form.fecha_fin || ''} onChange={(e) => setForm({ ...form, fecha_fin: e.target.value })} /></div>
-            </>}
-            {(tab === 'Carreras' || tab === 'Tipos de Trámite' || tab === 'Requisitos') && <div><label className="block text-sm mb-1">Descripción</label><textarea className="w-full border rounded px-3 py-2" value={form.descripcion || ''} onChange={(e) => setForm({ ...form, descripcion: e.target.value })} /></div>}
-            {tab === 'Requisitos' && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!form.obligatorio} onChange={(e) => setForm({ ...form, obligatorio: e.target.checked })} /> Obligatorio</label>}
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!(form.activo ?? form.activa ?? true)} onChange={(e) => setForm({ ...form, ...(tab === 'Periodos Académicos' ? { activa: e.target.checked } : { activo: e.target.checked }) })} /> Activo</label>
-            <div className="flex flex-col gap-2 pt-2 sm:flex-row sm:justify-end md:col-span-2">
-              <button type="button" onClick={close} className="w-full min-h-11 px-4 py-2 border rounded sm:w-auto">Cancelar</button>
-              <button type="submit" disabled={guardando} className="w-full min-h-11 px-4 py-2 bg-blue-600 text-white rounded disabled:opacity-60 sm:w-auto">{guardando ? 'Guardando...' : 'Guardar'}</button>
+
+            <div className={tab === 'Carreras' || tab === 'Requisitos por Carrera' ? 'md:col-span-2' : ''}>
+              <label className="block text-sm mb-1">
+                {tab === 'Periodos Académicos'
+                  ? 'Periodo Académico / Código'
+                  : tab === 'Carreras'
+                    ? 'Nombre de la Carrera'
+                    : 'Nombre del Requisito'}
+              </label>
+              <input
+                className="w-full border rounded px-3 py-2"
+                value={form.nombre || ''}
+                onChange={(e) => setForm({ ...form, nombre: e.target.value })}
+                placeholder={
+                  tab === 'Periodos Académicos'
+                    ? 'Ej. 1/2027, 2/2027 o 2027'
+                    : tab === 'Carreras'
+                      ? 'Ej. Ingeniería Informática'
+                      : 'Ej. Fotocopia de Cédula de Identidad (C.I.)'
+                }
+                required
+              />
             </div>
 
+            {tab === 'Carreras' && (
+              <>
+                <div>
+                  <label className="block text-sm mb-1">Código</label>
+                  <input
+                    className="w-full border rounded px-3 py-2"
+                    value={form.codigo || ''}
+                    onChange={(e) => setForm({ ...form, codigo: e.target.value })}
+                    placeholder="Ej. 187"
+                    maxLength={20}
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm mb-1">Plan</label>
+                  <input
+                    className="w-full border rounded px-3 py-2"
+                    value={form.plan || ''}
+                    onChange={(e) => setForm({ ...form, plan: e.target.value })}
+                    placeholder="Ej. 6"
+                    maxLength={20}
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm mb-1">Cupo Máximo (opcional)</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="10000"
+                    className="w-full border rounded px-3 py-2"
+                    value={form.cupo_maximo ?? ''}
+                    onChange={(e) => setForm({ ...form, cupo_maximo: e.target.value })}
+                    placeholder="Sin límite"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm mb-1">Tipo</label>
+                  <select
+                    className="w-full border rounded px-3 py-2"
+                    value={form.tipo || 'SEMESTRAL'}
+                    onChange={(e) => setForm({ ...form, tipo: e.target.value })}
+                    required
+                  >
+                    {tiposCarrera.map((tipo) => (
+                      <option key={tipo} value={tipo}>
+                        {tipo === 'SEMESTRAL' ? 'Semestralizada' : 'Anualizada'}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </>
+            )}
+
+            {tab === 'Periodos Académicos' && (
+              <>
+                <div>
+                  <label className="block text-sm mb-1">Tipo de Régimen / Modalidad *</label>
+                  <select
+                    className="w-full border rounded px-3 py-2"
+                    value={form.tipo || 'SEMESTRAL'}
+                    onChange={(e) => setForm({ ...form, tipo: e.target.value })}
+                    required
+                  >
+                    <option value="SEMESTRAL">Semestralizada (2 periodos/año: ej. 1/2027, 2/2027)</option>
+                    <option value="ANUAL">Anualizada (1 periodo/año: ej. 1/2027 o 2027)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm mb-1">Fecha inicio</label>
+                  <input
+                    type="date"
+                    className="w-full border rounded px-3 py-2"
+                    value={form.fecha_inicio || ''}
+                    onChange={(e) => setForm({ ...form, fecha_inicio: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm mb-1">Fecha fin</label>
+                  <input
+                    type="date"
+                    className="w-full border rounded px-3 py-2"
+                    value={form.fecha_fin || ''}
+                    onChange={(e) => setForm({ ...form, fecha_fin: e.target.value })}
+                  />
+                </div>
+                <p className="text-xs text-slate-500 md:col-span-2">
+                  Puedes mantener 1 periodo Semestralizado y 1 periodo Anualizado activos al mismo tiempo; al activar uno, solo se desactiva el periodo anterior de su mismo régimen.
+                </p>
+              </>
+            )}
+
+            {(tab === 'Carreras' || tab === 'Requisitos por Carrera') && (
+              <div className="md:col-span-2">
+                <label className="block text-sm mb-1">Descripción</label>
+                <textarea
+                  className="w-full border rounded px-3 py-2"
+                  value={form.descripcion || ''}
+                  onChange={(e) => setForm({ ...form, descripcion: e.target.value })}
+                />
+              </div>
+            )}
+
+            {tab === 'Requisitos por Carrera' && (
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={!!form.obligatorio}
+                  onChange={(e) => setForm({ ...form, obligatorio: e.target.checked })}
+                />{' '}
+                Obligatorio por defecto
+              </label>
+            )}
+
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={!!(form.activo ?? form.activa ?? true)}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    ...(tab === 'Periodos Académicos' ? { activa: e.target.checked } : { activo: e.target.checked }),
+                  })
+                }
+              />{' '}
+              Activo
+            </label>
+
+            <div className="flex flex-col gap-2 pt-2 sm:flex-row sm:justify-end md:col-span-2">
+              <button
+                type="button"
+                onClick={close}
+                className="w-full min-h-11 px-4 py-2 border-2 border-slate-300 rounded font-medium text-slate-700 hover:bg-slate-50 sm:w-auto"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={guardando}
+                className="w-full min-h-11 px-4 py-2 bg-blue-600 text-white rounded disabled:opacity-60 sm:w-auto"
+              >
+                {guardando ? 'Guardando...' : 'Guardar'}
+              </button>
+            </div>
           </form>
         </Modal>
       </main>

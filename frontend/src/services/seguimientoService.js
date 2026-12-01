@@ -28,3 +28,18 @@ export async function cerrarExpediente(idExpediente) {
   const { data } = await api.post(`/expedientes/${idExpediente}/cerrar`);
   return data;
 }
+
+export async function reabrirExpediente(idExpediente, motivo) {
+  const { data } = await api.post(`/expedientes/${idExpediente}/reabrir`, { motivo });
+  return data;
+}
+
+export async function getAlertas() {
+  const { data } = await api.get('/alertas');
+  return data;
+}
+
+export async function resolverAlerta(idAlerta) {
+  const { data } = await api.put(`/alertas/${idAlerta}/resolver`);
+  return data;
+}

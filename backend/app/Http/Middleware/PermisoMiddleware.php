@@ -32,18 +32,7 @@ class PermisoMiddleware
             ], 403);
         }
 
-        $usuario->loadMissing(['rol.permisos', 'roles.permisos']);
-
-        $delRol = $usuario->rol?->permisos->pluck('nombre') ?? collect();
-        $deRoles = $usuario->roles->pluck('permisos')->flatten()->pluck('nombre');
-
-        $nombres = $delRol->concat($deRoles)
-            ->filter()
-            ->map(fn ($nombre) => mb_strtolower(trim($nombre)))
-            ->unique()
-            ->values();
-
-        if ($permitidos->intersect($nombres)->isEmpty()) {
+        if (! $usuario->tienePermiso($permisos)) {
             return response()->json([
                 'mensaje' => 'No tienes permisos para acceder a este recurso.',
             ], 403);

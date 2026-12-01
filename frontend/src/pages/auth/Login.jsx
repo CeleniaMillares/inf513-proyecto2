@@ -1,17 +1,25 @@
-﻿import { useState } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
-import { useAuth } from '../../context/AuthContext';
+import { useState } from 'react';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { resolverRutaInicial, useAuth } from '../../context/AuthContext';
+import LogoInstitucional from '../../components/layout/LogoInstitucional';
+
+const CREDENCIALES_DEMO = [
+  { ci: '10000001', cargo: 'Administrador (TI)', clave: 'admin123' },
+  { ci: '12345678', cargo: 'Encargado (Admisiones)', clave: 'admin123' },
+  { ci: '87654321', cargo: 'Apoyo Técnico 1', clave: 'admin123' },
+  { ci: '11223344', cargo: 'Apoyo Técnico 2', clave: 'admin123' },
+];
 
 export default function Login() {
   const navigate = useNavigate();
-  const { login, isAuthenticated } = useAuth();
+  const { login, isAuthenticated, rutaInicialAdmin } = useAuth();
   const [ci, setCi] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [cargando, setCargando] = useState(false);
 
   if (isAuthenticated()) {
-    return <Navigate to="/admin" replace />;
+    return <Navigate to={rutaInicialAdmin()} replace />;
   }
 
   const handleSubmit = async (e) => {
@@ -25,8 +33,11 @@ export default function Login() {
 
     try {
       setCargando(true);
-      await login(ci.trim(), password);
-      navigate('/admin', { replace: true });
+      const data = await login(ci.trim(), password);
+      const permisosRecibidos = (data?.permisos ?? []).map((p) =>
+        typeof p === 'string' ? p : p?.nombre
+      );
+      navigate(resolverRutaInicial(permisosRecibidos), { replace: true });
     } catch (err) {
       console.error('[Login] Error en login', err?.response?.status);
       const mensaje =
@@ -41,11 +52,24 @@ export default function Login() {
     }
   };
 
-  return (
-    <div className="min-h-screen bg-slate-100 flex items-center justify-center px-4">
-      <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-lg sm:p-6 md:p-8">
+  const seleccionarCredencial = (cuenta) => {
+    setError('');
+    setCi(cuenta.ci);
+    setPassword(cuenta.clave);
+  };
 
-        <h1 className="text-center text-xl font-bold text-slate-800 sm:text-2xl">Sistema de Admisión</h1>
+  return (
+    <div className="theme-page flex flex-1 items-center justify-center px-4 py-8">
+      <div className="theme-surface w-full max-w-md rounded-xl border p-5 shadow-lg sm:p-6 md:p-8">
+        <Link
+          to="/"
+          aria-label="FICH UAGRM, ir a inicio"
+          className="mb-4 flex flex-col items-center rounded-lg p-1 text-center transition hover:opacity-85"
+        >
+          <LogoInstitucional className="h-16 w-16" />
+          <h1 className="mt-3 text-xl font-bold text-slate-800 sm:text-2xl">FICH · UAGRM</h1>
+          <p className="text-sm text-slate-500">Admisión y Registro</p>
+        </Link>
         <p className="text-sm text-slate-500 text-center mt-2 mb-6">Inicie sesión con su CI y contraseña</p>
 
         {error && (
@@ -93,6 +117,31 @@ export default function Login() {
             {cargando ? 'Ingresando...' : 'Ingresar'}
           </button>
         </form>
+
+        <div className="mt-6 border-t border-slate-200 pt-4">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            Acceso rápido de demostración (clave: <span className="font-mono">admin123</span>)
+          </p>
+          <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+            {CREDENCIALES_DEMO.map((cuenta) => (
+              <button
+                key={cuenta.ci}
+                type="button"
+                onClick={() => seleccionarCredencial(cuenta)}
+                className="flex flex-col rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-left text-xs transition hover:border-blue-300 hover:bg-blue-50"
+              >
+                <span className="font-semibold text-slate-800">{cuenta.cargo}</span>
+                <span className="font-mono text-[11px] text-slate-600">CI: {cuenta.ci}</span>
+              </button>
+            ))}
+          </div>
+          <p className="mt-3 text-xs text-slate-600">
+            El rol Postulante utiliza el portal público y no requiere una cuenta interna.{' '}
+            <Link to="/preregistro" className="font-semibold text-blue-700 underline">
+              Iniciar pre-registro
+            </Link>
+          </p>
+        </div>
       </div>
     </div>
   );

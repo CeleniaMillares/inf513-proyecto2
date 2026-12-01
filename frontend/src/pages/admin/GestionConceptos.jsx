@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import Sidebar from '../../components/layout/Sidebar';
+import { useAuth } from '../../context/AuthContext';
 import {
   actualizarConceptoPago,
   crearConceptoPago,
@@ -25,6 +26,9 @@ function formatearMonto(monto) {
 }
 
 export default function GestionConceptos() {
+  const { hasPermiso } = useAuth();
+  const puedeGestionar = hasPermiso('gestionar_catalogo');
+
   const [conceptos, setConceptos] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [guardando, setGuardando] = useState(false);
@@ -89,8 +93,8 @@ export default function GestionConceptos() {
       return;
     }
 
-    if (formulario.monto === '' || !Number.isFinite(monto) || monto < 0) {
-      setError('El monto debe ser un número válido mayor o igual a 0.');
+    if (formulario.monto === '' || !Number.isFinite(monto) || monto <= 0) {
+      setError('El monto debe ser un número válido mayor a 0.');
       return;
     }
 
@@ -163,13 +167,15 @@ export default function GestionConceptos() {
               Mantén los conceptos y montos usados al generar órdenes de pago.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={abrirNuevo}
-            className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 sm:w-auto"
-          >
-            Nuevo concepto
-          </button>
+          {puedeGestionar && (
+            <button
+              type="button"
+              onClick={abrirNuevo}
+              className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 sm:w-auto"
+            >
+              Nuevo concepto
+            </button>
+          )}
         </header>
 
         {mensaje && (
@@ -186,13 +192,13 @@ export default function GestionConceptos() {
                 <th className="px-4 py-3">Concepto</th>
                 <th className="px-4 py-3">Monto</th>
                 <th className="px-4 py-3">Estado</th>
-                <th className="px-4 py-3">Acciones</th>
+                {puedeGestionar && <th className="px-4 py-3">Acciones</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {cargando && (
                 <tr>
-                  <td colSpan="4" className="px-4 py-6 text-center text-slate-500">
+                  <td colSpan={puedeGestionar ? 4 : 3} className="px-4 py-6 text-center text-slate-500">
                     Cargando conceptos de pago…
                   </td>
                 </tr>
@@ -200,7 +206,7 @@ export default function GestionConceptos() {
 
               {!cargando && conceptos.length === 0 && (
                 <tr>
-                  <td colSpan="4" className="px-4 py-6 text-center text-slate-500">
+                  <td colSpan={puedeGestionar ? 4 : 3} className="px-4 py-6 text-center text-slate-500">
                     No hay conceptos de pago registrados.
                   </td>
                 </tr>
@@ -224,36 +230,38 @@ export default function GestionConceptos() {
                         {concepto.activo ? 'ACTIVO' : 'INACTIVO'}
                       </span>
                     </td>
-                    <td className="px-4 py-3">
-                      <div className="flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          onClick={() => abrirEditar(concepto)}
-                          className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
-                        >
-                          Editar
-                        </button>
-                        {concepto.activo ? (
+                    {puedeGestionar && (
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap gap-2">
                           <button
                             type="button"
-                            disabled={procesandoId === concepto.id_concepto}
-                            onClick={() => handleDesactivar(concepto)}
-                            className="rounded-md bg-slate-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-900 disabled:opacity-50"
+                            onClick={() => abrirEditar(concepto)}
+                            className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
                           >
-                            Desactivar
+                            Editar
                           </button>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={procesandoId === concepto.id_concepto}
-                            onClick={() => handleReactivar(concepto)}
-                            className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
-                          >
-                            Reactivar
-                          </button>
-                        )}
-                      </div>
-                    </td>
+                          {concepto.activo ? (
+                            <button
+                              type="button"
+                              disabled={procesandoId === concepto.id_concepto}
+                              onClick={() => handleDesactivar(concepto)}
+                              className="rounded-md bg-slate-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-900 disabled:opacity-50"
+                            >
+                              Desactivar
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={procesandoId === concepto.id_concepto}
+                              onClick={() => handleReactivar(concepto)}
+                              className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                            >
+                              Reactivar
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 ))}
             </tbody>
@@ -293,7 +301,7 @@ export default function GestionConceptos() {
                 <input
                   type="number"
                   step="0.01"
-                  min="0"
+                  min="0.01"
                   value={formulario.monto}
                   onChange={(evento) =>
                     setFormulario((actual) => ({ ...actual, monto: evento.target.value }))

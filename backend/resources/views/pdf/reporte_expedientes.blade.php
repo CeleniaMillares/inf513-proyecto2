@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
     <meta charset="utf-8">
-    <title>Reporte de Expedientes</title>
+    <title>{{ $titulo ?? 'Reporte de Expedientes' }}</title>
     <style>
         @page { size: A4 landscape; }
         body { font-family: DejaVu Sans, sans-serif; font-size: 10px; color: #1e293b; margin: 24px; }
@@ -24,31 +24,27 @@
         <div class="subtitulo">Facultad de Ingeniería en Ciencias de la Computación y Telecomunicaciones</div>
     </div>
 
-    <h1>Reporte de Expedientes</h1>
+    <h1>{{ $titulo ?? 'Reporte de Expedientes' }}</h1>
     <div class="meta">Generado: {{ $generado }} · Total de registros: {{ count($filas) }}</div>
 
     <table>
         <thead>
             <tr>
-                <th>C.I.</th>
-                <th>Nombre</th>
-                <th>Carrera</th>
-                <th>Estado</th>
-                <th>Fecha</th>
+                @foreach ($columnas as $columna)
+                    <th>{{ $columna['label'] }}</th>
+                @endforeach
             </tr>
         </thead>
         <tbody>
             @forelse ($filas as $fila)
                 <tr>
-                    <td>{{ $fila['ci'] }}</td>
-                    <td>{{ $fila['nombre'] }}</td>
-                    <td>{{ $fila['carrera'] }}</td>
-                    <td>{{ $fila['estado'] }}</td>
-                    <td>{{ $fila['fecha'] }}</td>
+                    @foreach ($columnas as $columna)
+                        <td>{{ $fila[$columna['key']] ?? '—' }}</td>
+                    @endforeach
                 </tr>
             @empty
                 <tr>
-                    <td colspan="5" style="text-align: center;">No hay expedientes registrados.</td>
+                    <td colspan="{{ count($columnas) }}" style="text-align: center;">No hay registros para los filtros seleccionados.</td>
                 </tr>
             @endforelse
         </tbody>

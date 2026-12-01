@@ -21,12 +21,39 @@
     </style>
 </head>
 <body>
+@php
+    $logoFichSrc = null;
+    foreach ([public_path('images/logo-fich.png'), public_path('images/logo-fich.jpg')] as $rutaLogo) {
+        if (is_file($rutaLogo)) {
+            $ext = strtolower(pathinfo($rutaLogo, PATHINFO_EXTENSION));
+            $mime = $ext === 'png' ? 'image/png' : 'image/jpeg';
+            $logoFichSrc = 'data:'.$mime.';base64,'.base64_encode((string) file_get_contents($rutaLogo));
+            break;
+        }
+    }
+@endphp
     <div class="cabecera">
-        <div class="logo">FICH · UAGRM</div>
-        <div class="subtitulo">Facultad de Ingeniería en Ciencias de la Computación y Telecomunicaciones</div>
+        <table>
+            <tr>
+                @if ($logoFichSrc)
+                    <td style="border: none; width: 56px; padding: 0 10px 0 0; vertical-align: middle;">
+                        <img src="{{ $logoFichSrc }}" alt="Escudo FICH UAGRM" style="height: 48px; width: auto;">
+                    </td>
+                @endif
+                <td style="border: none; padding: 0; vertical-align: middle;">
+                    <div class="logo">FICH · UAGRM</div>
+                    <div class="subtitulo">Facultad Integral del Chaco — Admisión y Registro</div>
+                </td>
+            </tr>
+        </table>
     </div>
 
-    <h1>Orden de Pago {{ $orden->numero_orden }}</h1>
+    <h1>
+        Orden de Pago {{ $orden->numero_orden }}
+        @if (! empty($meta['etapa_orden']))
+            — Orden {{ $meta['etapa_orden'] }}
+        @endif
+    </h1>
 
     <table class="datos">
         <tr>
@@ -45,10 +72,20 @@
             <td>{{ $orden->expediente?->carrera?->nombre ?? '—' }}</td>
         </tr>
         <tr>
-            <td class="etiqueta">Fecha:</td>
-            <td>{{ optional($orden->created_at)->format('d/m/Y H:i') }}</td>
+            <td class="etiqueta">Modalidad:</td>
+            <td>{{ $meta['modalidad_label'] ?? 'Semestralizada' }}</td>
+            <td class="etiqueta">Periodo Académico:</td>
+            <td>{{ $orden->expediente?->gestion?->nombre ?? '—' }}</td>
+        </tr>
+        <tr>
+            <td class="etiqueta">N° de Registro:</td>
+            <td>{{ ! empty($meta['numero_registro']) ? $meta['numero_registro'] : '—' }}</td>
             <td class="etiqueta">Estado:</td>
             <td>{{ $orden->estado }}</td>
+        </tr>
+        <tr>
+            <td class="etiqueta">Fecha:</td>
+            <td colspan="3">{{ optional($orden->created_at)->format('d/m/Y H:i') }}</td>
         </tr>
     </table>
 

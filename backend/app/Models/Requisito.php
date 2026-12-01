@@ -27,6 +27,20 @@ class Requisito extends Model
         return ['obligatorio' => 'boolean', 'activo' => 'boolean', 'created_at' => 'datetime'];
     }
 
+    public function carreras(): BelongsToMany
+    {
+        return $this->belongsToMany(
+            Carrera::class,
+            'carrera_requisito',
+            'requisito_id',
+            'carrera_id',
+            'id_requisito',
+            'id_carrera'
+        )
+            ->withPivot('id', 'obligatorio', 'orden')
+            ->withTimestamps();
+    }
+
     public function tiposTramite(): BelongsToMany
     {
         return $this->belongsToMany(TipoTramite::class, 'tramite_requisito', 'id_requisito', 'id_tipo_tramite', 'id_requisito', 'id_tipo_tramite')

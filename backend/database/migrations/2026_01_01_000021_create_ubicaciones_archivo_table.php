@@ -12,12 +12,13 @@ return new class extends Migration
         Schema::create('ubicaciones_archivo', function (Blueprint $table) {
             $table->uuid('id_ubicacion')->primary()->default(DB::raw('gen_random_uuid()'));
             $table->uuid('id_expediente')->unique();
-            $table->string('gabinete', 20)->nullable();
-            $table->string('cajon', 20)->nullable();
-            $table->string('posicion', 20)->nullable();
+            $table->string('gabinete', 20)->nullable(false);
+            $table->string('cajon', 20)->nullable(false);
+            $table->string('posicion', 20)->nullable(false);
             $table->string('estado', 20)->default('EN_ARCHIVO');
             $table->timestamp('updated_at')->nullable();
 
+            $table->unique(['gabinete', 'cajon', 'posicion']);
             $table->foreign('id_expediente')->references('id_expediente')->on('expedientes')->onDelete('cascade');
         });
 

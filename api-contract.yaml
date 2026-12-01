@@ -1,0 +1,99 @@
+openapi: 3.0.0
+info:
+  title: API Sistema de Admisión y Registro FICH
+  version: 1.0.0
+  description: Contrato de endpoints para el sistema INF513.
+servers:
+  - url: http://localhost:8001/api
+paths:
+  /login:
+    post:
+      summary: Iniciar sesión
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ci:
+                  type: string
+                password:
+                  type: string
+      responses:
+        '200':
+          description: Login exitoso, devuelve token.
+        '401':
+          description: Credenciales incorrectas.
+  /logout:
+    post:
+      summary: Cerrar sesión
+      security:
+        - bearerAuth: []
+  /me:
+    get:
+      summary: Obtener datos del usuario autenticado
+      security:
+        - bearerAuth: []
+  /usuarios:
+    get:
+      summary: Listar usuarios (solo Encargado)
+      security:
+        - bearerAuth: []
+    post:
+      summary: Crear usuario (solo Encargado)
+      security:
+        - bearerAuth: []
+  /catalogo/carreras:
+    get:
+      summary: Listar carreras (público)
+  /catalogo/tipos-tramite:
+    get:
+      summary: Listar tipos de trámite (público)
+  /preregistro:
+    post:
+      summary: Registrar pre-registro web
+  /preregistro/estado:
+    get:
+      summary: Consultar estado de pre-registro
+  /expedientes/buscar/{ci}:
+    get:
+      summary: Buscar expediente por C.I.
+      security:
+        - bearerAuth: []
+  /expedientes/confirmar:
+    post:
+      summary: Confirmar expediente y generar código EXP
+      security:
+        - bearerAuth: []
+  /expedientes/{id}/documentos:
+    get:
+      summary: Listar documentos del expediente
+      security:
+        - bearerAuth: []
+  /documentos/{id}/validar:
+    put:
+      summary: Validar documento
+      security:
+        - bearerAuth: []
+  /documentos/{id}/observar:
+    put:
+      summary: Observar documento
+      security:
+        - bearerAuth: []
+  /dashboard:
+    get:
+      summary: Obtener métricas del dashboard
+      security:
+        - bearerAuth: []
+  /buscar:
+    get:
+      summary: Búsqueda global
+      security:
+        - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

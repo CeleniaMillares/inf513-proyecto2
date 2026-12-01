@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Auditoria;
 use App\Models\Carrera;
 use App\Models\Expediente;
+use App\Models\OrdenPago;
 use App\Models\Postulante;
 use App\Support\EstadoExpediente;
 use Illuminate\Http\JsonResponse;
@@ -28,6 +29,7 @@ class BusquedaController extends Controller
             ->where('ci', 'ilike', $termino)
             ->orWhere('nombres', 'ilike', $termino)
             ->orWhere('apellidos', 'ilike', $termino)
+            ->orWhereRaw("CONCAT(COALESCE(nombres, ''), ' ', COALESCE(apellidos, '')) ILIKE ?", [$termino])
             ->limit(5)
             ->get()
             ->map(fn (Postulante $postulante): array => [
@@ -39,6 +41,7 @@ class BusquedaController extends Controller
             ]);
 
         $expedientes = Expediente::query()
+            ->with('postulante:id_postulante,ci,nombres,apellidos')
             ->where('codigo_expediente', 'ilike', $termino)
             ->orWhere('codigo_preregistro', 'ilike', $termino)
             ->limit(5)
@@ -46,9 +49,12 @@ class BusquedaController extends Controller
             ->map(fn (Expediente $expediente): array => [
                 'tipo' => 'EXPEDIENTE',
                 'id' => $expediente->id_expediente,
-                'titulo' => $expediente->codigo_expediente ?? $expediente->codigo_preregistro,
-                'detalle' => 'Estado: '.EstadoExpediente::etiqueta($expediente->estado),
-                'url' => '/admin/cotejo/'.$expediente->id_expediente,
+                'titulo' => $expediente->codigo_expediente ?: $expediente->codigo_preregistro,
+                'detalle' => trim(
+                    ($expediente->postulante ? trim($expediente->postulante->nombres.' '.$expediente->postulante->apellidos).' · ' : '')
+                    .'Estado: '.EstadoExpediente::etiqueta($expediente->estado)
+                ),
+                'url' => '/admin/revision-documentos?expediente='.$expediente->id_expediente,
             ]);
 
         $carreras = Carrera::query()
@@ -63,9 +69,24 @@ class BusquedaController extends Controller
                 'url' => '/admin/catalogo',
             ]);
 
+        $ordenes = OrdenPago::query()
+            ->with(['recibo:id_orden_pago,numero_recibo', 'expediente:id_expediente,codigo_expediente,codigo_preregistro'])
+            ->where('numero_orden', 'ilike', $termino)
+            ->orWhereHas('recibo', fn ($query) => $query->where('numero_recibo', 'ilike', $termino))
+            ->limit(5)
+            ->get()
+            ->map(fn (OrdenPago $orden): array => [
+                'tipo' => 'ORDEN_PAGO',
+                'id' => $orden->id_orden_pago,
+                'titulo' => $orden->numero_orden,
+                'detalle' => 'Estado: '.$orden->estado.' · Recibo: '.($orden->recibo?->numero_recibo ?? 'sin registrar'),
+                'url' => '/admin/ordenes-pago?numero_orden='.rawurlencode($orden->numero_orden),
+            ]);
+
         $resultados = collect($postulantes)
             ->concat($expedientes)
             ->concat($carreras)
+            ->concat($ordenes)
             ->values();
 
         Auditoria::registrar(

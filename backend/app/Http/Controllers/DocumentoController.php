@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Events\DocumentoObservado;
+use App\Models\Alerta;
 use App\Models\Auditoria;
 use App\Models\DocumentoRecibido;
 use App\Models\Expediente;
@@ -17,7 +18,14 @@ class DocumentoController extends Controller
     public function indexPorExpediente(string $id_expediente): JsonResponse
     {
         try {
-            $expediente = Expediente::with(['documentos.requisito', 'documentos.validador'])
+            $expediente = Expediente::with([
+                'postulante',
+                'carrera',
+                'gestion',
+                'formulario',
+                'documentos.requisito',
+                'documentos.validador',
+            ])
                 ->findOrFail($id_expediente);
         } catch (ModelNotFoundException $error) {
             return response()->json(['mensaje' => 'Expediente no encontrado.'], 404);
@@ -26,7 +34,7 @@ class DocumentoController extends Controller
         RequisitosSnapshot::congelar($expediente);
         RequisitosSnapshot::sincronizarDocumentos($expediente);
 
-        $expediente->load('documentos.requisito', 'documentos.validador');
+        $expediente->load('postulante', 'carrera', 'gestion', 'formulario', 'documentos.requisito', 'documentos.validador');
 
         $documentos = $expediente->documentos;
 
@@ -34,6 +42,12 @@ class DocumentoController extends Controller
             'expediente' => [
                 'id_expediente' => $expediente->id_expediente,
                 'codigo_expediente' => $expediente->codigo_expediente,
+                'codigo_preregistro' => $expediente->codigo_preregistro,
+                'estado' => $expediente->estado,
+                'postulante' => $expediente->postulante,
+                'carrera' => $expediente->carrera,
+                'gestion' => $expediente->gestion,
+                'formulario' => $expediente->formulario,
             ],
             'resumen' => [
                 'total' => $documentos->count(),
@@ -51,6 +65,7 @@ class DocumentoController extends Controller
                 'es_adicional' => $documento->es_adicional,
                 'estado' => $documento->estado,
                 'recibido_fisico' => $documento->recibido_fisico,
+                'presentado_fisico' => (bool) $documento->recibido_fisico,
                 'archivo_digital' => $documento->archivo_digital,
                 'observacion' => $documento->observacion,
                 'fecha_validacion' => $documento->fecha_validacion,
@@ -67,11 +82,13 @@ class DocumentoController extends Controller
             'recibido_fisico.required' => 'Debe indicar si el documento fue recibido físicamente.',
         ]);
 
-        $documento = DocumentoRecibido::with('requisito')->find($id_documento);
+        $documento = DocumentoRecibido::with(['requisito', 'expediente'])->find($id_documento);
 
         if (! $documento) {
             return response()->json(['mensaje' => 'Documento no encontrado.'], 404);
         }
+
+        $documento->expediente?->verificarNoCerrado();
 
         $datos = ['recibido_fisico' => $validated['recibido_fisico']];
 
@@ -83,6 +100,10 @@ class DocumentoController extends Controller
         }
 
         $documento->update($datos);
+        $documento->expediente?->recalcularEstadoSegunCotejo(
+            $request->user()?->id_usuario,
+            $request->ip()
+        );
 
         Auditoria::registrar(
             $validated['recibido_fisico'] ? 'marcar_documento_recibido' : 'marcar_documento_no_recibido',
@@ -102,38 +123,81 @@ class DocumentoController extends Controller
 
     public function validar(Request $request, string $id_documento): JsonResponse
     {
-        $documento = DocumentoRecibido::with('requisito')->find($id_documento);
+        $request->validate([
+            'recibir_fisico' => ['nullable', 'boolean'],
+            'recibido_fisico' => ['nullable', 'boolean'],
+            'presentado_fisico' => ['nullable', 'boolean'],
+        ]);
+
+        $documento = DocumentoRecibido::with(['requisito', 'expediente'])->find($id_documento);
 
         if (! $documento) {
             return response()->json(['mensaje' => 'Documento no encontrado.'], 404);
         }
 
+        $documento->expediente?->verificarNoCerrado();
+
+        $recibirFisico = $request->boolean('recibir_fisico')
+            || $request->boolean('recibido_fisico')
+            || $request->boolean('presentado_fisico');
+
         if ($documento->estado === 'VALIDADO') {
             return response()->json([
-                'mensaje' => 'El documento ya se encuentra validado.',
+                'mensaje' => 'El documento ya se encuentra aprobado.',
                 'documento' => $documento->fresh(['requisito', 'validador']),
             ]);
         }
 
-        if ($documento->estado !== 'RECIBIDO' || ! $documento->recibido_fisico) {
+        if (! $recibirFisico && (! $documento->recibido_fisico || ! in_array($documento->estado, ['RECIBIDO', 'OBSERVADO'], true))) {
             return response()->json([
-                'mensaje' => 'El documento debe estar RECIBIDO físicamente antes de validarlo.',
+                'mensaje' => 'El documento debe recibirse físicamente antes de aprobarlo.',
             ], 422);
         }
 
-        $documento->update([
-            'estado' => 'VALIDADO',
-            'observacion' => null,
-            'id_usuario_valida' => $request->user()?->id_usuario,
-            'fecha_validacion' => now(),
-        ]);
+        $usuario = $request->user();
+        $ip = $request->ip();
+
+        DB::transaction(function () use ($documento, $usuario, $ip, $recibirFisico): void {
+            $nombreRequisito = $documento->nombre_requisito_historico;
+
+            $actualizacion = [
+                'estado' => 'VALIDADO',
+                'observacion' => null,
+                'id_usuario_valida' => $usuario?->id_usuario,
+                'fecha_validacion' => now(),
+            ];
+            if ($recibirFisico) {
+                $actualizacion['recibido_fisico'] = true;
+            }
+
+            $documento->update($actualizacion);
+
+            Alerta::where('id_expediente', $documento->id_expediente)
+                ->where('tipo', 'DOCUMENTO_OBSERVADO')
+                ->where('resuelta', false)
+                ->where('mensaje', 'like', "El documento '{$nombreRequisito}' fue observado.%")
+                ->update(['resuelta' => true]);
+
+            $expediente = $documento->expediente;
+            if ($expediente) {
+                $quedanObservados = $expediente->documentos()->where('estado', 'OBSERVADO')->exists();
+                if (! $quedanObservados) {
+                    Alerta::where('id_expediente', $expediente->id_expediente)
+                        ->where('tipo', 'DOCUMENTO_OBSERVADO')
+                        ->where('resuelta', false)
+                        ->update(['resuelta' => true]);
+                }
+
+                $expediente->recalcularEstadoSegunCotejo($usuario?->id_usuario, $ip);
+            }
+        });
 
         Auditoria::registrar(
             'validar_documento',
             'expedientes',
             $documento->id_expediente,
             "Documento {$documento->nombre_requisito_historico} validado.",
-            $request->user()?->id_usuario
+            $usuario?->id_usuario
         );
 
         return response()->json([
@@ -152,11 +216,13 @@ class DocumentoController extends Controller
             'motivo.required_without' => 'El motivo de la observación es obligatorio.',
         ]);
 
-        $documento = DocumentoRecibido::with('requisito')->find($id_documento);
+        $documento = DocumentoRecibido::with(['requisito', 'expediente'])->find($id_documento);
 
         if (! $documento) {
             return response()->json(['mensaje' => 'Documento no encontrado.'], 404);
         }
+
+        $documento->expediente?->verificarNoCerrado();
 
         $motivo = $validated['observacion'] ?? $validated['motivo'];
         $usuario = $request->user();
@@ -165,6 +231,7 @@ class DocumentoController extends Controller
         DB::transaction(function () use ($documento, $motivo, $usuario, $ip) {
             $documento->update([
                 'estado' => 'OBSERVADO',
+                'recibido_fisico' => false,
                 'observacion' => $motivo,
                 'id_usuario_valida' => $usuario?->id_usuario,
                 'fecha_validacion' => now(),
@@ -202,11 +269,13 @@ class DocumentoController extends Controller
             'archivo.max' => 'El archivo supera los 5MB permitidos.',
         ]);
 
-        $documento = DocumentoRecibido::find($id_documento);
+        $documento = DocumentoRecibido::with('expediente')->find($id_documento);
 
         if (! $documento) {
             return response()->json(['mensaje' => 'Documento no encontrado.'], 404);
         }
+
+        $documento->expediente?->verificarNoCerrado();
 
         $ruta = $request->file('archivo')->store('documentos/'.$documento->id_expediente, 'public');
         $documento->update(['archivo_digital' => $ruta]);
@@ -242,6 +311,8 @@ class DocumentoController extends Controller
         if (! $expediente) {
             return response()->json(['mensaje' => 'Expediente no encontrado.'], 404);
         }
+
+        $expediente->verificarNoCerrado();
 
         $ruta = $request->hasFile('archivo')
             ? $request->file('archivo')->store('documentos/'.$expediente->id_expediente, 'public')

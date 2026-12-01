@@ -1,18 +1,25 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import Sidebar from '../../components/layout/Sidebar';
 import { useAuth } from '../../context/AuthContext';
 import { urlConToken } from '../../services/api';
+import { getExpediente } from '../../services/expedienteService';
 import {
   buscarExpediente,
   cerrarExpediente,
+  getAlertas,
   getSeguimiento,
+  reabrirExpediente,
+  resolverAlerta,
 } from '../../services/seguimientoService';
 
 const tarjetas = [
   { clave: 'formulario', titulo: 'Formulario', detalle: 'Formulario aprobado' },
-  { clave: 'documentos', titulo: 'Documentos', detalle: 'Documentos requeridos validados' },
-  { clave: 'pagos', titulo: 'Pagos', detalle: 'Recibo de pago validado' },
-  { clave: 'archivo', titulo: 'Archivo', detalle: 'Ubicación registrada en el archivo físico' },
+  { clave: 'documentos', titulo: 'Requisitos', detalle: 'Todos los requisitos obligatorios validados' },
+  { clave: 'documentos_sin_observaciones', titulo: 'Observaciones', detalle: 'Ningún documento observado' },
+  { clave: 'pagos', titulo: 'Pagos', detalle: 'Orden pagada, recibo validado y sin pagos pendientes u observados' },
+  { clave: 'archivo', titulo: 'Archivo', detalle: 'Ubicación registrada y expediente disponible en archivo' },
+  { clave: 'alertas', titulo: 'Alertas', detalle: 'Ninguna alerta administrativa abierta' },
 ];
 
 const ESTADOS_LEGIBLES = {
@@ -74,20 +81,31 @@ function mensajeError(error, porDefecto) {
 }
 
 export default function Seguimiento() {
+  const [searchParams] = useSearchParams();
+  const expedienteInicial = searchParams.get('codigo') ?? '';
+  const expedienteInicialId = searchParams.get('expediente') ?? '';
   const { hasPermiso } = useAuth();
   const puedeCerrar = hasPermiso('cerrar_expedientes');
+  const puedeReabrir = hasPermiso('reabrir_expedientes');
 
   const [termino, setTermino] = useState('');
   const [expediente, setExpediente] = useState(null);
   const [seguimiento, setSeguimiento] = useState(null);
+  const [alertas, setAlertas] = useState([]);
 
   const [buscando, setBuscando] = useState(false);
   const [cargando, setCargando] = useState(false);
+  const [cargandoAlertas, setCargandoAlertas] = useState(false);
   const [cerrando, setCerrando] = useState(false);
+  const [reabriendo, setReabriendo] = useState(false);
+  const [alertaResolviendo, setAlertaResolviendo] = useState(null);
   const [cerrado, setCerrado] = useState(false);
+  const [modalReapertura, setModalReapertura] = useState(false);
+  const [motivoReapertura, setMotivoReapertura] = useState('');
 
   const [errorBusqueda, setErrorBusqueda] = useState('');
   const [error, setError] = useState('');
+  const [errorAlertas, setErrorAlertas] = useState('');
   const [mensaje, setMensaje] = useState('');
 
   const cargarSeguimiento = async (idExpediente) => {
@@ -108,6 +126,24 @@ export default function Seguimiento() {
     }
   };
 
+  const cargarAlertas = async (idExpediente) => {
+    setCargandoAlertas(true);
+    setErrorAlertas('');
+
+    try {
+      const datos = await getAlertas();
+      setAlertas(
+        (datos.alertas ?? []).filter(
+          (alerta) => alerta.id_expediente === idExpediente
+        )
+      );
+    } catch (err) {
+      setErrorAlertas(mensajeError(err, 'No se pudieron cargar las alertas administrativas.'));
+    } finally {
+      setCargandoAlertas(false);
+    }
+  };
+
   const handleBuscar = async (evento) => {
     evento.preventDefault();
 
@@ -119,7 +155,9 @@ export default function Seguimiento() {
     setMensaje('');
     setExpediente(null);
     setSeguimiento(null);
+    setAlertas([]);
     setCerrado(false);
+    setErrorAlertas('');
 
     try {
       const encontrado = await buscarExpediente(termino);
@@ -131,6 +169,7 @@ export default function Seguimiento() {
 
       setExpediente(encontrado);
       await cargarSeguimiento(encontrado.id_expediente);
+      await cargarAlertas(encontrado.id_expediente);
     } catch (err) {
       if (err?.response?.status === 404) {
         setErrorBusqueda('No se encontró un expediente para el valor ingresado.');
@@ -141,6 +180,46 @@ export default function Seguimiento() {
       setBuscando(false);
     }
   };
+
+  useEffect(() => {
+    const idObjetivo = expedienteInicialId.trim();
+    const codigoObjetivo = expedienteInicial.trim();
+    if (!idObjetivo && !codigoObjetivo) return undefined;
+
+    let activo = true;
+    if (codigoObjetivo) {
+      setTermino(codigoObjetivo);
+    }
+    setBuscando(true);
+    setErrorBusqueda('');
+
+    const promesa = idObjetivo ? getExpediente(idObjetivo) : buscarExpediente(codigoObjetivo);
+
+    promesa
+      .then(async (encontrado) => {
+        if (!activo) return;
+        if (!encontrado) {
+          setErrorBusqueda('No se encontró un expediente para el valor ingresado.');
+          return;
+        }
+        setExpediente(encontrado);
+        setTermino(encontrado.codigo_expediente || encontrado.postulante?.ci || codigoObjetivo);
+        await cargarSeguimiento(encontrado.id_expediente);
+        if (activo) await cargarAlertas(encontrado.id_expediente);
+      })
+      .catch((err) => {
+        if (activo) {
+          setErrorBusqueda(mensajeError(err, 'No se pudo realizar la búsqueda.'));
+        }
+      })
+      .finally(() => {
+        if (activo) setBuscando(false);
+      });
+
+    return () => {
+      activo = false;
+    };
+  }, [expedienteInicial, expedienteInicialId]);
 
   const handleCerrar = async () => {
     if (!expediente) return;
@@ -163,6 +242,46 @@ export default function Seguimiento() {
       }
     } finally {
       setCerrando(false);
+    }
+  };
+
+  const handleResolverAlerta = async (idAlerta) => {
+    if (!expediente) return;
+
+    setAlertaResolviendo(idAlerta);
+    setErrorAlertas('');
+    setMensaje('');
+
+    try {
+      const datos = await resolverAlerta(idAlerta);
+      await cargarAlertas(expediente.id_expediente);
+      await cargarSeguimiento(expediente.id_expediente);
+      setMensaje(datos.mensaje);
+    } catch (err) {
+      setErrorAlertas(mensajeError(err, 'No se pudo resolver la alerta.'));
+    } finally {
+      setAlertaResolviendo(null);
+    }
+  };
+
+  const handleReabrir = async (evento) => {
+    evento.preventDefault();
+    if (!expediente) return;
+
+    setReabriendo(true);
+    setError('');
+    setMensaje('');
+
+    try {
+      const datos = await reabrirExpediente(expediente.id_expediente, motivoReapertura);
+      await cargarSeguimiento(expediente.id_expediente);
+      setModalReapertura(false);
+      setMotivoReapertura('');
+      setMensaje(datos.mensaje);
+    } catch (err) {
+      setError(mensajeError(err, 'No se pudo reabrir el expediente.'));
+    } finally {
+      setReabriendo(false);
     }
   };
 
@@ -200,6 +319,12 @@ export default function Seguimiento() {
           </div>
         )}
 
+        {errorAlertas && (
+          <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            {errorAlertas}
+          </div>
+        )}
+
         <section className="rounded-xl bg-white p-6 shadow-sm">
           <h2 className="text-lg font-semibold text-slate-800">Buscar expediente</h2>
           <form onSubmit={handleBuscar} className="mt-4 flex flex-col gap-3 sm:flex-row">
@@ -223,15 +348,17 @@ export default function Seguimiento() {
 
           {expediente && (
             <div className="mt-4 rounded-lg border border-slate-200 p-4 text-sm">
-              <p className="font-semibold text-slate-800">
+              <p translate="no" className="notranslate font-semibold text-slate-800">
                 {expediente.codigo_expediente ?? expediente.codigo_preregistro ?? '—'}
               </p>
               {expediente.codigo_preregistro && (
-                <p className="text-slate-600">Pre-registro: {expediente.codigo_preregistro}</p>
+                <p className="text-slate-600">
+                  Pre-registro: <span translate="no" className="notranslate">{expediente.codigo_preregistro}</span>
+                </p>
               )}
               <p className="text-slate-600">
                 {expediente.postulante?.nombres} {expediente.postulante?.apellidos} · C.I.{' '}
-                {expediente.postulante?.ci ?? '—'}
+                <span translate="no" className="notranslate">{expediente.postulante?.ci ?? '—'}</span>
               </p>
               <p className="text-slate-600">
                 Estado actual:{' '}
@@ -264,7 +391,7 @@ export default function Seguimiento() {
 
         {expediente && !cargando && seguimiento && (
           <>
-            <section className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+            <section className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
               {tarjetas.map((tarjeta) => {
                 const cumple = seguimiento[tarjeta.clave] === true;
 
@@ -292,6 +419,57 @@ export default function Seguimiento() {
                   </article>
                 );
               })}
+            </section>
+
+            <section className="rounded-xl bg-white p-6 shadow-sm">
+              <h2 className="text-lg font-semibold text-slate-800">Alertas administrativas</h2>
+              <p className="mt-1 text-sm text-slate-600">
+                Alertas abiertas y resueltas asociadas a este expediente, incluidas las órdenes
+                de pago pendientes.
+              </p>
+
+              {cargandoAlertas ? (
+                <p className="mt-4 text-sm text-slate-500">Cargando alertas…</p>
+              ) : alertas.length ? (
+                <ul className="mt-4 space-y-3">
+                  {alertas.map((alerta) => (
+                    <li
+                      key={alerta.id_alerta}
+                      className={`rounded-lg border p-4 ${
+                        alerta.resuelta
+                          ? 'border-slate-200 bg-slate-50'
+                          : 'border-amber-200 bg-amber-50'
+                      }`}
+                    >
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                        <div>
+                          <p className="font-semibold text-slate-800">{alerta.tipo}</p>
+                          <p className="mt-1 text-sm text-slate-700">{alerta.mensaje}</p>
+                          <p className="mt-1 text-xs text-slate-500">
+                            {fechaLegible(alerta.created_at)} · {alerta.resuelta ? 'Resuelta' : 'Activa'}
+                          </p>
+                        </div>
+                        {!alerta.resuelta && puedeCerrar && (
+                          <button
+                            type="button"
+                            disabled={alertaResolviendo === alerta.id_alerta}
+                            onClick={() => handleResolverAlerta(alerta.id_alerta)}
+                            className="min-h-10 rounded-md border border-amber-400 px-3 py-2 text-sm font-medium text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+                          >
+                            {alertaResolviendo === alerta.id_alerta
+                              ? 'Resolviendo…'
+                              : 'Marcar como resuelta'}
+                          </button>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-4 text-sm text-slate-500">
+                  No hay alertas administrativas para este expediente.
+                </p>
+              )}
             </section>
 
             <section className="rounded-xl bg-white p-6 shadow-sm">
@@ -323,8 +501,17 @@ export default function Seguimiento() {
             </section>
 
             {cerrado && (
-              <div className="rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">
-                Este expediente ya está listo para registro institucional. La vista quedó bloqueada.
+              <div className="flex flex-col gap-3 rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700 sm:flex-row sm:items-center sm:justify-between">
+                <span>Este expediente ya está listo para registro institucional. La vista quedó bloqueada.</span>
+                {puedeReabrir && (
+                  <button
+                    type="button"
+                    onClick={() => setModalReapertura(true)}
+                    className="min-h-10 rounded-md bg-amber-700 px-4 py-2 font-medium text-white hover:bg-amber-800"
+                  >
+                    Reabrir Expediente
+                  </button>
+                )}
               </div>
             )}
 
@@ -339,28 +526,83 @@ export default function Seguimiento() {
               </div>
             )}
 
-            {!cerrado && todoEnVerde && (
+            {!cerrado && (
               <div className="rounded-xl bg-white p-6 shadow-sm">
                 {puedeCerrar ? (
                   <button
                     type="button"
-                    disabled={cerrando}
+                    disabled={cerrando || !todoEnVerde}
                     onClick={handleCerrar}
                     className="w-full min-h-11 rounded-md bg-blue-600 px-4 py-2 text-left text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto sm:text-center"
                   >
                     {cerrando
                       ? 'Cerrando…'
-                      : 'Marcar como Listo para Registro Institucional'}
+                      : 'Cerrar Expediente (Listo para Registro)'}
                   </button>
-                ) : (
+                ) : todoEnVerde ? (
                   <p className="text-sm text-slate-600">
-                    Todos los requisitos están completos. Solo Encargado y Secretaria pueden cerrar
+                    Todos los requisitos están completos. Solo Encargado y Apoyo Técnico 1 pueden cerrar
                     el expediente.
                   </p>
-                )}
+                ) : null}
               </div>
             )}
           </>
+        )}
+
+        {modalReapertura && (
+          <div
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/50 p-4"
+            role="presentation"
+            onMouseDown={(evento) => {
+              if (evento.target === evento.currentTarget && !reabriendo) setModalReapertura(false);
+            }}
+          >
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="modal-reapertura-titulo"
+              className="w-full max-w-lg rounded-xl bg-white p-6 shadow-xl"
+            >
+              <h2 id="modal-reapertura-titulo" className="text-lg font-semibold text-slate-800">
+                Reabrir expediente
+              </h2>
+              <p className="mt-1 text-sm text-slate-600">
+                Indique el motivo administrativo de la reapertura.
+              </p>
+              <form onSubmit={handleReabrir} className="mt-4 space-y-4">
+                <label className="block text-sm font-medium text-slate-700">
+                  Motivo
+                  <textarea
+                    required
+                    minLength={5}
+                    maxLength={500}
+                    value={motivoReapertura}
+                    onChange={(evento) => setMotivoReapertura(evento.target.value)}
+                    className="mt-1 min-h-28 w-full rounded-md border border-slate-300 px-3 py-2"
+                    placeholder="Explique el motivo de la reapertura"
+                  />
+                </label>
+                <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                  <button
+                    type="button"
+                    disabled={reabriendo}
+                    onClick={() => setModalReapertura(false)}
+                    className="min-h-10 rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={reabriendo || motivoReapertura.trim().length < 5}
+                    className="min-h-10 rounded-md bg-amber-700 px-4 py-2 text-sm font-medium text-white hover:bg-amber-800 disabled:opacity-50"
+                  >
+                    {reabriendo ? 'Reabriendo…' : 'Confirmar reapertura'}
+                  </button>
+                </div>
+              </form>
+            </section>
+          </div>
         )}
       </main>
     </div>

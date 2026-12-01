@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\Auditoria;
-use App\Models\Preferencia;
 use App\Models\Usuario;
 use Hash;
 use Illuminate\Http\JsonResponse;
@@ -26,28 +25,44 @@ class AuthController extends Controller
             ->first();
 
         if (! $usuario || ! $usuario->activo || ! Hash::check($credenciales['password'], $usuario->password_hash)) {
+            $motivo = ! $usuario
+                ? 'Usuario no encontrado'
+                : (! $usuario->activo ? 'Usuario inactivo' : 'Contraseña incorrecta');
+            Auditoria::registrar(
+                'login_fallido',
+                'usuarios',
+                $credenciales['ci'],
+                "Intento de inicio de sesión fallido ({$motivo}) para C.I. {$credenciales['ci']}.",
+                $usuario?->id_usuario,
+                'FALLO'
+            );
+
             return response()->json(['mensaje' => 'Credenciales inválidas o usuario inactivo.'], 401);
         }
 
         $usuario->tokens()->where('name', 'auth-token')->delete();
         $token = $usuario->createToken('auth-token')->plainTextToken;
+        $roles = $usuario->todosLosRoles();
+        $permisos = $usuario->nombresPermisos();
+        $usuario->setAttribute('permisos', $permisos);
+        $nombresRoles = $roles->pluck('nombre')->filter()->implode(', ') ?: ($usuario->rol?->nombre ?? 'Sin rol');
 
-        if (! $usuario->preferencia) {
-            $usuario->preferencia = Preferencia::create([
-                'id_usuario' => $usuario->id_usuario,
-                'tema' => 'claro',
-                'idioma' => 'es',
-                'notificaciones' => true,
-            ]);
-        }
-
-        Auditoria::registrar('login', 'usuarios', $usuario->id_usuario, 'Inicio de sesión');
+        Auditoria::registrar(
+            'login',
+            'usuarios',
+            $usuario->id_usuario,
+            "Inicio de sesión exitoso · Rol(es): {$nombresRoles}",
+            $usuario->id_usuario,
+            'EXITO'
+        );
 
         return response()->json([
             'token' => $token,
+            'user' => $usuario,
             'usuario' => $usuario,
             'rol' => $usuario->rol,
-            'permisos' => $this->permisosDe($usuario),
+            'roles' => $roles,
+            'permisos' => $permisos,
             'preferencias' => $usuario->preferencia,
         ]);
     }
@@ -57,7 +72,7 @@ class AuthController extends Controller
         $usuario = $request->user();
 
         if ($usuario) {
-            Auditoria::registrar('logout', 'usuarios', $usuario->id_usuario, 'Cierre de sesión');
+            Auditoria::registrar('logout', 'usuarios', $usuario->id_usuario, 'Cierre de sesión', $usuario->id_usuario);
             $usuario->currentAccessToken()?->delete();
         }
 
@@ -73,27 +88,17 @@ class AuthController extends Controller
         }
 
         $usuario->loadMissing(['rol.permisos', 'roles.permisos', 'preferencia']);
+        $roles = $usuario->todosLosRoles();
+        $permisos = $usuario->nombresPermisos();
+        $usuario->setAttribute('permisos', $permisos);
 
         return response()->json([
+            'user' => $usuario,
             'usuario' => $usuario,
             'rol' => $usuario->rol,
-            'permisos' => $this->permisosDe($usuario),
+            'roles' => $roles,
+            'permisos' => $permisos,
             'preferencias' => $usuario->preferencia,
         ]);
-    }
-
-    private function permisosDe(Usuario $usuario): array
-    {
-        $usuario->loadMissing(['rol.permisos', 'roles.permisos']);
-
-        $delRol = $usuario->rol?->permisos->pluck('nombre') ?? collect();
-        $deRoles = $usuario->roles->pluck('permisos')->flatten()->pluck('nombre');
-
-        return $delRol->concat($deRoles)
-            ->filter()
-            ->map(fn ($nombre) => (string) $nombre)
-            ->unique()
-            ->values()
-            ->all();
     }
 }

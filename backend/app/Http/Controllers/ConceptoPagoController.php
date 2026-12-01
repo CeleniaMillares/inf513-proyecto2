@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Auditoria;
 use App\Models\ConceptoPago;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -31,7 +32,7 @@ class ConceptoPagoController extends Controller
     {
         $validated = $request->validate([
             'nombre' => ['required', 'string', 'max:100', 'unique:conceptos_pago,nombre'],
-            'monto' => ['required', 'numeric', 'min:0', 'max:99999999.99'],
+            'monto' => ['required', 'numeric', 'gt:0', 'max:99999999.99'],
             'activo' => ['nullable', 'boolean'],
         ], [
             'nombre.required' => 'El nombre del concepto es obligatorio.',
@@ -39,7 +40,7 @@ class ConceptoPagoController extends Controller
             'nombre.unique' => 'Ya existe un concepto de pago con ese nombre.',
             'monto.required' => 'El monto es obligatorio.',
             'monto.numeric' => 'El monto debe ser un número válido.',
-            'monto.min' => 'El monto no puede ser negativo.',
+            'monto.gt' => 'El monto debe ser mayor a 0.',
             'monto.max' => 'El monto es demasiado grande.',
             'activo.boolean' => 'El estado debe ser verdadero o falso.',
         ]);
@@ -49,6 +50,14 @@ class ConceptoPagoController extends Controller
             'monto' => $validated['monto'],
             'activo' => $validated['activo'] ?? true,
         ]);
+
+        Auditoria::registrar(
+            'crear_concepto_pago',
+            'conceptos_pago',
+            $concepto->id_concepto,
+            "Concepto de pago '{$concepto->nombre}' creado con monto {$concepto->monto} Bs.",
+            $request->user()?->id_usuario
+        );
 
         return response()->json([
             'mensaje' => 'Concepto de pago creado correctamente.',
@@ -67,7 +76,7 @@ class ConceptoPagoController extends Controller
                 'max:100',
                 Rule::unique('conceptos_pago', 'nombre')->ignore($id, 'id_concepto'),
             ],
-            'monto' => ['required', 'numeric', 'min:0', 'max:99999999.99'],
+            'monto' => ['required', 'numeric', 'gt:0', 'max:99999999.99'],
             'activo' => ['nullable', 'boolean'],
         ], [
             'nombre.required' => 'El nombre del concepto es obligatorio.',
@@ -75,7 +84,7 @@ class ConceptoPagoController extends Controller
             'nombre.unique' => 'Ya existe un concepto de pago con ese nombre.',
             'monto.required' => 'El monto es obligatorio.',
             'monto.numeric' => 'El monto debe ser un número válido.',
-            'monto.min' => 'El monto no puede ser negativo.',
+            'monto.gt' => 'El monto debe ser mayor a 0.',
             'monto.max' => 'El monto es demasiado grande.',
             'activo.boolean' => 'El estado debe ser verdadero o falso.',
         ]);
@@ -86,17 +95,33 @@ class ConceptoPagoController extends Controller
             'activo' => array_key_exists('activo', $validated) ? $validated['activo'] : $concepto->activo,
         ]);
 
+        Auditoria::registrar(
+            'actualizar_concepto_pago',
+            'conceptos_pago',
+            $concepto->id_concepto,
+            "Concepto de pago '{$concepto->nombre}' actualizado (monto: {$concepto->monto} Bs, activo: ".($concepto->activo ? 'sí' : 'no').').',
+            $request->user()?->id_usuario
+        );
+
         return response()->json([
             'mensaje' => 'Concepto de pago actualizado correctamente.',
             'concepto_pago' => $concepto,
         ]);
     }
 
-    public function destroy(string $id): JsonResponse
+    public function destroy(Request $request, string $id): JsonResponse
     {
         $concepto = ConceptoPago::findOrFail($id);
         $concepto->activo = false;
         $concepto->save();
+
+        Auditoria::registrar(
+            'desactivar_concepto_pago',
+            'conceptos_pago',
+            $concepto->id_concepto,
+            "Concepto de pago '{$concepto->nombre}' desactivado.",
+            $request->user()?->id_usuario
+        );
 
         return response()->json([
             'mensaje' => 'Concepto de pago desactivado correctamente.',

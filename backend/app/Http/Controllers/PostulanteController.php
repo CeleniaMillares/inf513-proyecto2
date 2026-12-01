@@ -99,6 +99,7 @@ class PostulanteController extends Controller
     public function update(Request $request, string $id): JsonResponse
     {
         $postulante = Postulante::findOrFail($id);
+        $postulante->expedientes()->where('estado', 'LISTO_REGISTRO')->first()?->verificarNoCerrado();
 
         $validated = $request->validate([
             'nombres' => ['sometimes', 'required', 'string', 'max:100'],

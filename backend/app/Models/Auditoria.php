@@ -27,6 +27,7 @@ class Auditoria extends Model
         'recurso',
         'resultado',
         'ip',
+        'user_agent',
         'detalle',
         'created_at',
     ];
@@ -57,6 +58,7 @@ class Auditoria extends Model
             'recurso' => $recurso.'/'.$identificador,
             'resultado' => $resultado,
             'ip' => request()->ip() ?? '0.0.0.0',
+            'user_agent' => request()->userAgent(),
             'detalle' => $detalle,
             'created_at' => now(),
         ]);

@@ -25,6 +25,13 @@ export async function registrarRecibo(idOrden, payload) {
   return data;
 }
 
+export async function confirmarPagoOrden(idOrden, numeroRecibo = '') {
+  const { data } = await api.post(`/ordenes-pago/${idOrden}/confirmar-pago`, {
+    numero_recibo: numeroRecibo?.trim() || null,
+  });
+  return data;
+}
+
 export async function validarRecibo(idRecibo) {
   const { data } = await api.put(`/recibos/${idRecibo}/validar`);
   return data;

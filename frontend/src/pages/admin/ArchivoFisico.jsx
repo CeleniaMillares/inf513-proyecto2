@@ -1,16 +1,112 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import Sidebar from '../../components/layout/Sidebar';
-import { urlConToken } from '../../services/api';
 import {
   buscarExpediente,
+  descargarEtiqueta,
   getUbicacion,
   registrarDevolucion,
   registrarPrestamo,
   registrarUbicacion,
 } from '../../services/archivoService';
+import { getExpediente } from '../../services/expedienteService';
 import { formatearFecha } from '../../utils/fechas';
 
 const ubicacionVacia = { gabinete: '', cajon: '', posicion: '' };
+
+const ESTADOS_EXPEDIENTE_LEGIBLES = {
+  PRE_REGISTRADO: 'En revisión',
+  OBSERVADO: 'Observado',
+  APROBADO: 'Documentos Aprobados',
+  LISTO_REGISTRO: 'Listo para Registro',
+};
+
+function estadoExpedienteLegible(estado) {
+  return ESTADOS_EXPEDIENTE_LEGIBLES[estado] ?? String(estado ?? '—').replaceAll('_', ' ');
+}
+
+function classEstadoExpediente(estado) {
+  if (estado === 'LISTO_REGISTRO') return 'bg-green-100 text-green-800';
+  if (estado === 'APROBADO') return 'bg-emerald-100 text-emerald-800';
+  if (estado === 'OBSERVADO') return 'bg-amber-100 text-amber-800';
+  return 'bg-blue-100 text-blue-800';
+}
+
+function normalizarInicialApellido(expediente) {
+  const apellidoPaterno = String(
+    expediente?.formulario?.datos_json?.datos_personales?.apellido_paterno ?? ''
+  ).trim();
+  const apellidos = String(expediente?.postulante?.apellidos ?? '').trim();
+  const nombres = String(expediente?.postulante?.nombres ?? '').trim();
+  const fuente =
+    apellidoPaterno || apellidos.split(/\s+/)[0] || nombres || '';
+
+  if (!fuente) return 'S';
+
+  const primera = fuente.charAt(0).toUpperCase();
+  const mapaAcentos = {
+    Á: 'A',
+    À: 'A',
+    Ä: 'A',
+    Â: 'A',
+    É: 'E',
+    È: 'E',
+    Ë: 'E',
+    Ê: 'E',
+    Í: 'I',
+    Ì: 'I',
+    Ï: 'I',
+    Î: 'I',
+    Ó: 'O',
+    Ò: 'O',
+    Ö: 'O',
+    Ô: 'O',
+    Ú: 'U',
+    Ù: 'U',
+    Ü: 'U',
+    Û: 'U',
+  };
+  const normalizada = mapaAcentos[primera] ?? primera;
+  return /^[A-ZÑ]$/.test(normalizada) ? normalizada : 'S';
+}
+
+function calcularSugerenciaArchivo(expediente) {
+  if (!expediente) {
+    return {
+      gabinete_codigo: '',
+      gabinete_nombre: '',
+      carrera_corta: '',
+      codigo_plan: '',
+      letra_apellido: '',
+      seccion_detalle: '',
+      etiqueta_completa: '',
+    };
+  }
+
+  const carreraNombre = String(expediente.carrera?.nombre ?? '').trim() || 'General';
+  const carreraCorta = carreraNombre.replace(/^ingenier[ií]a\s+/iu, 'Ing. ');
+  const codigo = String(expediente.carrera?.codigo ?? '').trim();
+  const plan = String(expediente.carrera?.plan ?? '').trim();
+  const codigoPlan = codigo && plan ? `${codigo}-${plan}` : codigo || 'GEN';
+  const gabineteCodigo = codigoPlan.slice(0, 20);
+  const gabineteNombre = `${carreraCorta} ${codigoPlan}`.trim();
+  const letraApellido = normalizarInicialApellido(expediente);
+
+  const apellidos = String(expediente.postulante?.apellidos ?? '').trim();
+  const nombres = String(expediente.postulante?.nombres ?? '').trim();
+  const nombreApellido =
+    apellidos && nombres ? `${apellidos}, ${nombres}` : apellidos || nombres;
+
+  return {
+    gabinete_codigo: gabineteCodigo,
+    gabinete_nombre: gabineteNombre,
+    carrera_corta: carreraCorta,
+    codigo_plan: codigoPlan,
+    letra_apellido: letraApellido,
+    seccion_detalle: nombreApellido ? `${letraApellido} — ${nombreApellido}` : `Letra ${letraApellido}`,
+    etiqueta_completa: `Gabinete ${gabineteNombre} — Letra ${letraApellido}`,
+  };
+}
 
 function mensajeError(error, porDefecto) {
   const data = error?.response?.data;
@@ -20,22 +116,35 @@ function mensajeError(error, porDefecto) {
   return porDefecto;
 }
 
-function classEstado(estado) {
+function classEstadoArchivo(estado) {
   if (estado === 'EN_ARCHIVO') return 'bg-green-100 text-green-700';
   if (estado === 'DEVUELTO') return 'bg-slate-200 text-slate-700';
   return 'bg-amber-100 text-amber-700';
 }
 
+function etiquetaEstadoArchivo(estado) {
+  if (estado === 'EN_ARCHIVO') return 'En archivo';
+  if (estado === 'PRESTADO') return 'Prestado';
+  if (estado === 'DEVUELTO') return 'Devuelto';
+  return estado ?? '—';
+}
+
 export default function ArchivoFisico() {
+  const [searchParams] = useSearchParams();
+  const expedienteInicialId = searchParams.get('expediente') ?? '';
+
   const [termino, setTermino] = useState('');
   const [expediente, setExpediente] = useState(null);
   const [ubicacion, setUbicacion] = useState(null);
+  const [ubicacionDetalle, setUbicacionDetalle] = useState(null);
+  const [sugerenciaBackend, setSugerenciaBackend] = useState(null);
   const [historial, setHistorial] = useState([]);
   const [formUbicacion, setFormUbicacion] = useState(ubicacionVacia);
 
   const [buscando, setBuscando] = useState(false);
   const [cargandoUbicacion, setCargandoUbicacion] = useState(false);
   const [guardandoUbicacion, setGuardandoUbicacion] = useState(false);
+  const [descargandoEtiqueta, setDescargandoEtiqueta] = useState(false);
   const [registrandoPrestamo, setRegistrandoPrestamo] = useState(false);
   const [devolviendo, setDevolviendo] = useState(null);
 
@@ -46,8 +155,11 @@ export default function ArchivoFisico() {
   const [sinUbicacion, setSinUbicacion] = useState(false);
   const [mensaje, setMensaje] = useState('');
   const [error, setError] = useState('');
+  const [errorModal, setErrorModal] = useState('');
 
-  const cargarUbicacion = async (idExpediente) => {
+  const sugerenciaActual = sugerenciaBackend ?? calcularSugerenciaArchivo(expediente);
+
+  const cargarUbicacion = useCallback(async (idExpediente, expReferencia = null) => {
     setCargandoUbicacion(true);
     setError('');
     setSinUbicacion(false);
@@ -56,6 +168,8 @@ export default function ArchivoFisico() {
       const datos = await getUbicacion(idExpediente);
 
       setUbicacion(datos.ubicacion);
+      setUbicacionDetalle(datos.ubicacion_detalle ?? null);
+      if (datos.sugerencia) setSugerenciaBackend(datos.sugerencia);
       setHistorial(datos.historial_prestamos ?? []);
       setFormUbicacion({
         gabinete: datos.ubicacion?.gabinete ?? '',
@@ -64,17 +178,68 @@ export default function ArchivoFisico() {
       });
     } catch (err) {
       if (err?.response?.status === 404) {
+        const sugRespuesta = err?.response?.data?.sugerencia ?? calcularSugerenciaArchivo(expReferencia);
+        setSugerenciaBackend(err?.response?.data?.sugerencia ?? null);
         setUbicacion(null);
+        setUbicacionDetalle(null);
         setHistorial([]);
-        setFormUbicacion(ubicacionVacia);
         setSinUbicacion(true);
+        setFormUbicacion({
+          gabinete: sugRespuesta?.gabinete_codigo ?? '',
+          cajon: sugRespuesta?.letra_apellido ?? '',
+          posicion: '',
+        });
       } else {
         setError(mensajeError(err, 'No se pudo cargar la ubicación del expediente.'));
       }
     } finally {
       setCargandoUbicacion(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (!expedienteInicialId.trim()) return undefined;
+
+    let activo = true;
+    setBuscando(true);
+    setErrorBusqueda('');
+    setMensaje('');
+    setError('');
+    setExpediente(null);
+    setUbicacion(null);
+    setUbicacionDetalle(null);
+    setSugerenciaBackend(null);
+    setHistorial([]);
+    setSinUbicacion(false);
+
+    getExpediente(expedienteInicialId.trim())
+      .then(async (encontrado) => {
+        if (!activo) return;
+        if (!encontrado) {
+          setErrorBusqueda('No se encontró el expediente seleccionado.');
+          return;
+        }
+        setExpediente(encontrado);
+        setTermino(encontrado.codigo_expediente || encontrado.postulante?.ci || '');
+        await cargarUbicacion(encontrado.id_expediente, encontrado);
+      })
+      .catch((err) => {
+        if (activo) {
+          if (err?.response?.status === 404) {
+            setErrorBusqueda('No se encontró el expediente seleccionado.');
+          } else {
+            setErrorBusqueda(mensajeError(err, 'No se pudo cargar el expediente seleccionado.'));
+          }
+        }
+      })
+      .finally(() => {
+        if (activo) setBuscando(false);
+      });
+
+    return () => {
+      activo = false;
+    };
+  }, [expedienteInicialId, cargarUbicacion]);
 
   const handleBuscar = async (evento) => {
     evento.preventDefault();
@@ -87,6 +252,8 @@ export default function ArchivoFisico() {
     setError('');
     setExpediente(null);
     setUbicacion(null);
+    setUbicacionDetalle(null);
+    setSugerenciaBackend(null);
     setHistorial([]);
     setSinUbicacion(false);
 
@@ -99,7 +266,7 @@ export default function ArchivoFisico() {
       }
 
       setExpediente(encontrado);
-      await cargarUbicacion(encontrado.id_expediente);
+      await cargarUbicacion(encontrado.id_expediente, encontrado);
     } catch (err) {
       if (err?.response?.status === 404) {
         setErrorBusqueda('No se encontró un expediente para el valor ingresado.');
@@ -109,6 +276,15 @@ export default function ArchivoFisico() {
     } finally {
       setBuscando(false);
     }
+  };
+
+  const aplicarSugerencia = () => {
+    if (!expediente) return;
+    setFormUbicacion((actual) => ({
+      ...actual,
+      gabinete: sugerenciaActual.gabinete_codigo,
+      cajon: sugerenciaActual.letra_apellido,
+    }));
   };
 
   const handleGuardarUbicacion = async (evento) => {
@@ -121,15 +297,17 @@ export default function ArchivoFisico() {
     setError('');
 
     try {
-      await registrarUbicacion({
+      const respuesta = await registrarUbicacion({
         id_expediente: expediente.id_expediente,
-        ...formUbicacion,
+        gabinete: formUbicacion.gabinete,
+        cajon: formUbicacion.cajon,
+        posicion: formUbicacion.posicion,
       });
 
-      setMensaje('Ubicación guardada correctamente.');
-      await cargarUbicacion(expediente.id_expediente);
+      setMensaje(respuesta?.mensaje ?? 'Expediente guardado en gabinete correctamente.');
+      await cargarUbicacion(expediente.id_expediente, expediente);
     } catch (err) {
-      setError(mensajeError(err, 'No se pudo guardar la ubicación.'));
+      setError(mensajeError(err, 'No se pudo guardar la ubicación en gabinete.'));
     } finally {
       setGuardandoUbicacion(false);
     }
@@ -140,23 +318,37 @@ export default function ArchivoFisico() {
 
     if (!expediente) return;
 
+    const prestadoA = formPrestamo.prestado_a.trim();
+    const motivo = formPrestamo.motivo.trim();
+
+    if (!prestadoA) {
+      setErrorModal('El responsable del préstamo es obligatorio.');
+      return;
+    }
+
+    if (!motivo) {
+      setErrorModal('El motivo del préstamo es obligatorio.');
+      return;
+    }
+
     setRegistrandoPrestamo(true);
     setMensaje('');
     setError('');
+    setErrorModal('');
 
     try {
       await registrarPrestamo({
         id_expediente: expediente.id_expediente,
-        prestado_a: formPrestamo.prestado_a,
-        motivo: formPrestamo.motivo,
+        prestado_a: prestadoA,
+        motivo,
       });
 
       setModalAbierto(false);
       setFormPrestamo({ prestado_a: '', motivo: '' });
-      setMensaje('Préstamo registrado correctamente.');
-      await cargarUbicacion(expediente.id_expediente);
+      setMensaje('Préstamo de carpeta física registrado correctamente.');
+      await cargarUbicacion(expediente.id_expediente, expediente);
     } catch (err) {
-      setError(mensajeError(err, 'No se pudo registrar el préstamo.'));
+      setErrorModal(mensajeError(err, 'No se pudo registrar el préstamo.'));
     } finally {
       setRegistrandoPrestamo(false);
     }
@@ -169,14 +361,53 @@ export default function ArchivoFisico() {
 
     try {
       await registrarDevolucion(idPrestamo);
-      setMensaje('Devolución registrada correctamente.');
-      await cargarUbicacion(expediente.id_expediente);
+      setMensaje('Devolución de carpeta física registrada correctamente.');
+      await cargarUbicacion(expediente.id_expediente, expediente);
     } catch (err) {
       setError(mensajeError(err, 'No se pudo registrar la devolución.'));
     } finally {
       setDevolviendo(null);
     }
   };
+
+  const handleDescargarEtiqueta = async () => {
+    if (!expediente) return;
+
+    setDescargandoEtiqueta(true);
+    setError('');
+
+    try {
+      const blob = await descargarEtiqueta(expediente.id_expediente);
+      const url = window.URL.createObjectURL(blob);
+      const enlace = document.createElement('a');
+      enlace.href = url;
+      enlace.download = 'etiqueta.pdf';
+      document.body.appendChild(enlace);
+      enlace.click();
+      enlace.remove();
+      window.setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      setError(mensajeError(err, 'No se pudo descargar la etiqueta.'));
+    } finally {
+      setDescargandoEtiqueta(false);
+    }
+  };
+
+  const apellidosNombres = (() => {
+    const ap = String(expediente?.postulante?.apellidos ?? '').trim();
+    const nom = String(expediente?.postulante?.nombres ?? '').trim();
+    if (ap && nom) return `${ap}, ${nom}`;
+    return ap || nom || '—';
+  })();
+
+  const seccionActualTexto = (() => {
+    if (!ubicacion) return '';
+    const cajon = String(ubicacion.cajon ?? '').trim();
+    if (/^[A-ZÑ]$/i.test(cajon)) {
+      return `${cajon.toUpperCase()} — ${apellidosNombres}`;
+    }
+    return cajon;
+  })();
 
   return (
     <div className="flex min-h-screen bg-slate-100">
@@ -186,7 +417,7 @@ export default function ArchivoFisico() {
         <header>
           <h1 className="text-2xl font-bold text-slate-800">Archivo Físico</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Registro de ubicación, préstamos y devoluciones de expedientes.
+            Organización en gabinetes por Carrera (Código-Plan) y Letra de Apellido, con préstamos y devoluciones sin restricción de estado.
           </p>
         </header>
 
@@ -209,7 +440,7 @@ export default function ArchivoFisico() {
               type="text"
               value={termino}
               onChange={(evento) => setTermino(evento.target.value)}
-              placeholder="C.I. o código EXP"
+              placeholder="C.I. o código EXP-..."
               className="w-full min-w-0 flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm"
             />
             <button
@@ -224,13 +455,37 @@ export default function ArchivoFisico() {
           {errorBusqueda && <p className="mt-3 text-sm text-red-600">{errorBusqueda}</p>}
 
           {expediente && (
-            <div className="mt-4 rounded-lg border border-slate-200 p-4 text-sm">
-              <p className="font-semibold text-slate-800">{expediente.codigo_expediente}</p>
-              <p className="text-slate-600">
-                {expediente.postulante?.nombres} {expediente.postulante?.apellidos} · C.I.{' '}
-                {expediente.postulante?.ci ?? '—'}
-              </p>
-              <p className="text-slate-600">Estado del expediente: {expediente.estado}</p>
+            <div className="mt-4 flex flex-wrap items-start justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-4 text-sm">
+              <div className="space-y-1">
+                <p>
+                  <span translate="no" className="notranslate font-mono font-bold text-slate-800">
+                    {expediente.codigo_expediente ?? expediente.codigo_preregistro ?? '—'}
+                  </span>
+                  {expediente.codigo_preregistro && expediente.codigo_expediente && (
+                    <span translate="no" className="notranslate ml-2 font-mono text-xs text-slate-500">
+                      ({expediente.codigo_preregistro})
+                    </span>
+                  )}
+                </p>
+                <p className="font-medium text-slate-800">
+                  {expediente.postulante?.nombres} {expediente.postulante?.apellidos} · C.I.{' '}
+                  <span translate="no" className="notranslate font-mono">
+                    {expediente.postulante?.ci ?? '—'}
+                  </span>
+                </p>
+                <p className="text-slate-600">
+                  Carrera:{' '}
+                  <span translate="no" className="notranslate font-mono font-semibold text-slate-700">
+                    {sugerenciaActual.codigo_plan}
+                  </span>{' '}
+                  · {expediente.carrera?.nombre ?? 'Sin carrera'}
+                </p>
+              </div>
+              <span
+                className={`rounded-full px-3 py-1 text-xs font-semibold ${classEstadoExpediente(expediente.estado)}`}
+              >
+                {estadoExpedienteLegible(expediente.estado)}
+              </span>
             </div>
           )}
         </section>
@@ -238,50 +493,91 @@ export default function ArchivoFisico() {
         {expediente && (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <section className="min-w-0 rounded-xl bg-white p-6 shadow-sm">
-              <h2 className="text-lg font-semibold text-slate-800">
-                Registrar / actualizar ubicación
-              </h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-lg font-semibold text-slate-800">
+                  Guardar en Gabinete
+                </h2>
+                <button
+                  type="button"
+                  onClick={aplicarSugerencia}
+                  className="rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 hover:bg-blue-100"
+                >
+                  Usar sugerencia FICH
+                </button>
+              </div>
+
+              <div className="mt-3 rounded-lg border border-blue-100 bg-blue-50/70 p-3 text-xs text-blue-950">
+                <p className="font-semibold uppercase tracking-wide text-blue-700">
+                  Ubicación estándar sugerida
+                </p>
+                <p className="mt-1 font-medium">
+                  Gabinete {sugerenciaActual.carrera_corta}{' '}
+                  <span translate="no" className="notranslate font-mono font-bold">
+                    {sugerenciaActual.codigo_plan}
+                  </span>{' '}
+                  — Letra{' '}
+                  <span translate="no" className="notranslate font-bold">
+                    {sugerenciaActual.letra_apellido}
+                  </span>
+                </p>
+              </div>
 
               {cargandoUbicacion ? (
                 <p className="mt-4 text-sm text-slate-500">Cargando ubicación…</p>
               ) : (
-                <form onSubmit={handleGuardarUbicacion} className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-3">
-                  <label className="text-sm">
-                    <span className="block text-slate-600">Gabinete</span>
-                    <input
-                      type="text"
-                      maxLength="20"
-                      value={formUbicacion.gabinete}
-                      onChange={(evento) =>
-                        setFormUbicacion((actual) => ({
-                          ...actual,
-                          gabinete: evento.target.value,
-                        }))
-                      }
-                      className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-                      required
-                    />
-                  </label>
+                <form onSubmit={handleGuardarUbicacion} className="mt-4 space-y-4">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <label className="text-sm">
+                      <span className="block font-medium text-slate-700">
+                        Gabinete (Código-Plan)
+                      </span>
+                      <input
+                        type="text"
+                        maxLength="20"
+                        value={formUbicacion.gabinete}
+                        onChange={(evento) =>
+                          setFormUbicacion((actual) => ({
+                            ...actual,
+                            gabinete: evento.target.value,
+                          }))
+                        }
+                        placeholder={sugerenciaActual.gabinete_codigo || 'Ej. 187-4'}
+                        className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-mono"
+                        required
+                      />
+                      <span className="mt-1 block text-xs text-slate-500">
+                        {sugerenciaActual.gabinete_nombre}
+                      </span>
+                    </label>
 
-                  <label className="text-sm">
-                    <span className="block text-slate-600">Cajón</span>
-                    <input
-                      type="text"
-                      maxLength="20"
-                      value={formUbicacion.cajon}
-                      onChange={(evento) =>
-                        setFormUbicacion((actual) => ({
-                          ...actual,
-                          cajon: evento.target.value,
-                        }))
-                      }
-                      className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-                      required
-                    />
-                  </label>
+                    <label className="text-sm">
+                      <span className="block font-medium text-slate-700">
+                        Sección / Letra (Apellido)
+                      </span>
+                      <input
+                        type="text"
+                        maxLength="20"
+                        value={formUbicacion.cajon}
+                        onChange={(evento) =>
+                          setFormUbicacion((actual) => ({
+                            ...actual,
+                            cajon: evento.target.value,
+                          }))
+                        }
+                        placeholder={sugerenciaActual.letra_apellido || 'Ej. M'}
+                        className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-semibold uppercase"
+                        required
+                      />
+                      <span className="mt-1 block text-xs text-slate-500">
+                        {sugerenciaActual.seccion_detalle}
+                      </span>
+                    </label>
+                  </div>
 
-                  <label className="text-sm">
-                    <span className="block text-slate-600">Posición</span>
+                  <label className="block text-sm">
+                    <span className="block font-medium text-slate-700">
+                      Gaveta / Carpeta (Opcional)
+                    </span>
                     <input
                       type="text"
                       maxLength="20"
@@ -292,81 +588,128 @@ export default function ArchivoFisico() {
                           posicion: evento.target.value,
                         }))
                       }
+                      placeholder="Opcional (si se deja vacío se asigna correlativo automático)"
                       className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-                      required
                     />
                   </label>
 
                   <button
                     type="submit"
                     disabled={guardandoUbicacion}
-                    className="w-full min-h-11 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 xl:col-span-3 xl:w-auto xl:justify-self-start"
+                    className="w-full min-h-11 rounded-md bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
                   >
-                    {guardandoUbicacion ? 'Guardando…' : 'Guardar Ubicación'}
+                    {guardandoUbicacion
+                      ? 'Guardando…'
+                      : ubicacion
+                        ? 'Actualizar en Gabinete'
+                        : 'Guardar en Gabinete'}
                   </button>
                 </form>
               )}
             </section>
 
             <section className="min-w-0 rounded-xl bg-white p-6 shadow-sm">
-              <h2 className="text-lg font-semibold text-slate-800">Ubicación actual</h2>
+              <h2 className="text-lg font-semibold text-slate-800">Ubicación en Gabinete</h2>
 
               {cargandoUbicacion && <p className="mt-4 text-sm text-slate-500">Cargando…</p>}
 
               {!cargandoUbicacion && sinUbicacion && (
-                <p className="mt-4 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-700">
-                  El expediente aún no tiene una ubicación registrada.
-                </p>
+                <div className="mt-4 space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                  <p className="font-medium">
+                    Este expediente aún no fue guardado en un gabinete.
+                  </p>
+                  <p className="text-xs text-amber-800">
+                    Ya precargamos la ubicación recomendada{' '}
+                    <strong>
+                      Gabinete {sugerenciaActual.carrera_corta}{' '}
+                      <span translate="no" className="notranslate font-mono">
+                        {sugerenciaActual.codigo_plan}
+                      </span>{' '}
+                      — Letra {sugerenciaActual.letra_apellido}
+                    </strong>
+                    . Presione «Guardar en Gabinete» para confirmar.
+                  </p>
+                </div>
               )}
 
               {!cargandoUbicacion && ubicacion && (
-                <div className="mt-4 space-y-2 text-sm">
-                  <p className="text-slate-600">
-                    Gabinete: <span className="font-medium text-slate-800">{ubicacion.gabinete}</span>
-                  </p>
-                  <p className="text-slate-600">
-                    Cajón: <span className="font-medium text-slate-800">{ubicacion.cajon}</span>
-                  </p>
-                  <p className="text-slate-600">
-                    Posición:{' '}
-                    <span className="font-medium text-slate-800">{ubicacion.posicion}</span>
-                  </p>
-                  <span
-                    className={`inline-block rounded-full px-2 py-1 text-xs font-medium ${classEstado(
-                      ubicacion.estado
-                    )}`}
-                  >
-                    {ubicacion.estado}
-                  </span>
+                <div className="mt-4 space-y-4">
+                  <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-sm font-bold text-emerald-950">
+                        Gabinete{' '}
+                        {ubicacionDetalle?.gabinete_nombre ?? sugerenciaActual.gabinete_nombre}{' '}
+                        —{' '}
+                        {ubicacionDetalle?.seccion_etiqueta ?? `Letra ${ubicacion.cajon}`}
+                      </p>
+                      <span
+                        className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${classEstadoArchivo(
+                          ubicacion.estado
+                        )}`}
+                      >
+                        {etiquetaEstadoArchivo(ubicacion.estado)}
+                      </span>
+                    </div>
+
+                    <dl className="mt-3 space-y-1.5 text-sm">
+                      <div className="flex flex-wrap gap-1.5">
+                        <dt className="font-medium text-slate-600">Gabinete:</dt>
+                        <dd className="font-semibold text-slate-900">
+                          {ubicacionDetalle?.gabinete_nombre ?? ubicacion.gabinete}
+                          {ubicacion.gabinete && (
+                            <span
+                              translate="no"
+                              className="notranslate ml-2 rounded bg-white px-1.5 py-0.5 font-mono text-xs text-slate-700 border border-slate-200"
+                            >
+                              {ubicacion.gabinete}
+                            </span>
+                          )}
+                        </dd>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        <dt className="font-medium text-slate-600">
+                          Sección Abecedario (Apellido):
+                        </dt>
+                        <dd className="font-semibold text-slate-900">{seccionActualTexto}</dd>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        <dt className="font-medium text-slate-600">Gaveta / Carpeta:</dt>
+                        <dd className="font-semibold text-slate-900">
+                          <span translate="no" className="notranslate font-mono">
+                            {ubicacion.posicion || 'Automática'}
+                          </span>
+                        </dd>
+                      </div>
+                    </dl>
+                  </div>
 
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
-                      onClick={() =>
-                        window.open(
-                          urlConToken(`/archivo/etiqueta/${expediente.id_expediente}`),
-                          '_blank',
-                          'noopener,noreferrer'
-                        )
-                      }
-                      className="mt-3 w-full rounded-md bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-900 sm:w-auto"
+                      disabled={descargandoEtiqueta}
+                      onClick={handleDescargarEtiqueta}
+                      className="w-full rounded-md bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-900 disabled:opacity-50 sm:w-auto"
                     >
-                      Imprimir Etiqueta
+                      {descargandoEtiqueta ? 'Descargando…' : 'Imprimir Etiqueta'}
                     </button>
                     <button
                       type="button"
                       disabled={ubicacion.estado === 'PRESTADO'}
-                      onClick={() => setModalAbierto(true)}
-                      className="mt-3 w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
+                      onClick={() => {
+                        setErrorModal('');
+                        setModalAbierto(true);
+                      }}
+                      className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
                     >
-                      Registrar Préstamo
+                      Prestar Carpeta Física
                     </button>
-                    {ubicacion.estado === 'PRESTADO' && (
-                      <p className="mt-2 text-xs text-amber-700">
-                        El expediente está prestado; registre la devolución en el historial.
-                      </p>
-                    )}
                   </div>
+
+                  {ubicacion.estado === 'PRESTADO' && (
+                    <p className="text-xs font-medium text-amber-700">
+                      La carpeta física está prestada actualmente; registre la devolución en el historial de movimientos.
+                    </p>
+                  )}
                 </div>
               )}
             </section>
@@ -376,85 +719,95 @@ export default function ArchivoFisico() {
         {expediente && (
           <section className="rounded-xl bg-white shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-4 md:px-6">
-              <h2 className="text-lg font-semibold text-slate-800">Historial de préstamos</h2>
+              <div>
+                <h2 className="text-lg font-semibold text-slate-800">
+                  Préstamo de Carpeta Física e Historial de Movimientos
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Registro de entregas temporales y devoluciones al gabinete asignado.
+                </p>
+              </div>
               <button
                 type="button"
                 disabled={!ubicacion || ubicacion.estado === 'PRESTADO'}
-                onClick={() => setModalAbierto(true)}
+                onClick={() => {
+                  setErrorModal('');
+                  setModalAbierto(true);
+                }}
                 className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
               >
-                Registrar Préstamo
+                Prestar Carpeta Física
               </button>
             </div>
 
             <div className="overflow-x-auto">
               <table className="w-full min-w-[720px] text-left text-sm">
                 <thead className="bg-slate-50 text-xs uppercase text-slate-500">
-                <tr>
-                  <th className="px-4 py-3">Responsable</th>
-                  <th className="px-4 py-3">Motivo</th>
-                  <th className="px-4 py-3">Fecha préstamo</th>
-                  <th className="px-4 py-3">Fecha devolución</th>
-                  <th className="px-4 py-3">Estado</th>
-                  <th className="px-4 py-3">Acción</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {cargandoUbicacion && (
                   <tr>
-                    <td colSpan="6" className="px-4 py-6 text-center text-slate-500">
-                      Cargando historial…
-                    </td>
+                    <th className="px-4 py-3">Responsable</th>
+                    <th className="px-4 py-3">Motivo</th>
+                    <th className="px-4 py-3">Fecha préstamo</th>
+                    <th className="px-4 py-3">Fecha devolución</th>
+                    <th className="px-4 py-3">Estado</th>
+                    <th className="px-4 py-3">Acción</th>
                   </tr>
-                )}
-
-                {!cargandoUbicacion && historial.length === 0 && (
-                  <tr>
-                    <td colSpan="6" className="px-4 py-6 text-center text-slate-500">
-                      No hay préstamos registrados.
-                    </td>
-                  </tr>
-                )}
-
-                {!cargandoUbicacion &&
-                  historial.map((prestamo) => (
-                    <tr key={prestamo.id_prestamo}>
-                      <td className="px-4 py-3 font-medium text-slate-800">{prestamo.prestado_a}</td>
-                      <td className="px-4 py-3 text-slate-600">{prestamo.motivo || '—'}</td>
-                      <td className="px-4 py-3 text-slate-600">
-                        {formatearFecha(prestamo.fecha_prestamo)}
-                      </td>
-                      <td className="px-4 py-3 text-slate-600">
-                        {formatearFecha(prestamo.fecha_devolucion)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={`rounded-full px-2 py-1 text-xs font-medium ${classEstado(
-                            prestamo.estado
-                          )}`}
-                        >
-                          {prestamo.estado}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">
-                        {prestamo.estado === 'PRESTADO' ? (
-                          <button
-                            type="button"
-                            disabled={devolviendo === prestamo.id_prestamo}
-                            onClick={() => handleRegistrarDevolucion(prestamo.id_prestamo)}
-                            className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-                          >
-                            {devolviendo === prestamo.id_prestamo
-                              ? 'Registrando…'
-                              : 'Registrar Devolución'}
-                          </button>
-                        ) : (
-                          <span className="text-slate-400">—</span>
-                        )}
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {cargandoUbicacion && (
+                    <tr>
+                      <td colSpan="6" className="px-4 py-6 text-center text-slate-500">
+                        Cargando historial…
                       </td>
                     </tr>
-                  ))}
-              </tbody>
+                  )}
+
+                  {!cargandoUbicacion && historial.length === 0 && (
+                    <tr>
+                      <td colSpan="6" className="px-4 py-6 text-center text-slate-500">
+                        No hay movimientos de préstamo registrados.
+                      </td>
+                    </tr>
+                  )}
+
+                  {!cargandoUbicacion &&
+                    historial.map((prestamo) => (
+                      <tr key={prestamo.id_prestamo}>
+                        <td className="px-4 py-3 font-medium text-slate-800">{prestamo.prestado_a}</td>
+                        <td className="px-4 py-3 text-slate-600">{prestamo.motivo || '—'}</td>
+                        <td className="px-4 py-3 text-slate-600">
+                          {formatearFecha(prestamo.fecha_prestamo)}
+                        </td>
+                        <td className="px-4 py-3 text-slate-600">
+                          {formatearFecha(prestamo.fecha_devolucion)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`rounded-full px-2 py-1 text-xs font-medium ${classEstadoArchivo(
+                              prestamo.estado
+                            )}`}
+                          >
+                            {etiquetaEstadoArchivo(prestamo.estado)}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">
+                          {prestamo.estado === 'PRESTADO' ? (
+                            <button
+                              type="button"
+                              disabled={devolviendo === prestamo.id_prestamo}
+                              onClick={() => handleRegistrarDevolucion(prestamo.id_prestamo)}
+                              className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                            >
+                              {devolviendo === prestamo.id_prestamo
+                                ? 'Registrando…'
+                                : 'Registrar Devolución'}
+                            </button>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
               </table>
             </div>
           </section>
@@ -464,41 +817,57 @@ export default function ArchivoFisico() {
       {modalAbierto && (
         <div className="fixed inset-0 z-30 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/40 p-4">
           <div className="my-auto w-full max-w-lg rounded-xl bg-white p-4 shadow-xl sm:p-6">
-            <h2 className="text-xl font-bold text-slate-800">Registrar Préstamo</h2>
+            <h2 className="text-xl font-bold text-slate-800">Prestar Carpeta Física</h2>
             <p className="mt-1 text-sm text-slate-600">
-              Expediente: {expediente?.codigo_expediente ?? '—'}
+              Expediente:{' '}
+              <span translate="no" className="notranslate font-mono font-semibold">
+                {expediente?.codigo_expediente ?? expediente?.codigo_preregistro ?? '—'}
+              </span>
             </p>
+
+            {errorModal && (
+              <div
+                role="alert"
+                className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+              >
+                {errorModal}
+              </div>
+            )}
 
             <form onSubmit={handleRegistrarPrestamo} className="mt-4 space-y-4">
               <label className="block text-sm">
-                <span className="block text-slate-600">Responsable</span>
+                <span className="block text-slate-600">Responsable *</span>
                 <input
                   type="text"
                   maxLength="150"
                   value={formPrestamo.prestado_a}
-                  onChange={(evento) =>
+                  onChange={(evento) => {
+                    setErrorModal('');
                     setFormPrestamo((actual) => ({
                       ...actual,
                       prestado_a: evento.target.value,
-                    }))
-                  }
+                    }));
+                  }}
                   className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
                   required
                 />
               </label>
 
               <label className="block text-sm">
-                <span className="block text-slate-600">Motivo</span>
+                <span className="block text-slate-600">Motivo *</span>
                 <textarea
                   rows="3"
+                  maxLength="500"
                   value={formPrestamo.motivo}
-                  onChange={(evento) =>
+                  onChange={(evento) => {
+                    setErrorModal('');
                     setFormPrestamo((actual) => ({
                       ...actual,
                       motivo: evento.target.value,
-                    }))
-                  }
+                    }));
+                  }}
                   className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                  required
                 />
               </label>
 
@@ -506,16 +875,16 @@ export default function ArchivoFisico() {
                 <button
                   type="button"
                   onClick={() => setModalAbierto(false)}
-                  className="w-full rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-100 sm:w-auto"
+                  className="w-full min-h-11 rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-100 sm:w-auto"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={registrandoPrestamo}
-                  className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
+                  className="w-full min-h-11 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
                 >
-                  {registrandoPrestamo ? 'Registrando…' : 'Registrar Préstamo'}
+                  {registrandoPrestamo ? 'Guardando…' : 'Confirmar Préstamo'}
                 </button>
               </div>
             </form>

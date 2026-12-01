@@ -1,9 +1,11 @@
-﻿import api from './api';
+import api from './api';
 
 export const getCarreras = () => api.get('/catalogo/carreras').then((r) => r.data.carreras);
 export const getGestiones = () => api.get('/catalogo/gestiones').then((r) => r.data.gestiones);
 export const getTiposTramite = () => api.get('/catalogo/tipos-tramite').then((r) => r.data.tipos_tramite);
 export const getRequisitos = () => api.get('/catalogo/requisitos').then((r) => r.data.requisitos);
+export const getRequisitosPorCarrera = (idCarrera) =>
+  api.get(`/carreras/${idCarrera}/requisitos`).then((r) => r.data);
 
 // Protegidos
 export const crearCarrera = (data) => api.post('/carreras', data).then((r) => r.data);
@@ -18,12 +20,16 @@ export const crearTipoTramite = (data) => api.post('/tipos-tramite', data).then(
 export const actualizarTipoTramite = (id, data) => api.put(`/tipos-tramite/${id}`, data).then((r) => r.data);
 export const desactivarTipoTramite = (id) => api.delete(`/tipos-tramite/${id}`).then((r) => r.data);
 
-export const crearRequisito = (data) => api.post('/requisitos', data).then((r) => r.data);
-export const actualizarRequisito = (id, data) => api.put(`/requisitos/${id}`, data).then((r) => r.data);
-export const desactivarRequisito = (id) => api.delete(`/requisitos/${id}`).then((r) => r.data);
+export const crearRequisito = (data) => api.post('/admin/requisitos', data).then((r) => r.data);
+export const actualizarRequisito = (id, data) => api.put(`/admin/requisitos/${id}`, data).then((r) => r.data);
+export const desactivarRequisito = (id) => api.delete(`/admin/requisitos/${id}`).then((r) => r.data);
 
 export const getCarrerasAdmin = () => api.get('/carreras').then((r) => r.data.carreras);
 export const getGestionesAdmin = () => api.get('/gestiones').then((r) => r.data.gestiones);
 export const getTiposTramiteAdmin = () => api.get('/tipos-tramite').then((r) => r.data.tipos_tramite);
-export const getRequisitosAdmin = () => api.get('/requisitos').then((r) => r.data.requisitos);
+export const getRequisitosAdmin = () => api.get('/admin/requisitos').then((r) => r.data.requisitos);
+export const getRequisitosCarreraAdmin = (idCarrera) =>
+  api.get(`/admin/carreras/${idCarrera}/requisitos`).then((r) => r.data);
+export const sincronizarRequisitosCarrera = (idCarrera, requisitos) =>
+  api.put(`/admin/carreras/${idCarrera}/requisitos`, { requisitos }).then((r) => r.data);
 

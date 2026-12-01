@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
+use App\Events\ExpedienteEstadoCambiado;
+use App\Support\RequisitosSnapshot;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Http\Exceptions\HttpResponseException;
 
 class Expediente extends Model
 {
@@ -85,5 +88,67 @@ class Expediente extends Model
     public function prestamos(): HasMany
     {
         return $this->hasMany(PrestamoExpediente::class, 'id_expediente', 'id_expediente');
+    }
+
+    public function estaCerrado(): bool
+    {
+        return $this->estado === 'LISTO_REGISTRO';
+    }
+
+    public function verificarNoCerrado(): void
+    {
+        if ($this->estaCerrado()) {
+            throw new HttpResponseException(response()->json([
+                'mensaje' => 'El expediente se encuentra cerrado (Listo para Registro Institucional) y no admite modificaciones.',
+            ], 423));
+        }
+    }
+
+    public function recalcularEstadoSegunCotejo(?string $idUsuario = null, ?string $ip = null): void
+    {
+        if ($this->estaCerrado()) {
+            return;
+        }
+
+        $hayDocObservado = $this->documentos()->where('estado', 'OBSERVADO')->exists();
+        $hayFormObservado = Formulario::where('id_expediente', $this->id_expediente)
+            ->where('estado', 'OBSERVADO')
+            ->exists();
+
+        if ($hayDocObservado || $hayFormObservado) {
+            $nuevoEstado = 'OBSERVADO';
+        } else {
+            $requisitosObligatorios = RequisitosSnapshot::requisitos($this)
+                ->filter(fn ($req) => ($req['obligatorio'] ?? false) && ($req['activo'] ?? true));
+
+            $docsPorRequisito = $this->documentos()->get()->keyBy('id_requisito');
+            $todosObligatoriosValidados = $requisitosObligatorios->isNotEmpty()
+                ? $requisitosObligatorios->every(
+                    fn ($req) => $docsPorRequisito->get($req['id_requisito'])?->estado === 'VALIDADO'
+                )
+                : $this->documentos()->where('estado', 'VALIDADO')->exists();
+
+            $formularioAprobado = Formulario::where('id_expediente', $this->id_expediente)
+                ->where('estado', 'APROBADO')
+                ->exists();
+
+            $nuevoEstado = ($todosObligatoriosValidados && $formularioAprobado)
+                ? 'APROBADO'
+                : 'PRE_REGISTRADO';
+        }
+
+        if ($this->estado !== $nuevoEstado) {
+            $estadoAnterior = $this->estado;
+            $this->update(['estado' => $nuevoEstado]);
+
+            event(new ExpedienteEstadoCambiado(
+                $this,
+                $estadoAnterior,
+                $nuevoEstado,
+                $idUsuario,
+                $ip,
+                "Estado del expediente recalculado de {$estadoAnterior} a {$nuevoEstado} tras revisión de documentos."
+            ));
+        }
     }
 }

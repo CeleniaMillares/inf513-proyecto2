@@ -1,61 +1,114 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
 const ThemeContext = createContext(null);
+const TEMAS_VALIDOS = ['adultos', 'jovenes', 'ninos'];
+const MODOS_PREFERENCIA_VALIDOS = ['light', 'dark', 'auto'];
+const ESCALAS_VALIDAS = Array.from({ length: 8 }, (_, index) => 90 + index * 5);
 
-function valorInicial(clave, porDefecto) {
-  return localStorage.getItem(clave) ?? porDefecto;
+export function calcularModoPorHorario(fecha = new Date()) {
+  const minutos = fecha.getHours() * 60 + fecha.getMinutes();
+  // Noche automática entre las 18:30 (1110 min) y las 06:30 (390 min)
+  return minutos >= 18 * 60 + 30 || minutos < 6 * 60 + 30 ? 'dark' : 'light';
+}
+
+function temaInicial() {
+  const guardado = localStorage.getItem('tema');
+  const legado = {
+    Institucional: 'adultos',
+    institucional: 'adultos',
+    Administrativo: 'adultos',
+    executive: 'jovenes',
+    Aspirante: 'ninos',
+    emerald: 'ninos',
+  };
+  const tema = legado[guardado] ?? guardado;
+  return TEMAS_VALIDOS.includes(tema) ? tema : 'adultos';
+}
+
+function modoPreferenciaInicial() {
+  const guardado = localStorage.getItem('modo');
+  if (guardado === 'NOCHE' || guardado === 'dark') return 'dark';
+  if (guardado === 'AUTO' || guardado === 'auto') return 'auto';
+  return 'light';
+}
+
+function escalaInicial() {
+  const guardado = localStorage.getItem('tamanoFuente');
+  const legado = { PEQUEÑO: 90, 'PEQUEÃ‘O': 90, MEDIO: 100, GRANDE: 125 };
+  const escala = Number(legado[guardado] ?? guardado ?? 100);
+  if (!Number.isFinite(escala)) return 100;
+  const clamped = Math.min(125, Math.max(90, Math.round(escala / 5) * 5));
+  return ESCALAS_VALIDAS.includes(clamped) ? clamped : 100;
 }
 
 export function ThemeProvider({ children }) {
-  const [tema, setTema] = useState(() => valorInicial('tema', 'Institucional'));
-  const [modo, setModo] = useState(() => valorInicial('modo', 'DIA'));
-  const [tamanoFuente, setTamanoFuente] = useState(() => valorInicial('tamanoFuente', 'MEDIO'));
+  const [tema, setTema] = useState(temaInicial);
+  const [modoPreferencia, setModoPreferenciaState] = useState(modoPreferenciaInicial);
+  const [modoHorario, setModoHorario] = useState(() => calcularModoPorHorario());
+  const [tamanoFuente, setTamanoFuente] = useState(escalaInicial);
   const [altoContraste, setAltoContraste] = useState(
-    () => valorInicial('altoContraste', 'false') === 'true'
+    () => localStorage.getItem('altoContraste') === 'true'
   );
+
+  useEffect(() => {
+    if (modoPreferencia !== 'auto') return undefined;
+    setModoHorario(calcularModoPorHorario());
+    const intervalo = setInterval(() => {
+      setModoHorario(calcularModoPorHorario());
+    }, 60000);
+    return () => clearInterval(intervalo);
+  }, [modoPreferencia]);
+
+  const modo = modoPreferencia === 'auto' ? modoHorario : modoPreferencia;
+
+  const setModoPreferencia = useCallback((nuevoModo) => {
+    const limpio = MODOS_PREFERENCIA_VALIDOS.includes(nuevoModo) ? nuevoModo : 'light';
+    setModoPreferenciaState(limpio);
+    if (limpio === 'auto') {
+      setModoHorario(calcularModoPorHorario());
+    }
+  }, []);
 
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = tema;
     root.dataset.mode = modo;
-    root.dataset.fontSize = tamanoFuente;
+    root.dataset.modePreference = modoPreferencia;
     root.dataset.contraste = String(altoContraste);
+    root.classList.toggle('dark', modo === 'dark');
+    root.style.setProperty('--font-scale', `${tamanoFuente}%`);
+    root.style.fontSize = `${tamanoFuente}%`;
 
     localStorage.setItem('tema', tema);
-    localStorage.setItem('modo', modo);
-    localStorage.setItem('tamanoFuente', tamanoFuente);
+    localStorage.setItem('modo', modoPreferencia);
+    localStorage.setItem('tamanoFuente', String(tamanoFuente));
     localStorage.setItem('altoContraste', String(altoContraste));
-  }, [tema, modo, tamanoFuente, altoContraste]);
+  }, [tema, modo, modoPreferencia, tamanoFuente, altoContraste]);
 
-  const alternarModo = useCallback(
-    () => setModo((actual) => (actual === 'DIA' ? 'NOCHE' : 'DIA')),
-    []
-  );
+  const alternarModo = useCallback(() => {
+    setModoPreferenciaState((actual) => {
+      if (actual === 'light') return 'dark';
+      if (actual === 'dark') {
+        setModoHorario(calcularModoPorHorario());
+        return 'auto';
+      }
+      return 'light';
+    });
+  }, []);
 
   const aumentarFuente = useCallback(
-    () =>
-      setTamanoFuente((actual) => {
-        if (actual === 'PEQUEÑO') return 'MEDIO';
-        if (actual === 'MEDIO') return 'GRANDE';
-        return 'GRANDE';
-      }),
+    () => setTamanoFuente((actual) => Math.min(125, actual + 5)),
     []
   );
-
   const disminuirFuente = useCallback(
-    () =>
-      setTamanoFuente((actual) => {
-        if (actual === 'GRANDE') return 'MEDIO';
-        if (actual === 'MEDIO') return 'PEQUEÑO';
-        return 'PEQUEÑO';
-      }),
+    () => setTamanoFuente((actual) => Math.max(90, actual - 5)),
     []
   );
-
+  const restablecerFuente = useCallback(() => setTamanoFuente(100), []);
   const restablecer = useCallback(() => {
-    setTema('Institucional');
-    setModo('DIA');
-    setTamanoFuente('MEDIO');
+    setTema('adultos');
+    setModoPreferenciaState('light');
+    setTamanoFuente(100);
     setAltoContraste(false);
   }, []);
 
@@ -64,12 +117,14 @@ export function ThemeProvider({ children }) {
       tema,
       setTema,
       modo,
-      setModo,
+      modoPreferencia,
+      setModoPreferencia,
       alternarModo,
       tamanoFuente,
       setTamanoFuente,
       aumentarFuente,
       disminuirFuente,
+      restablecerFuente,
       altoContraste,
       setAltoContraste,
       restablecer,
@@ -77,11 +132,14 @@ export function ThemeProvider({ children }) {
     [
       tema,
       modo,
+      modoPreferencia,
+      setModoPreferencia,
+      alternarModo,
       tamanoFuente,
       altoContraste,
-      alternarModo,
       aumentarFuente,
       disminuirFuente,
+      restablecerFuente,
       restablecer,
     ]
   );
@@ -92,7 +150,7 @@ export function ThemeProvider({ children }) {
 export function useTheme() {
   const context = useContext(ThemeContext);
   if (!context) {
-    throw new Error('useTheme debe usarse dentro de un ThemeProvider.');
+    throw new Error('useTheme debe usarse dentro de ThemeProvider.');
   }
   return context;
 }

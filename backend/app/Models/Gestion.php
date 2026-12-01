@@ -21,7 +21,7 @@ class Gestion extends Model
 
     public $timestamps = false;
 
-    protected $fillable = ['nombre', 'fecha_inicio', 'fecha_fin', 'activa', 'created_at'];
+    protected $fillable = ['nombre', 'tipo', 'fecha_inicio', 'fecha_fin', 'activa', 'created_at'];
 
     protected function casts(): array
     {

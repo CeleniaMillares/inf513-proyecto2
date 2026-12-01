@@ -3,6 +3,7 @@
 namespace App\Listeners;
 
 use App\Events\DocumentoObservado;
+use App\Events\ExpedienteEstadoCambiado;
 use App\Mail\AvisoDocumentoObservado;
 use App\Models\Alerta;
 use Illuminate\Support\Facades\Log;
@@ -16,7 +17,8 @@ class GenerarAlertaDocumento
         $documento = $event->documento->loadMissing(['requisito', 'expediente.postulante']);
         $nombreRequisito = $documento->nombre_requisito_historico;
         $motivo = $documento->observacion ? " Motivo: {$documento->observacion}" : '';
-        $postulante = $documento->expediente?->postulante;
+        $expediente = $documento->expediente;
+        $postulante = $expediente?->postulante;
 
         Alerta::create([
             'id_expediente' => $documento->id_expediente,
@@ -25,6 +27,20 @@ class GenerarAlertaDocumento
             'resuelta' => false,
             'created_at' => now(),
         ]);
+
+        if ($expediente && ! $expediente->estaCerrado() && $expediente->estado !== 'OBSERVADO') {
+            $estadoAnterior = $expediente->estado;
+            $expediente->update(['estado' => 'OBSERVADO']);
+
+            event(new ExpedienteEstadoCambiado(
+                $expediente,
+                $estadoAnterior,
+                'OBSERVADO',
+                $event->idUsuario,
+                $event->ip,
+                "Expediente actualizado a OBSERVADO por observación en '{$nombreRequisito}'."
+            ));
+        }
 
         if (! $postulante?->email) {
             return;

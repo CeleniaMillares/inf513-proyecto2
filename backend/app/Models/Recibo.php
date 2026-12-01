@@ -27,6 +27,7 @@ class Recibo extends Model
         'monto',
         'estado',
         'motivo_observacion',
+        'id_usuario_registra',
         'id_usuario_valida',
         'fecha_validacion',
     ];
@@ -43,6 +44,11 @@ class Recibo extends Model
     public function ordenPago(): BelongsTo
     {
         return $this->belongsTo(OrdenPago::class, 'id_orden_pago', 'id_orden_pago');
+    }
+
+    public function usuarioRegistra(): BelongsTo
+    {
+        return $this->belongsTo(Usuario::class, 'id_usuario_registra', 'id_usuario');
     }
 
     public function validador(): BelongsTo

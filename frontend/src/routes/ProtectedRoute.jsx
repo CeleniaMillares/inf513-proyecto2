@@ -1,8 +1,8 @@
-﻿import { Navigate, Outlet } from 'react-router-dom';
+import { Navigate, Outlet } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 export default function ProtectedRoute({ requiredRole, requiredPermiso }) {
-  const { isAuthenticated, hasRole, hasPermiso, authLoading } = useAuth();
+  const { isAuthenticated, hasRole, hasPermiso, authLoading, rutaInicialAdmin } = useAuth();
 
   if (authLoading) {
     return (
@@ -17,19 +17,11 @@ export default function ProtectedRoute({ requiredRole, requiredPermiso }) {
   }
 
   if (requiredPermiso && !hasPermiso(requiredPermiso)) {
-    console.warn('[ProtectedRoute] Acceso denegado', {
-      ruta: window.location.pathname,
-      permiso: requiredPermiso,
-    });
-    return <Navigate to="/admin" replace />;
+    return <Navigate to={rutaInicialAdmin()} replace />;
   }
 
   if (requiredRole && !hasRole(requiredRole)) {
-    console.warn('[ProtectedRoute] Acceso denegado', {
-      ruta: window.location.pathname,
-      requerido: requiredRole,
-    });
-    return <Navigate to="/admin" replace />;
+    return <Navigate to={rutaInicialAdmin()} replace />;
   }
 
   return <Outlet />;

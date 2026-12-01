@@ -1,186 +1,443 @@
-﻿@import "tailwindcss";
+@import "tailwindcss";
 
-:root {
+@custom-variant dark (&:where(.dark, .dark *, [data-mode='dark'], [data-mode='dark'] *));
+
+:root,
+:root[data-theme='adultos'] {
   font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --app-bg: #f1f5f9;
-  --app-surface: #ffffff;
-  --app-text: #0f172a;
-  --app-border: #e2e8f0;
-  --app-primary: #1e3a8a;
-  --app-primary-contrast: #ffffff;
-  --app-accent: #dc2626;
-  --app-header-bg: #1e3a8a;
+  --font-scale: 100%;
+  --color-primary: #1e3a8a;
+  --color-primary-hover: #1e40af;
+  --color-primary-soft: #dbeafe;
+  --color-primary-text-accent: #1d4ed8;
+  --color-primary-contrast: #ffffff;
+  --color-accent: #b91c1c;
+  --color-accent-text: #ffffff;
+  --color-surface: #ffffff;
+  --color-surface-alt: #f8fafc;
+  --color-background: #f1f5f9;
+  --color-text: #0f172a;
+  --color-muted: #475569;
+  --color-border: #cbd5e1;
+  --color-header: #1e3a8a;
+  --color-banner: #b91c1c;
+  --app-bg: var(--color-background);
+  --app-surface: var(--color-surface);
+  --app-text: var(--color-text);
+  --app-border: var(--color-border);
+  --app-primary: var(--color-primary);
+  --app-primary-contrast: var(--color-primary-contrast);
+  --app-accent: var(--color-accent);
+  --app-header-bg: var(--color-header);
   --app-header-text: #ffffff;
-  --app-banner-bg: #dc2626;
-  --app-banner-text: #ffffff;
-  --app-font-size: 16px;
-}
-
-:root[data-theme='Institucional'] {
-  --app-bg: #f8fafc;
-  --app-surface: #ffffff;
-  --app-text: #0f172a;
-  --app-border: #cbd5e1;
-  --app-primary: #1e3a8a;
-  --app-primary-contrast: #ffffff;
-  --app-accent: #dc2626;
-  --app-header-bg: #1e3a8a;
-  --app-banner-bg: #dc2626;
-}
-
-:root[data-theme='Aspirante'] {
-  --app-bg: #f5f3ff;
-  --app-surface: #ffffff;
-  --app-text: #2e1065;
-  --app-border: #ddd6fe;
-  --app-primary: #7c3aed;
-  --app-primary-contrast: #ffffff;
-  --app-accent: #06b6d4;
-  --app-header-bg: #6d28d9;
-  --app-banner-bg: #2563eb;
+  --app-banner-bg: var(--color-banner);
   --app-banner-text: #ffffff;
 }
 
-:root[data-theme='Administrativo'] {
-  --app-bg: #f8fafc;
-  --app-surface: #ffffff;
-  --app-text: #0f172a;
-  --app-border: #cbd5e1;
-  --app-primary: #0f766e;
-  --app-primary-contrast: #ffffff;
-  --app-accent: #1e3a8a;
-  --app-header-bg: #0f172a;
-  --app-header-text: #ffffff;
-  --app-banner-bg: #134e4a;
-  --app-banner-text: #ffffff;
+:root[data-theme='jovenes'] {
+  --color-primary: #2563eb;
+  --color-primary-hover: #4f46e5;
+  --color-primary-soft: #e0f2fe;
+  --color-primary-text-accent: #0284c7;
+  --color-primary-contrast: #ffffff;
+  --color-accent: #06b6d4;
+  --color-accent-text: #082f49;
+  --color-background: #f0f9ff;
+  --color-surface: #ffffff;
+  --color-surface-alt: #f8fafc;
+  --color-text: #0f172a;
+  --color-muted: #475569;
+  --color-border: #bae6fd;
+  --color-header: #1d4ed8;
+  --color-banner: #0284c7;
 }
 
-:root[data-mode='NOCHE'] {
-  --app-bg: #0b1120;
-  --app-surface: #111827;
-  --app-text: #f8fafc;
-  --app-border: #334155;
+:root[data-theme='ninos'] {
+  --color-primary: #0d9488;
+  --color-primary-hover: #0f766e;
+  --color-primary-soft: #ccfbf1;
+  --color-primary-text-accent: #0f766e;
+  --color-primary-contrast: #ffffff;
+  --color-accent: #f59e0b;
+  --color-accent-text: #111827;
+  --color-background: #fffbeb;
+  --color-surface: #ffffff;
+  --color-surface-alt: #fef3c7;
+  --color-text: #134e4a;
+  --color-muted: #115e59;
+  --color-border: #5eead4;
+  --color-header: #0f766e;
+  --color-banner: #d97706;
 }
 
-:root[data-mode='NOCHE'][data-theme='Institucional'] {
-  --app-primary: #93c5fd;
-  --app-primary-contrast: #0b1120;
-  --app-accent: #fca5a5;
-  --app-header-bg: #0f172a;
-  --app-banner-bg: #7f1d1d;
+:root[data-theme='ninos'] .rounded-xl,
+:root[data-theme='ninos'] .rounded-lg,
+:root[data-theme='ninos'] button {
+  border-radius: 1rem;
 }
 
-:root[data-mode='NOCHE'][data-theme='Aspirante'] {
-  --app-primary: #c4b5fd;
-  --app-primary-contrast: #0b1120;
-  --app-accent: #67e8f9;
-  --app-header-bg: #2e1065;
-  --app-banner-bg: #164e63;
+:root[data-mode='dark'] {
+  color-scheme: dark;
+  --color-background: #0b1120;
+  --color-surface: #111827;
+  --color-surface-alt: #1e293b;
+  --color-text: #f8fafc;
+  --color-muted: #cbd5e1;
+  --color-border: #475569;
+  --color-primary: #2563eb;
+  --color-primary-hover: #3b82f6;
+  --color-primary-soft: #1e3a8a;
+  --color-primary-text-accent: #93c5fd;
+  --color-primary-contrast: #ffffff;
+  --color-header: #020617;
+  --color-banner: #1e293b;
 }
 
-:root[data-mode='NOCHE'][data-theme='Administrativo'] {
-  --app-primary: #5eead4;
-  --app-primary-contrast: #0b1120;
-  --app-accent: #93c5fd;
-  --app-header-bg: #020617;
-  --app-banner-bg: #115e59;
+:root[data-theme='jovenes'][data-mode='dark'] {
+  --color-primary: #0ea5e9;
+  --color-primary-hover: #38bdf8;
+  --color-primary-soft: #0c4a6e;
+  --color-primary-text-accent: #7dd3fc;
+  --color-header: #0f172a;
 }
 
-:root[data-font-size='PEQUEÑO'] {
-  --app-font-size: 14px;
-}
-
-:root[data-font-size='MEDIO'] {
-  --app-font-size: 16px;
-}
-
-:root[data-font-size='GRANDE'] {
-  --app-font-size: 18px;
+:root[data-theme='ninos'][data-mode='dark'] {
+  --color-primary: #14b8a6;
+  --color-primary-hover: #2dd4bf;
+  --color-primary-soft: #134e4a;
+  --color-primary-text-accent: #5eead4;
+  --color-header: #042f2e;
 }
 
 :root[data-contraste='true'] {
-  --app-bg: #000000;
-  --app-surface: #000000;
-  --app-text: #ffffff;
-  --app-border: #ffffff;
-  --app-primary: #ffff00;
-  --app-primary-contrast: #000000;
-  --app-accent: #ffff00;
-  --app-header-bg: #000000;
-  --app-header-text: #ffffff;
-  --app-banner-bg: #000000;
-  --app-banner-text: #ffffff;
+  color-scheme: dark;
+  --color-background: #000000;
+  --color-surface: #000000;
+  --color-surface-alt: #0a0a0a;
+  --color-text: #ffffff;
+  --color-muted: #ffffff;
+  --color-border: #ffffff;
+  --color-primary: #ffff00;
+  --color-primary-hover: #ffff66;
+  --color-primary-soft: #1a1a00;
+  --color-primary-text-accent: #ffff00;
+  --color-primary-contrast: #000000;
+  --color-accent: #ffff00;
+  --color-accent-text: #000000;
+  --color-header: #000000;
+  --color-banner: #000000;
 }
 
 html {
-  font-size: var(--app-font-size);
+  font-size: var(--font-scale);
+  scroll-behavior: smooth;
 }
 
 body {
   margin: 0;
   min-width: 320px;
-  background: var(--app-bg);
-  color: var(--app-text);
+  background: var(--color-background);
+  color: var(--color-text);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button,
+a,
+input,
+select,
+textarea {
+  accent-color: var(--color-primary);
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 28%, transparent);
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+table {
+  border-color: var(--color-border);
 }
 
 .theme-page {
-  background: var(--app-bg);
-  color: var(--app-text);
+  background: var(--color-background);
+  color: var(--color-text);
 }
 
 .theme-surface {
-  background: var(--app-surface);
-  color: var(--app-text);
-  border-color: var(--app-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  border-color: var(--color-border);
 }
 
 .theme-header {
-  background: var(--app-header-bg);
-  color: var(--app-header-text);
-}
-
-.theme-banner {
-  background: var(--app-banner-bg);
-  color: var(--app-banner-text);
-}
-
-.theme-primary {
-  background: var(--app-primary);
-  color: var(--app-primary-contrast);
-}
-
-.theme-accent {
-  background: var(--app-accent);
+  background: var(--color-header);
   color: #ffffff;
 }
 
+.theme-banner {
+  background: var(--color-banner);
+  color: #ffffff;
+}
+
+.theme-hero {
+  background: linear-gradient(110deg, var(--color-primary), var(--color-banner));
+  color: #ffffff;
+}
+
+.theme-primary {
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+}
+
+.theme-primary:hover {
+  background: var(--color-primary-hover);
+}
+
+.theme-accent {
+  background: var(--color-accent);
+  color: var(--color-accent-text);
+}
+
 .theme-input {
-  background: var(--app-surface);
-  color: var(--app-text);
-  border: 1px solid var(--app-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
 }
 
-:root[data-mode='NOCHE'] :is(.bg-white, .bg-slate-50, .bg-blue-50, .bg-red-50, .bg-green-50, .bg-purple-50),
-:root[data-contraste='true'] :is(.bg-white, .bg-slate-50, .bg-blue-50, .bg-red-50, .bg-green-50, .bg-purple-50) {
-  background-color: var(--app-surface);
+/* Sincronizar botones, pestañas y anillos principales con el tema elegido */
+button.bg-blue-600,
+a.bg-blue-600,
+input.bg-blue-600,
+button.bg-indigo-600,
+a.bg-indigo-600 {
+  background-color: var(--color-primary);
+  color: var(--color-primary-contrast);
 }
 
-:root[data-mode='NOCHE'] .bg-slate-100,
-:root[data-contraste='true'] .bg-slate-100 {
-  background-color: var(--app-bg);
+button.bg-blue-600:hover,
+a.bg-blue-600:hover,
+button.bg-indigo-600:hover,
+a.bg-indigo-600:hover {
+  background-color: var(--color-primary-hover);
 }
 
-:root[data-mode='NOCHE'] :is(.text-slate-800, .text-slate-700, .text-slate-600, .text-slate-500, .text-slate-400, .text-blue-700, .text-red-700, .text-green-700, .text-purple-700),
-:root[data-contraste='true'] :is(.text-slate-800, .text-slate-700, .text-slate-600, .text-slate-500, .text-slate-400, .text-blue-700, .text-red-700, .text-green-700, .text-purple-700) {
-  color: var(--app-text);
+.border-b-2.border-blue-600 {
+  border-bottom-color: var(--color-primary);
+  color: var(--color-primary-text-accent);
 }
 
-:root[data-mode='NOCHE'] :is(.border-slate-200, .border-slate-300, .border-blue-200, .border-red-200, .border-green-200),
-:root[data-contraste='true'] :is(.border-slate-200, .border-slate-300, .border-blue-200, .border-red-200, .border-green-200) {
-  border-color: var(--app-border);
+/* Botones secundarios claros con borde más grueso y legible */
+:is(button, a):not(.rounded-full):not(.theme-primary):not(.bg-blue-600):not(.bg-emerald-600):not(.bg-green-600):not(.bg-amber-600):not(.bg-rose-600):not(.bg-red-600):not(.bg-slate-800):not(.bg-slate-900)[class*="border-slate-300"],
+:is(button, a):not(.rounded-full):not(.theme-primary)[class*="border-slate-400"],
+:is(button, a):not(.rounded-full):not(.theme-primary)[class*="border-blue-600"],
+:is(button, a):not(.rounded-full):not(.theme-primary)[class*="border-indigo-200"],
+:is(button, a):not(.rounded-full):not(.theme-primary)[class*="border-blue-200"] {
+  border-width: 2px;
+  font-weight: 600;
 }
 
-:root[data-contraste='true'] :is(.bg-blue-600, .bg-blue-700, .bg-slate-800, .bg-purple-600, .bg-red-600) {
-  background-color: var(--app-primary);
-  color: var(--app-primary-contrast);
+:is(button, a):not(.rounded-full):not(.theme-primary):not(.bg-blue-600):not(.bg-emerald-600):not(.bg-green-600):not(.bg-amber-600):not(.bg-rose-600):not(.bg-red-600):not(.bg-slate-800):not(.bg-slate-900)[class*="border-slate-300"] {
+  border-color: #94a3b8;
+  color: #1e293b;
+}
+
+:is(button, a):not(.rounded-full):not(.theme-primary):not(.bg-blue-600):not(.bg-emerald-600):not(.bg-green-600):not(.bg-amber-600):not(.bg-rose-600):not(.bg-red-600):not(.bg-slate-800):not(.bg-slate-900)[class*="border-slate-300"]:hover {
+  background-color: #f1f5f9;
+}
+
+/* ========================= MODO NOCTURNO (HIGH CONTRAST DARK) ========================= */
+:root[data-mode='dark'] :is(.bg-white, .bg-white\/95) {
+  background-color: var(--color-surface);
+}
+
+:root[data-mode='dark'] :is(.bg-slate-50, .bg-slate-50\/60, .bg-slate-50\/70, .bg-gray-50) {
+  background-color: var(--color-surface-alt);
+}
+
+:root[data-mode='dark'] :is(.bg-slate-100, .bg-gray-100) {
+  background-color: var(--color-background);
+}
+
+:root[data-mode='dark'] :is(.bg-slate-200, .bg-gray-200) {
+  background-color: #334155;
+}
+
+:root[data-mode='dark'] :is(thead, thead tr, th) {
+  background-color: #1e293b;
+  color: #e2e8f0;
+}
+
+:root[data-mode='dark'] tbody tr:hover {
+  background-color: #1e293b;
+}
+
+:root[data-mode='dark'] :is(.bg-blue-50, .bg-blue-50\/70, .bg-blue-100, .bg-indigo-50, .bg-indigo-100) {
+  background-color: #172554;
+}
+
+:root[data-mode='dark'] :is(.bg-red-50, .bg-red-100, .bg-rose-50, .bg-rose-100) {
+  background-color: #450a0a;
+}
+
+:root[data-mode='dark'] :is(.bg-green-50, .bg-green-100, .bg-emerald-50, .bg-emerald-50\/70, .bg-emerald-100) {
+  background-color: #052e16;
+}
+
+:root[data-mode='dark'] :is(.bg-purple-50, .bg-purple-100) {
+  background-color: #3b0764;
+}
+
+:root[data-mode='dark'] :is(.bg-amber-50, .bg-amber-100) {
+  background-color: #451a03;
+}
+
+:root[data-mode='dark'] :is(h1, h2, h3, h4, .text-slate-900, .text-slate-800, .text-gray-900, .text-gray-800, .text-black) {
+  color: #ffffff;
+}
+
+:root[data-mode='dark'] :is(.text-slate-700, .text-gray-700) {
+  color: #f1f5f9;
+}
+
+:root[data-mode='dark'] :is(label, .text-slate-600, .text-slate-500, .text-slate-400, .text-gray-600, .text-gray-500, .text-gray-400) {
+  color: #cbd5e1;
+}
+
+:root[data-mode='dark'] :is(.text-blue-950, .text-blue-900, .text-blue-800, .text-blue-700, .text-blue-600) {
+  color: #bfdbfe;
+}
+
+:root[data-mode='dark'] :is(.text-indigo-900, .text-indigo-800, .text-indigo-700) {
+  color: #c7d2fe;
+}
+
+:root[data-mode='dark'] :is(.text-red-900, .text-red-800, .text-red-700, .text-red-600, .text-rose-900, .text-rose-800, .text-rose-700, .text-rose-600) {
+  color: #fecdd3;
+}
+
+:root[data-mode='dark'] :is(.text-green-900, .text-green-800, .text-green-700, .text-green-600, .text-emerald-950, .text-emerald-900, .text-emerald-800, .text-emerald-700) {
+  color: #bbf7d0;
+}
+
+:root[data-mode='dark'] :is(.text-purple-800, .text-purple-700, .text-purple-600) {
+  color: #e9d5ff;
+}
+
+:root[data-mode='dark'] :is(.text-amber-950, .text-amber-900, .text-amber-800, .text-amber-700) {
+  color: #fde68a;
+}
+
+:root[data-mode='dark'] :is(
+  button.bg-blue-600, a.bg-blue-600, input.bg-blue-600,
+  button.bg-indigo-600, a.bg-indigo-600,
+  button.bg-emerald-600, a.bg-emerald-600,
+  button.bg-green-600, a.bg-green-600,
+  button.bg-amber-600, a.bg-amber-600,
+  button.bg-rose-600, a.bg-rose-600,
+  button.bg-red-600, a.bg-red-600,
+  button.bg-slate-800, button.bg-slate-900,
+  .theme-primary, .theme-header, .theme-hero, .theme-banner
+),
+:root[data-mode='dark'] :is(
+  button.bg-blue-600, a.bg-blue-600,
+  .theme-primary, .theme-header, .theme-hero, .theme-banner
+) :is(span, p, strong, h1, h2, h3) {
+  color: #ffffff;
+}
+
+:root[data-mode='dark'] :is(
+  .border-slate-100, .border-slate-200, .border-slate-300, .border-slate-400,
+  .border-blue-100, .border-blue-200, .border-blue-300,
+  .border-red-200, .border-rose-200, .border-rose-300,
+  .border-green-200, .border-emerald-200,
+  .border-amber-200, .border-amber-300,
+  .border-indigo-200
+) {
+  border-color: var(--color-border);
+}
+
+:root[data-mode='dark'] :is(button, a):not(.rounded-full):not(.theme-primary):not(.bg-blue-600):not(.bg-emerald-600):not(.bg-green-600):not(.bg-amber-600):not(.bg-rose-600):not(.bg-red-600):not(.bg-slate-800):not(.bg-slate-900)[class*="border-slate-300"],
+:root[data-mode='dark'] :is(button, a):not(.rounded-full):not(.theme-primary)[class*="border-slate-400"] {
+  border-color: #64748b;
+  color: #f1f5f9;
+  background-color: #1e293b;
+}
+
+:root[data-mode='dark'] :is(button, a):not(.rounded-full):not(.theme-primary):not(.bg-blue-600):not(.bg-emerald-600):not(.bg-green-600):not(.bg-amber-600):not(.bg-rose-600):not(.bg-red-600):not(.bg-slate-800):not(.bg-slate-900)[class*="border-slate-300"]:hover,
+:root[data-mode='dark'] :is(button, a):not(.rounded-full):not(.theme-primary)[class*="border-slate-400"]:hover {
+  background-color: #334155;
+}
+
+:root[data-mode='dark'] :is(input, select, textarea) {
+  background-color: #1e293b;
+  color: #ffffff;
+  border-color: #475569;
+}
+
+:root[data-mode='dark'] :is(input, select, textarea):disabled {
+  background-color: #0f172a;
+  color: #cbd5e1;
+}
+
+:root[data-mode='dark'] :is(input, textarea)::placeholder {
+  color: #94a3b8;
+}
+
+:root[data-mode='dark'] option {
+  background-color: #1e293b;
+  color: #ffffff;
+}
+
+/* ========================= ALTO CONTRASTE ========================= */
+:root[data-contraste='true'] :is(.bg-white, .bg-slate-50, .bg-slate-100, .bg-blue-50, .bg-blue-100, .bg-red-50, .bg-red-100, .bg-rose-50, .bg-rose-100, .bg-green-50, .bg-green-100, .bg-emerald-50, .bg-emerald-100, .bg-amber-50, .bg-amber-100, .bg-purple-50, .bg-purple-100, .bg-indigo-50, .bg-indigo-100) {
+  background-color: var(--color-surface);
+}
+
+:root[data-contraste='true'] :is(button.bg-blue-600, a.bg-blue-600, .bg-blue-700, .bg-purple-600, .bg-red-600, .bg-emerald-600, .bg-green-600, .theme-primary) {
+  background-color: var(--color-primary);
+  color: var(--color-primary-contrast);
+}
+
+:root[data-contraste='true'] :is(h1, h2, h3, h4, label, .text-slate-900, .text-slate-800, .text-slate-700, .text-slate-600, .text-slate-500, .text-slate-400, .text-blue-800) {
+  color: var(--color-text);
+}
+
+:root[data-contraste='true'] :is(.text-blue-700, .text-blue-600, .text-red-700, .text-red-600, .text-rose-700, .text-green-700, .text-green-600, .text-emerald-800, .text-amber-700, .text-amber-900, .text-purple-700, .text-indigo-700) {
+  color: #ffff00;
+}
+
+:root[data-contraste='true'] :is(input, select, textarea, option) {
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  border-color: var(--color-border);
+}
+
+:root[data-contraste='true'] .theme-hero {
+  background: #000000;
+  border-block: 2px solid #ffffff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

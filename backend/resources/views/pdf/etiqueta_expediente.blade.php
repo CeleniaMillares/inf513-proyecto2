@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
     <meta charset="utf-8">
-    <title>Etiqueta {{ $expediente->codigo_expediente }}</title>
+    <title>Etiqueta {{ $expediente->codigo_expediente ?? $expediente->codigo_preregistro }}</title>
     <style>
         body { font-family: DejaVu Sans, sans-serif; font-size: 12px; color: #0f172a; margin: 18px; }
         .etiqueta { border: 2px solid #1d4ed8; border-radius: 6px; padding: 14px; }
@@ -17,7 +17,7 @@
 <body>
     <div class="etiqueta">
         <div class="cabecera">FICH · UAGRM · ARCHIVO FÍSICO</div>
-        <div class="codigo">{{ $expediente->codigo_expediente }}</div>
+        <div class="codigo">{{ $expediente->codigo_expediente ?? $expediente->codigo_preregistro }}</div>
         <table>
             <tr>
                 <td class="clave">Postulante:</td>
@@ -33,7 +33,10 @@
             </tr>
         </table>
         <div class="ubicacion">
-            Ubicación: Gabinete {{ $ubicacion->gabinete }} / Cajón {{ $ubicacion->cajon }} / Posición {{ $ubicacion->posicion }}
+            {{ $detalle['etiqueta'] ?? ("Gabinete {$ubicacion->gabinete} — {$ubicacion->cajon}") }}
+            @if(! empty($ubicacion->posicion))
+                <br>Gaveta / Carpeta: {{ $ubicacion->posicion }}
+            @endif
         </div>
     </div>
 </body>

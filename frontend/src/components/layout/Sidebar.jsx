@@ -1,6 +1,7 @@
-﻿import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import LogoInstitucional from './LogoInstitucional';
 
 const STORAGE_BASE_URL = 'http://127.0.0.1:8001/storage/';
 const SidebarContext = createContext(null);
@@ -21,13 +22,13 @@ export function SidebarProvider({ children }) {
   const cerrar = useCallback(() => setAbierto(false), []);
 
   useEffect(() => {
-    if (window.matchMedia('(min-width: 768px)').matches) return undefined;
+    if (window.matchMedia('(min-width: 1024px)').matches) return undefined;
     const temporizador = setTimeout(cerrar, 0);
     return () => clearTimeout(temporizador);
   }, [pathname, cerrar]);
 
   useEffect(() => {
-    const media = window.matchMedia('(min-width: 768px)');
+    const media = window.matchMedia('(min-width: 1024px)');
     const manejarCambio = (evento) => {
       if (evento.matches) cerrar();
     };
@@ -119,6 +120,12 @@ function Icono({ nombre, className = 'h-5 w-5' }) {
         <path d="M8 19h5a4 4 0 0 0 0-8h-2a4 4 0 0 1 0-8h5" />
       </>
     ),
+    revision: (
+      <>
+        <rect x="5" y="3" width="14" height="18" rx="2" />
+        <path d="M9 3v2h6V3M9 11l2 2 4-4M9 17h6" />
+      </>
+    ),
     conceptos: (
       <>
         <path d="M5 3v18l2-1.5L9 21l2-1.5L13 21l2-1.5L17 21l2-1.5V3l-2 1.5L15 3l-2 1.5L11 3 9 4.5 7 3 5 4.5Z" />
@@ -156,28 +163,33 @@ const enlaceBase = 'flex items-center gap-3 rounded-md px-3 py-2 text-sm font-me
 
 const linkClass = ({ isActive }) =>
   `${enlaceBase} ${
-    isActive ? 'theme-primary' : 'text-slate-700 hover:bg-slate-100'
+    isActive
+      ? 'theme-primary shadow-xs'
+      : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
   }`;
 
 const subLinkClass = ({ isActive }) =>
-  `flex items-center gap-2 rounded-md py-1.5 pl-11 pr-3 text-xs transition ${
+  `flex items-center gap-2 rounded-md py-1.5 pl-11 pr-3 text-xs font-medium transition ${
     isActive
-      ? 'bg-slate-200 font-semibold text-slate-800'
-      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+      ? 'theme-primary shadow-xs'
+      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
   }`;
 
 export default function Sidebar() {
   const navigate = useNavigate();
-  const { user, role, hasPermiso, logout } = useAuth();
+  const { user, role, roles, hasPermiso, logout } = useAuth();
+  const puedeVerPerfil = Boolean(user);
+  const etiquetaRoles = Array.isArray(roles) && roles.length > 1
+    ? roles.map((item) => (typeof item === 'string' ? item : item?.nombre)).filter(Boolean).join(' · ')
+    : role?.nombre;
   const { abierto, cerrar } = useSidebar();
-  const [perfilAbierto, setPerfilAbierto] = useState(false);
   const [esEscritorio, setEsEscritorio] = useState(
-    () => typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches
+    () => typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches
   );
   const botonCerrarRef = useRef(null);
 
   useEffect(() => {
-    const media = window.matchMedia('(min-width: 768px)');
+    const media = window.matchMedia('(min-width: 1024px)');
     const manejarCambio = (evento) => setEsEscritorio(evento.matches);
     media.addEventListener('change', manejarCambio);
     return () => media.removeEventListener('change', manejarCambio);
@@ -210,7 +222,7 @@ export default function Sidebar() {
     <>
       {abierto && (
         <div
-          className="fixed inset-0 z-40 bg-black/50 md:hidden"
+          className="fixed inset-0 z-40 bg-black/50 lg:hidden"
           onClick={cerrar}
           aria-hidden="true"
         />
@@ -223,7 +235,7 @@ export default function Sidebar() {
         inert={!esEscritorio && !abierto}
         aria-label="Menú principal"
         className={`theme-surface fixed inset-y-0 left-0 z-50 flex w-72 flex-col overflow-y-auto border-r p-4 shadow-xl transition-transform duration-200 ${
-          abierto ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
+          abierto ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
         <button
@@ -231,20 +243,32 @@ export default function Sidebar() {
           type="button"
           onClick={cerrar}
           aria-label="Cerrar menú"
-          className="mb-4 ml-auto rounded-md p-2 text-slate-600 hover:bg-slate-100 md:hidden"
+          className="mb-4 ml-auto min-h-11 min-w-11 rounded-md p-2 text-slate-600 hover:bg-slate-100 lg:hidden"
         >
           <Icono nombre="cerrar" />
         </button>
 
         <div className="mb-6">
-          <div className="flex items-center gap-2">
-            <Icono nombre="cap" className="h-6 w-6 text-blue-600" />
-            <h2 className="text-lg font-bold text-slate-800">Admisión FICH</h2>
-          </div>
+          <Link
+            to="/"
+            onClick={cerrar}
+            aria-label="FICH UAGRM, ir a inicio"
+            className="flex items-center gap-2 rounded-lg p-1 -m-1 transition hover:bg-slate-100 dark:hover:bg-slate-800"
+          >
+            <LogoInstitucional className="h-10 w-10" />
+            <div>
+              <h2 className="text-base font-bold text-slate-800">FICH · UAGRM</h2>
+              <p className="text-xs text-slate-500">Admisión y Registro</p>
+            </div>
+          </Link>
           <div className="mt-3 flex items-center gap-3">
             {user?.foto_perfil ? (
               <img
-                src={STORAGE_BASE_URL + user.foto_perfil}
+                src={
+                  /^https?:\/\//i.test(user.foto_perfil)
+                    ? user.foto_perfil
+                    : STORAGE_BASE_URL + String(user.foto_perfil).replace(/^\/+/, '')
+                }
                 alt="Foto de perfil"
                 className="h-10 w-10 rounded-full object-cover"
               />
@@ -259,17 +283,21 @@ export default function Sidebar() {
               <p className="truncate text-xs text-slate-500">
                 {user?.nombres} {user?.apellidos}
               </p>
-              <p className="text-xs font-medium text-blue-600">{role?.nombre}</p>
+              <p className="text-xs font-medium text-blue-600">{etiquetaRoles}</p>
             </div>
           </div>
         </div>
 
         <nav className="flex-1 space-y-1" onClick={cerrar} aria-label="Navegación principal">
-          <NavLink to="/admin" end className={linkClass}>
-            <Icono nombre="dashboard" />
-            <span>Dashboard</span>
-          </NavLink>
+          {/* 1. Dashboard */}
+          {hasPermiso('ver_reportes_financieros') && (
+            <NavLink to="/admin" end className={linkClass}>
+              <Icono nombre="dashboard" />
+              <span>Dashboard</span>
+            </NavLink>
+          )}
 
+          {/* 2. Pre-Registro / Ventanilla */}
           {hasPermiso('ver_ventanilla') && (
             <NavLink to="/admin/ventanilla" className={linkClass}>
               <Icono nombre="ventanilla" />
@@ -277,29 +305,51 @@ export default function Sidebar() {
             </NavLink>
           )}
 
+          {/* 3. Revisión de Documentos */}
           {hasPermiso('ver_ventanilla') && (
-            <NavLink to="/admin/postulantes" className={linkClass}>
+            <NavLink to="/admin/revision-documentos" className={linkClass}>
+              <Icono nombre="revision" />
+              <span>Revisión de Documentos</span>
+            </NavLink>
+          )}
+
+          {/* 4. Expedientes / Postulantes */}
+          {hasPermiso('ver_ventanilla') && (
+            <NavLink to="/admin/expedientes" className={linkClass}>
               <Icono nombre="expedientes" />
               <span>Expedientes / Postulantes</span>
             </NavLink>
           )}
 
-          {hasPermiso('ver_ventanilla') && (
-            <NavLink to="/admin/archivo" className={subLinkClass}>
-              Archivo Físico
-            </NavLink>
-          )}
-
-          {hasPermiso('ver_ventanilla') && (
-            <NavLink to="/admin/seguimiento" className={subLinkClass}>
-              Seguimiento y Cierre
-            </NavLink>
-          )}
-
+          {/* 5. Órdenes de Pago y Recibos */}
           {hasPermiso(['gestionar_pagos', 'registrar_recibos']) && (
-            <NavLink to="/admin/pagos" className={linkClass}>
+            <NavLink to="/admin/ordenes-pago" className={linkClass}>
               <Icono nombre="pagos" />
-              <span>Pagos y Recibos</span>
+              <span>Órdenes de Pago y Recibos</span>
+            </NavLink>
+          )}
+
+          {/* 6. Archivo Físico */}
+          {hasPermiso('ver_ventanilla') && (
+            <NavLink to="/admin/archivo-fisico" className={linkClass}>
+              <Icono nombre="archivo" />
+              <span>Archivo Físico</span>
+            </NavLink>
+          )}
+
+          {/* 7. Seguimiento */}
+          {hasPermiso('ver_ventanilla') && (
+            <NavLink to="/admin/seguimiento" className={linkClass}>
+              <Icono nombre="seguimiento" />
+              <span>Seguimiento</span>
+            </NavLink>
+          )}
+
+          {/* 8. Gestiones y Carreras (+ Conceptos de Pago) */}
+          {hasPermiso('ver_catalogo') && (
+            <NavLink to="/admin/catalogo" className={linkClass}>
+              <Icono nombre="catalogo" />
+              <span>Gestiones y Carreras</span>
             </NavLink>
           )}
 
@@ -309,13 +359,7 @@ export default function Sidebar() {
             </NavLink>
           )}
 
-          {hasPermiso('ver_catalogo') && (
-            <NavLink to="/admin/catalogo" className={linkClass}>
-              <Icono nombre="catalogo" />
-              <span>Catálogo Académico</span>
-            </NavLink>
-          )}
-
+          {/* 9. Usuarios y Roles (+ Auditoría / Reportes) */}
           {hasPermiso('gestionar_usuarios') && (
             <NavLink to="/admin/usuarios" className={linkClass}>
               <Icono nombre="usuarios" />
@@ -323,51 +367,28 @@ export default function Sidebar() {
             </NavLink>
           )}
 
-          {hasPermiso('gestionar_usuarios') && (
-            <NavLink to="/admin/auditoria" className={linkClass}>
-              <Icono nombre="auditoria" />
-              <span>Auditoría</span>
+          {hasPermiso('ver_auditoria') && (
+            <NavLink to="/admin/auditoria" className={subLinkClass}>
+              Auditoría
             </NavLink>
           )}
 
-          {hasPermiso('ver_reportes') && (
+          {hasPermiso([
+            'ver_reportes_operativos',
+            'ver_reportes_financieros',
+            'ver_reportes_accesos',
+          ]) && (
             <NavLink to="/admin/reportes" className={subLinkClass}>
               Reportes
             </NavLink>
           )}
 
-          <button
-            type="button"
-            onClick={() => setPerfilAbierto((actual) => !actual)}
-            aria-expanded={perfilAbierto}
-            className={`${enlaceBase} w-full text-left text-slate-700 hover:bg-slate-100`}
-          >
-            <Icono nombre="perfil" />
-            <span>Mi Perfil</span>
-            <Icono
-              nombre="chevron"
-              className={`ml-auto h-4 w-4 transition-transform ${perfilAbierto ? 'rotate-180' : ''}`}
-            />
-          </button>
-
-          {perfilAbierto && (
-            <div className="ml-1 rounded-lg border border-slate-200 px-3 py-2 text-xs">
-              <p className="font-semibold text-slate-800">Datos de la sesión</p>
-              <dl className="mt-2 space-y-1 text-slate-600">
-                <div className="flex justify-between gap-2">
-                  <dt>C.I.</dt>
-                  <dd className="font-medium text-slate-800">{user?.ci || '—'}</dd>
-                </div>
-                <div className="flex justify-between gap-2">
-                  <dt>Correo</dt>
-                  <dd className="truncate font-medium text-slate-800">{user?.email || '—'}</dd>
-                </div>
-                <div className="flex justify-between gap-2">
-                  <dt>Rol</dt>
-                  <dd className="font-medium text-slate-800">{role?.nombre || '—'}</dd>
-                </div>
-              </dl>
-            </div>
+          {/* 10. Mi Perfil */}
+          {puedeVerPerfil && (
+            <NavLink to="/admin/perfil" className={linkClass}>
+              <Icono nombre="perfil" />
+              <span>Mi Perfil</span>
+            </NavLink>
           )}
         </nav>
 

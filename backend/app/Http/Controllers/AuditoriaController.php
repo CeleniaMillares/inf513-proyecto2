@@ -16,8 +16,62 @@ class AuditoriaController extends Controller
         $query = $this->construirConsulta($filtros);
         $registros = $query->orderByDesc('a.created_at')->paginate(50)->withQueryString();
 
+        $loginsExitosos = DB::table('auditoria')
+            ->where('accion', 'login')
+            ->where('resultado', 'EXITO')
+            ->count();
+
+        $loginsFallidos = DB::table('auditoria')
+            ->where(function ($q): void {
+                $q->where('accion', 'login_fallido')
+                    ->orWhere(fn ($sub) => $sub->where('accion', 'login')->where('resultado', 'FALLO'));
+            })
+            ->count();
+
+        $ipsUnicas = (int) (DB::table('auditoria')
+            ->whereNotNull('ip')
+            ->selectRaw('COUNT(DISTINCT ip) as total')
+            ->value('total') ?? 0);
+
+        $recursosMasAccedidos = DB::table('auditoria')
+            ->whereNotNull('recurso')
+            ->where('recurso', '!=', '')
+            ->select('recurso')
+            ->selectRaw('COUNT(*) as accesos')
+            ->groupBy('recurso')
+            ->orderByDesc('accesos')
+            ->limit(10)
+            ->get()
+            ->map(fn ($fila): array => [
+                'recurso' => (string) $fila->recurso,
+                'accesos' => (int) $fila->accesos,
+            ])
+            ->values();
+
+        $paginasMasVisitadas = DB::table('visitas')
+            ->select('pagina')
+            ->selectRaw('COUNT(*) as visitas')
+            ->groupBy('pagina')
+            ->orderByDesc('visitas')
+            ->limit(10)
+            ->get()
+            ->map(fn ($fila): array => [
+                'pagina' => (string) $fila->pagina,
+                'titulo_pagina' => VisitaController::tituloDePagina((string) $fila->pagina),
+                'visitas' => (int) $fila->visitas,
+            ])
+            ->values();
+
         return response()->json([
             'auditoria' => $registros->items(),
+            'resumen' => [
+                'total_eventos' => DB::table('auditoria')->count(),
+                'logins_exitosos' => $loginsExitosos,
+                'logins_fallidos' => $loginsFallidos,
+                'ips_unicas' => $ipsUnicas,
+                'recursos_mas_accedidos' => $recursosMasAccedidos,
+                'paginas_mas_visitadas' => $paginasMasVisitadas,
+            ],
             'paginacion' => [
                 'actual' => $registros->currentPage(),
                 'ultima' => $registros->lastPage(),
@@ -54,12 +108,20 @@ class AuditoriaController extends Controller
     {
         return $request->validate([
             'q' => 'nullable|string|max:150',
+            'accion' => 'nullable|string|max:80',
+            'usuario' => 'nullable|string|max:120',
+            'resultado' => 'nullable|in:EXITO,FALLO',
             'fecha_inicio' => 'nullable|date_format:Y-m-d',
             'fecha_fin' => 'nullable|date_format:Y-m-d|after_or_equal:fecha_inicio',
             'id_gestion' => 'nullable|uuid|exists:gestiones,id_gestion',
         ], [
             'q.string' => 'La búsqueda debe ser texto.',
             'q.max' => 'La búsqueda no puede superar los 150 caracteres.',
+            'accion.string' => 'La acción debe ser texto.',
+            'accion.max' => 'La acción no puede superar los 80 caracteres.',
+            'usuario.string' => 'El usuario debe ser texto.',
+            'usuario.max' => 'El usuario no puede superar los 120 caracteres.',
+            'resultado.in' => 'El resultado debe ser ÉXITO o FALLO.',
             'fecha_inicio.date_format' => 'La fecha Desde debe tener el formato AAAA-MM-DD.',
             'fecha_fin.date_format' => 'La fecha Hasta debe tener el formato AAAA-MM-DD.',
             'fecha_fin.after_or_equal' => 'La fecha Hasta debe ser igual o posterior a la fecha Desde.',
@@ -90,6 +152,7 @@ class AuditoriaController extends Controller
                 'a.recurso',
                 'a.resultado',
                 'a.ip',
+                'a.user_agent',
                 'a.detalle',
                 'a.created_at',
                 DB::raw("CONCAT_WS(' ', u.nombres, u.apellidos) AS usuario_nombre"),
@@ -104,6 +167,22 @@ class AuditoriaController extends Controller
                     ->orWhere('a.detalle', 'ilike', "%{$q}%")
                     ->orWhere('u.nombres', 'ilike', "%{$q}%")
                     ->orWhere('u.apellidos', 'ilike', "%{$q}%");
+            });
+        }
+
+        if (! empty($filtros['accion'])) {
+            $query->where('a.accion', 'ilike', '%'.trim($filtros['accion']).'%');
+        }
+
+        if (! empty($filtros['resultado'])) {
+            $query->where('a.resultado', $filtros['resultado']);
+        }
+
+        if (! empty($filtros['usuario'])) {
+            $usuario = trim($filtros['usuario']);
+            $query->where(function ($builder) use ($usuario): void {
+                $builder->whereRaw("CONCAT_WS(' ', u.nombres, u.apellidos) ILIKE ?", ['%'.$usuario.'%'])
+                    ->orWhere('u.ci', 'ilike', '%'.$usuario.'%');
             });
         }
 

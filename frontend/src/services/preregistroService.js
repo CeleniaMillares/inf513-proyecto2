@@ -1,4 +1,4 @@
-﻿import api from './api';
+import api, { API_BASE_URL } from './api';
 
 function contieneArchivo(valor) {
   if (valor instanceof File) return true;
@@ -39,14 +39,41 @@ export const consultarEstado = (ci, codigo) =>
     })
     .then((r) => r.data);
 
-export const consultarEstadoPorCodigo = (codigo) =>
+export const consultarEstadoPorCodigo = (codigo, ci) =>
   api
     .get('/consulta/estado-publico', {
       params: {
+        ci,
         codigo,
       },
     })
     .then((r) => r.data);
 
-export const urlComprobantePublico = (codigo) =>
-  `http://localhost:8001/api/consulta/${encodeURIComponent(codigo)}/pdf`;
+export const urlComprobantePublico = (codigo, ci) =>
+  `${API_BASE_URL}/consulta/${encodeURIComponent(codigo)}/pdf?ci=${encodeURIComponent(ci ?? '')}`;
+
+export const urlFichaPublica = (codigo, ci) =>
+  `${API_BASE_URL}/preregistro/${encodeURIComponent(codigo)}/ficha-pdf?ci=${encodeURIComponent(ci ?? '')}`;
+
+export const simularPagoPublico = ({ ci, codigo, id_orden_pago, numero_orden }) =>
+  api
+    .post('/consulta/simular-pago', {
+      ci,
+      codigo,
+      id_orden_pago,
+      numero_orden,
+    })
+    .then((r) => r.data);
+
+export const corregirObservacionPublica = ({ ci, codigo, id_documento = null, archivo = null, aclaracion = '' }) => {
+  const formData = new FormData();
+  formData.append('ci', ci);
+  formData.append('codigo', codigo);
+  if (id_documento) formData.append('id_documento', id_documento);
+  if (archivo) formData.append('archivo', archivo, archivo.name);
+  if (aclaracion && aclaracion.trim()) formData.append('aclaracion', aclaracion.trim());
+
+  return api
+    .post('/preregistro/subsanar', formData, { headers: { 'Content-Type': undefined } })
+    .then((r) => r.data);
+};

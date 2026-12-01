@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\Auditoria;
+use App\Models\Carrera;
 use App\Models\Requisito;
+use App\Support\RequisitosSnapshot;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -12,13 +14,30 @@ class RequisitoController extends Controller
 {
     public function index(): JsonResponse
     {
-        return response()->json(['requisitos' => Requisito::orderBy('nombre')->get()]);
+        $requisitos = Requisito::orderBy('nombre')
+            ->get()
+            ->filter(fn (Requisito $requisito) => $requisito->activo || ! RequisitosSnapshot::esExcluido((string) $requisito->nombre))
+            ->values();
+
+        return response()->json(['requisitos' => $requisitos]);
     }
 
-    public function indexPublic(): JsonResponse
+    public function indexPublic(Request $request): JsonResponse
     {
+        $carreraId = trim((string) $request->query('carrera_id', ''));
+
+        if ($carreraId !== '') {
+            $carrera = Carrera::find($carreraId);
+
+            return response()->json([
+                'aviso_fisico' => RequisitosSnapshot::AVISO_FOLDER_AMARILLO,
+                'requisitos' => RequisitosSnapshot::paraCarrera($carrera),
+            ]);
+        }
+
         return response()->json([
-            'requisitos' => Requisito::where('activo', true)->orderBy('nombre')->get(),
+            'aviso_fisico' => RequisitosSnapshot::AVISO_FOLDER_AMARILLO,
+            'requisitos' => RequisitosSnapshot::paraCarrera(null),
         ]);
     }
 

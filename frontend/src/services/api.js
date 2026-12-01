@@ -16,6 +16,22 @@ const MAX_PETICIONES_ACTIVAS = 2;
 const colaPeticiones = [];
 let peticionesActivas = 0;
 
+function idSesionVisita() {
+  const clave = 'fich:visit-session';
+  let id = sessionStorage.getItem(clave);
+
+  if (!id) {
+    id = window.crypto?.randomUUID?.()
+      ?? 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (caracter) => {
+        const aleatorio = Math.floor(Math.random() * 16);
+        return (caracter === 'x' ? aleatorio : (aleatorio & 0x3) | 0x8).toString(16);
+      });
+    sessionStorage.setItem(clave, id);
+  }
+
+  return id;
+}
+
 function ejecutarSiguientePeticion() {
   while (colaPeticiones.length > 0 && peticionesActivas < MAX_PETICIONES_ACTIVAS) {
     const iniciar = colaPeticiones.shift();
@@ -40,6 +56,8 @@ api.interceptors.request.use(
       const token = localStorage.getItem('token');
       if (token) {
         config.headers.Authorization = `Bearer ${token}`;
+      } else {
+        config.headers['X-Visit-Session'] = idSesionVisita();
       }
       console.log(
         `[API] → ${config.method?.toUpperCase() ?? 'GET'} ${config.url} Authorization=${

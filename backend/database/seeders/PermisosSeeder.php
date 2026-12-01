@@ -14,11 +14,19 @@ class PermisosSeeder extends Seeder
             'ver_catalogo' => 'Ver catálogo académico, postulantes y conceptos de pago.',
             'gestionar_catalogo' => 'Crear, editar y eliminar catálogo académico y conceptos de pago.',
             'ver_ventanilla' => 'Atender ventanilla, cotejo, archivo físico y seguimiento.',
+            'validar_documentos' => 'Validar documentos físicos y digitales y aprobar formularios en cotejo.',
             'gestionar_pagos' => 'Generar órdenes de pago, descargar PDFs y administrar conceptos.',
             'registrar_recibos' => 'Registrar recibos de órdenes de pago desde ventanilla.',
-            'ver_reportes' => 'Consultar y exportar reportes del sistema.',
-            'gestionar_usuarios' => 'Gestionar usuarios, roles, permisos y auditoría.',
+            'validar_recibos' => 'Validar y observar recibos de pago desde ventanilla.',
+            'corregir_recibos' => 'Corregir datos de recibos pendientes u observados antes de su validación.',
+            'anular_ordenes' => 'Anular órdenes de pago pendientes registrando motivo.',
+            'ver_reportes_operativos' => 'Consultar y exportar reportes operativos.',
+            'ver_reportes_financieros' => 'Consultar y exportar reportes financieros y dashboard.',
+            'ver_reportes_accesos' => 'Consultar reportes de accesos y auditoría.',
+            'gestionar_usuarios' => 'Gestionar usuarios, roles y permisos del sistema.',
+            'ver_auditoria' => 'Consultar y exportar la bitácora de auditoría de seguridad.',
             'cerrar_expedientes' => 'Verificar y cerrar expedientes.',
+            'reabrir_expedientes' => 'Reabrir expedientes cerrados con motivo.',
         ];
 
         $ids = [];
@@ -29,12 +37,45 @@ class PermisosSeeder extends Seeder
             $ids[$nombre] = $permiso->id_permiso;
         }
 
-        $todos = array_values($ids);
-
         $asignaciones = [
-            'Encargado' => $todos,
-            'Secretaria' => array_values(array_diff($todos, [$ids['gestionar_usuarios']])),
-            'Auxiliar' => [$ids['ver_ventanilla'], $ids['registrar_recibos']],
+            'Administrador' => [
+                $ids['gestionar_usuarios'],
+                $ids['ver_auditoria'],
+                $ids['ver_reportes_accesos'],
+            ],
+            'Encargado' => [
+                $ids['ver_catalogo'],
+                $ids['gestionar_catalogo'],
+                $ids['ver_ventanilla'],
+                $ids['validar_documentos'],
+                $ids['gestionar_pagos'],
+                $ids['registrar_recibos'],
+                $ids['validar_recibos'],
+                $ids['anular_ordenes'],
+                $ids['cerrar_expedientes'],
+                $ids['reabrir_expedientes'],
+                $ids['ver_reportes_operativos'],
+                $ids['ver_reportes_financieros'],
+            ],
+            'Apoyo Técnico 1' => [
+                $ids['ver_catalogo'],
+                $ids['gestionar_catalogo'],
+                $ids['ver_ventanilla'],
+                $ids['validar_documentos'],
+                $ids['gestionar_pagos'],
+                $ids['registrar_recibos'],
+                $ids['validar_recibos'],
+                $ids['anular_ordenes'],
+                $ids['cerrar_expedientes'],
+                $ids['ver_reportes_operativos'],
+                $ids['ver_reportes_financieros'],
+            ],
+            'Apoyo Técnico 2' => [
+                $ids['ver_catalogo'],
+                $ids['ver_ventanilla'],
+                $ids['registrar_recibos'],
+                $ids['ver_reportes_operativos'],
+            ],
             'Postulante' => [],
         ];
 
@@ -45,5 +86,7 @@ class PermisosSeeder extends Seeder
                 $rol->permisos()->sync($idPermisos);
             }
         }
+
+        Permiso::where('nombre', 'ver_reportes')->delete();
     }
 }

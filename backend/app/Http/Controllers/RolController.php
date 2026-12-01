@@ -13,12 +13,16 @@ class RolController extends Controller
     public function index(): JsonResponse
     {
         return response()->json([
-            'roles' => Rol::with('permisos')->orderBy('nombre')->get(),
+            'roles' => Rol::with('permisos')->withCount('usuarios')->orderBy('nombre')->get(),
         ]);
     }
 
     public function store(Request $request): JsonResponse
     {
+        $request->merge([
+            'nombre' => trim((string) $request->input('nombre', '')),
+            'descripcion' => $request->filled('descripcion') ? trim((string) $request->input('descripcion')) : null,
+        ]);
         $this->normalizarPermisos($request);
 
         $validated = $request->validate([
@@ -45,17 +49,21 @@ class RolController extends Controller
             return $rol;
         });
 
-        Auditoria::registrar('crear_rol', 'roles', $rol->id_rol, "Rol creado: {$rol->nombre}");
+        Auditoria::registrar('crear_rol', 'roles', $rol->id_rol, "Rol creado: {$rol->nombre}", $request->user()?->id_usuario);
 
         return response()->json([
             'mensaje' => 'Rol creado correctamente.',
-            'rol' => $rol->load('permisos'),
+            'rol' => $rol->load('permisos')->loadCount('usuarios'),
         ], 201);
     }
 
     public function update(Request $request, string $id): JsonResponse
     {
         $rol = Rol::findOrFail($id);
+        $request->merge([
+            'nombre' => trim((string) $request->input('nombre', '')),
+            'descripcion' => $request->filled('descripcion') ? trim((string) $request->input('descripcion')) : null,
+        ]);
         $this->normalizarPermisos($request);
 
         $validated = $request->validate([
@@ -82,30 +90,35 @@ class RolController extends Controller
             }
         });
 
-        Auditoria::registrar('editar_rol', 'roles', $rol->id_rol, "Rol actualizado: {$rol->nombre}");
+        Auditoria::registrar('editar_rol', 'roles', $rol->id_rol, "Rol actualizado: {$rol->nombre}", $request->user()?->id_usuario);
 
         return response()->json([
             'mensaje' => 'Rol actualizado correctamente.',
-            'rol' => $rol->load('permisos'),
+            'rol' => $rol->load('permisos')->loadCount('usuarios'),
         ]);
     }
 
     private function normalizarPermisos(Request $request): void
     {
-        if (! $request->has('id_permisos')) {
+        if (! $request->has('id_permisos') && ! $request->has('permisos')) {
             return;
         }
 
-        $ids = collect($request->input('id_permisos', []))
+        $entrada = $request->has('id_permisos')
+            ? $request->input('id_permisos', [])
+            : $request->input('permisos', []);
+
+        $ids = collect($entrada)
             ->map(fn ($permiso) => is_array($permiso) ? ($permiso['id_permiso'] ?? null) : $permiso)
             ->filter(fn ($id) => is_string($id) && $id !== '')
+            ->unique()
             ->values()
             ->all();
 
         $request->merge(['id_permisos' => $ids]);
     }
 
-    public function destroy(string $id): JsonResponse
+    public function destroy(Request $request, string $id): JsonResponse
     {
         $rol = Rol::findOrFail($id);
 
@@ -118,7 +131,7 @@ class RolController extends Controller
         $nombre = $rol->nombre;
         $rol->delete();
 
-        Auditoria::registrar('eliminar_rol', 'roles', $id, "Rol eliminado: {$nombre}");
+        Auditoria::registrar('eliminar_rol', 'roles', $id, "Rol eliminado: {$nombre}", $request->user()?->id_usuario);
 
         return response()->json(['mensaje' => 'Rol eliminado correctamente.']);
     }

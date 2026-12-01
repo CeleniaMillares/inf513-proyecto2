@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Sidebar from '../../components/layout/Sidebar';
 import {
   actualizarRol,
@@ -17,10 +17,12 @@ const STORAGE_BASE_URL = 'http://127.0.0.1:8001/storage/';
 const formularioVacio = {
   nombres: '',
   apellidos: '',
+  telefono: '',
   ci: '',
   email: '',
   password: '',
   id_rol: '',
+  roles: [],
   foto_perfil: '',
   fotoArchivo: null,
   activo: true,
@@ -47,8 +49,13 @@ function detalleError(error, porDefecto) {
   return `[${estado}] ${mensaje}${crudo && crudo !== mensaje ? ` → ${crudo}` : ''}`;
 }
 
-function nombreRol(usuario) {
-  return usuario.rol?.nombre ?? usuario.roles?.[0]?.nombre ?? '—';
+function nombresRoles(usuario) {
+  const principal = usuario.rol?.nombre;
+  const extras = (usuario.roles ?? [])
+    .map((r) => r?.nombre)
+    .filter((n) => Boolean(n) && n !== principal);
+  const todos = [principal, ...extras].filter(Boolean);
+  return todos.length ? todos : ['—'];
 }
 
 function extraerLista(responseData, claves = []) {
@@ -76,7 +83,7 @@ export default function Usuarios() {
   const [mensaje, setMensaje] = useState('');
   const [modal, setModal] = useState({ open: false, usuario: null });
   const [form, setForm] = useState(formularioVacio);
-  const [verRoles, setVerRoles] = useState(false);
+  const [vista, setVista] = useState('usuarios');
   const [rolForm, setRolForm] = useState(rolVacio);
   const [rolEditando, setRolEditando] = useState(null);
   const [guardandoRol, setGuardandoRol] = useState(false);
@@ -161,20 +168,32 @@ export default function Usuarios() {
   }, [cargarUsuarios, cargarRoles, cargarPermisos]);
 
   const abrirNuevo = () => {
-    setForm({ ...formularioVacio, id_rol: roles[0]?.id_rol ?? '' });
+    const rolInicial = roles[0]?.id_rol ?? '';
+    setForm({ ...formularioVacio, id_rol: rolInicial, roles: rolInicial ? [rolInicial] : [] });
     setModal({ open: true, usuario: null });
     setError('');
     setMensaje('');
   };
 
   const abrirEdicion = (usuario) => {
+    const idRolPrincipal = usuario.rol?.id_rol ?? usuario.roles?.[0]?.id_rol ?? '';
+    const idsAsignados = Array.from(
+      new Set(
+        [
+          idRolPrincipal,
+          ...((usuario.roles ?? []).map((r) => r?.id_rol).filter(Boolean)),
+        ].filter(Boolean)
+      )
+    );
     setForm({
       nombres: usuario.nombres ?? '',
       apellidos: usuario.apellidos ?? '',
+      telefono: usuario.telefono ?? '',
       ci: usuario.ci ?? '',
       email: usuario.email ?? '',
       password: '',
-      id_rol: usuario.rol?.id_rol ?? usuario.roles?.[0]?.id_rol ?? '',
+      id_rol: idRolPrincipal,
+      roles: idsAsignados,
       foto_perfil: usuario.foto_perfil ?? '',
       fotoArchivo: null,
       activo: usuario.activo !== false,
@@ -190,7 +209,29 @@ export default function Usuarios() {
   };
 
   const actualizarCampo = (campo, valor) => {
-    setForm((actual) => ({ ...actual, [campo]: valor }));
+    setForm((actual) => {
+      if (campo === 'id_rol') {
+        const siguientesRoles = Array.from(
+          new Set([valor, ...(actual.roles ?? []).filter((id) => id !== actual.id_rol)].filter(Boolean))
+        );
+        return { ...actual, id_rol: valor, roles: siguientesRoles };
+      }
+      return { ...actual, [campo]: valor };
+    });
+  };
+
+  const alternarRolAdicional = (idRol) => {
+    setForm((actual) => {
+      if (idRol === actual.id_rol) return actual;
+      const actuales = actual.roles ?? [];
+      const siguientes = actuales.includes(idRol)
+        ? actuales.filter((id) => id !== idRol)
+        : [...actuales, idRol];
+      return {
+        ...actual,
+        roles: Array.from(new Set([actual.id_rol, ...siguientes].filter(Boolean))),
+      };
+    });
   };
 
   const guardar = async (evento) => {
@@ -207,9 +248,12 @@ export default function Usuarios() {
 
     payload.append('nombres', form.nombres.trim());
     payload.append('apellidos', form.apellidos.trim());
+    payload.append('telefono', form.telefono.trim());
     payload.append('ci', form.ci.trim());
     payload.append('email', correo);
     payload.append('id_rol', form.id_rol);
+    const rolesFinales = Array.from(new Set([form.id_rol, ...(form.roles ?? [])].filter(Boolean)));
+    rolesFinales.forEach((idRol) => payload.append('roles[]', idRol));
     payload.append('activo', form.activo ? '1' : '0');
 
     if (esNuevo || form.password) {
@@ -270,25 +314,77 @@ export default function Usuarios() {
     }
   };
 
+  const abrirGestionRoles = () => {
+    setError('');
+    setMensaje('');
+    setRolEditando(null);
+    setRolForm(rolVacio);
+    setVista('roles');
+  };
+
+  const abrirNuevoRol = () => {
+    setError('');
+    setMensaje('');
+    setRolEditando(null);
+    setRolForm(rolVacio);
+    setVista('rol_form');
+  };
+
+  const abrirEditarRol = (rol) => {
+    setError('');
+    setMensaje('');
+    setRolEditando(rol);
+    setRolForm({
+      nombre: rol.nombre ?? '',
+      descripcion: rol.descripcion ?? '',
+      id_permisos: (rol.permisos ?? []).map((permiso) => permiso.id_permiso).filter(Boolean),
+    });
+    setVista('rol_form');
+  };
+
+  const cancelarFormularioRol = () => {
+    setError('');
+    setRolEditando(null);
+    setRolForm(rolVacio);
+    setVista('roles');
+  };
+
+  const todosPermisosSeleccionados =
+    permisos.length > 0 && permisos.every((p) => (rolForm.id_permisos ?? []).includes(p.id_permiso));
+
+  const alternarTodosPermisos = () => {
+    setRolForm((actual) => ({
+      ...actual,
+      id_permisos: todosPermisosSeleccionados ? [] : permisos.map((p) => p.id_permiso),
+    }));
+  };
+
   const guardarRol = async (evento) => {
     evento.preventDefault();
-    setGuardandoRol(true);
     setError('');
     setMensaje('');
 
+    const idsSeleccionados = Array.from(new Set(rolForm.id_permisos ?? [])).filter(Boolean);
+    if (idsSeleccionados.length === 0) {
+      setError('Debe seleccionar al menos un permiso para el rol.');
+      return;
+    }
+
+    setGuardandoRol(true);
     const payloadRol = {
       nombre: rolForm.nombre.trim(),
       descripcion: rolForm.descripcion.trim() || null,
-      id_permisos: rolForm.id_permisos ?? [],
+      id_permisos: idsSeleccionados,
+      permisos: idsSeleccionados,
     };
 
-    console.log('[Usuarios] Guardando rol', payloadRol);
     try {
       const respuesta = rolEditando
         ? await actualizarRol(rolEditando.id_rol, payloadRol)
         : await crearRol(payloadRol);
       setRolForm(rolVacio);
       setRolEditando(null);
+      setVista('roles');
       setMensaje(respuesta.mensaje ?? 'Rol guardado correctamente.');
       await cargarRoles();
     } catch (err) {
@@ -333,29 +429,62 @@ export default function Usuarios() {
       <main className="min-w-0 flex-1 space-y-6 p-4 md:p-8">
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white p-6 shadow-sm">
           <div>
-            <h1 className="text-2xl font-bold text-slate-800">Gestión de Usuarios</h1>
+            <h1 className="text-2xl font-bold text-slate-800">
+              {vista === 'usuarios' ? 'Gestión de Usuarios' : 'Gestionar Roles'}
+            </h1>
             <p className="mt-2 text-sm text-slate-600">
-              Administre usuarios, roles asignados y estado de acceso al sistema.
+              {vista === 'usuarios'
+                ? 'Administre usuarios, roles asignados y estado de acceso al sistema.'
+                : 'Revise los roles del sistema, sus permisos asignados o cree nuevos roles personalizados.'}
             </p>
             {errorDetalle && (
               <p className="mt-2 text-sm font-medium text-red-600">{errorDetalle}</p>
             )}
           </div>
           <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-            <button
-              type="button"
-              onClick={() => setVerRoles((actual) => !actual)}
-              className="w-full min-h-11 rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 sm:w-auto"
-            >
-              {verRoles ? 'Ocultar Roles' : 'Gestionar Roles'}
-            </button>
-            <button
-              type="button"
-              onClick={abrirNuevo}
-              className="w-full min-h-11 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 sm:w-auto"
-            >
-              Nuevo Usuario
-            </button>
+            {vista === 'usuarios' ? (
+              <>
+                <button
+                  type="button"
+                  onClick={abrirGestionRoles}
+                  className="w-full min-h-11 rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 sm:w-auto"
+                >
+                  Gestionar Roles
+                </button>
+                <button
+                  type="button"
+                  onClick={abrirNuevo}
+                  className="w-full min-h-11 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 sm:w-auto"
+                >
+                  Nuevo Usuario
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError('');
+                    setMensaje('');
+                    setRolEditando(null);
+                    setRolForm(rolVacio);
+                    setVista('usuarios');
+                  }}
+                  className="w-full min-h-11 rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 sm:w-auto"
+                >
+                  Volver a Usuarios
+                </button>
+                {vista === 'roles' && (
+                  <button
+                    type="button"
+                    onClick={abrirNuevoRol}
+                    className="w-full min-h-11 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 sm:w-auto"
+                  >
+                    + Crear Rol
+                  </button>
+                )}
+              </>
+            )}
           </div>
         </div>
 
@@ -367,147 +496,196 @@ export default function Usuarios() {
           <div className="rounded-xl bg-green-100 p-4 text-sm text-green-700">{mensaje}</div>
         )}
 
-        {verRoles && (
-          <section className="rounded-xl bg-white p-6 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-lg font-bold text-slate-800">Gestionar Roles</h2>
-                <p className="mt-1 text-sm text-slate-600">
-                  Cree, edite o elimine roles disponibles para los usuarios del sistema.
-                </p>
+        {vista === 'roles' && (
+          <section className="space-y-4">
+            {roles.length === 0 ? (
+              <div className="rounded-xl bg-white p-6 text-center text-sm text-slate-500 shadow-sm">
+                No hay roles registrados en el sistema.
               </div>
-            </div>
-
-            <form onSubmit={guardarRol} className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2 md:items-end xl:grid-cols-[1fr,2fr,auto]">
-              <label className="text-sm">
-                <span className="block text-slate-600">Nombre *</span>
-                <input
-                  required
-                  value={rolForm.nombre}
-                  onChange={(evento) => setRolForm((actual) => ({ ...actual, nombre: evento.target.value }))}
-                  placeholder="Ej. Pasante"
-                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2"
-                />
-              </label>
-              <label className="text-sm">
-                <span className="block text-slate-600">Descripción</span>
-                <input
-                  value={rolForm.descripcion}
-                  onChange={(evento) => setRolForm((actual) => ({ ...actual, descripcion: evento.target.value }))}
-                  placeholder="Descripción opcional del rol"
-                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2"
-                />
-              </label>
-              <fieldset className="text-sm md:col-span-2 xl:col-span-3">
-                <legend className="text-slate-600">Permisos</legend>
-                <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                  {permisos.map((permiso) => (
-                    <label key={permiso.id_permiso} className="flex items-start gap-2 rounded-md border border-slate-200 p-2">
-                      <input
-                        type="checkbox"
-                        checked={(rolForm.id_permisos ?? []).includes(permiso.id_permiso)}
-                        onChange={(evento) => {
-                          const seleccionados = evento.target.checked
-                            ? [...(rolForm.id_permisos ?? []), permiso.id_permiso]
-                            : (rolForm.id_permisos ?? []).filter((id) => id !== permiso.id_permiso);
-                          setRolForm((actual) => ({ ...actual, id_permisos: seleccionados }));
-                        }}
-                        className="mt-0.5"
-                      />
-                      <span>
-                        <span className="block font-medium text-slate-700">{permiso.nombre}</span>
-                        <span className="block text-xs text-slate-500">{permiso.descripcion}</span>
-                      </span>
-                    </label>
-                  ))}
-                  {!permisos.length && <span className="text-slate-500">No hay permisos disponibles.</span>}
-                </div>
-              </fieldset>
-              <div className="flex flex-col gap-2 sm:col-span-2 sm:flex-row xl:col-span-3">
-                {rolEditando && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRolEditando(null);
-                      setRolForm(rolVacio);
-                    }}
-                    className="w-full rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-100 sm:w-auto"
-                  >
-                    Cancelar
-                  </button>
-                )}
-                <button
-                  type="submit"
-                  disabled={guardandoRol}
-                  className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
-                >
-                  {guardandoRol ? 'Guardando…' : rolEditando ? 'Actualizar' : 'Crear Rol'}
-                </button>
-              </div>
-            </form>
-
-            <div className="mt-5 overflow-x-auto">
-              <table className="w-full min-w-[720px] text-left text-sm">
-                <thead className="bg-slate-50 text-xs uppercase text-slate-500">
-                  <tr>
-                    <th className="px-4 py-3">Nombre</th>
-                    <th className="px-4 py-3">Descripción</th>
-                    <th className="px-4 py-3">Permisos</th>
-                    <th className="px-4 py-3">Acciones</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {roles.map((rol) => (
-                    <tr key={rol.id_rol}>
-                      <td className="px-4 py-3 font-medium text-slate-800">{rol.nombre}</td>
-                      <td className="px-4 py-3 text-slate-600">{rol.descripcion || '—'}</td>
-                      <td className="px-4 py-3">
-                        <div className="flex flex-wrap gap-1">
-                          {(rol.permisos ?? []).map((permiso) => (
-                            <span key={permiso.id_permiso} className="rounded-full bg-blue-100 px-2 py-1 text-xs text-blue-700">
-                              {permiso.nombre}
-                            </span>
-                          ))}
-                          {!(rol.permisos ?? []).length && <span className="text-slate-400">Sin permisos</span>}
+            ) : (
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {roles.map((rol) => {
+                  const permisosRol = rol.permisos ?? [];
+                  const totalUsuarios = rol.usuarios_count ?? 0;
+                  return (
+                    <article
+                      key={rol.id_rol}
+                      className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+                    >
+                      <div>
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <h2 className="text-lg font-bold text-slate-800">{rol.nombre}</h2>
+                          <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
+                            {totalUsuarios} {totalUsuarios === 1 ? 'usuario' : 'usuarios'}
+                          </span>
                         </div>
-                      </td>
-                      <td className="px-4 py-3 space-x-2">
+                        <p className="mt-2 text-sm text-slate-600">
+                          {rol.descripcion || 'Sin descripción.'}
+                        </p>
+                        <div className="mt-4">
+                          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                            Permisos asignados ({permisosRol.length})
+                          </p>
+                          <div className="mt-2 flex flex-wrap gap-1.5">
+                            {permisosRol.length > 0 ? (
+                              permisosRol.map((permiso) => (
+                                <span
+                                  key={permiso.id_permiso}
+                                  title={permiso.descripcion || permiso.nombre}
+                                  className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 border border-blue-200"
+                                >
+                                  {permiso.nombre}
+                                </span>
+                              ))
+                            ) : (
+                              <span className="text-xs text-slate-400">Sin permisos asignados</span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-4">
                         <button
                           type="button"
-                          onClick={() => {
-                            setRolEditando(rol);
-                            setRolForm({
-                              nombre: rol.nombre ?? '',
-                              descripcion: rol.descripcion ?? '',
-                              id_permisos: (rol.permisos ?? []).map((permiso) => permiso.id_permiso),
-                            });
-                          }}
-                          className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
+                          onClick={() => abrirEditarRol(rol)}
+                          className="min-h-10 rounded-md bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
                         >
                           Editar
                         </button>
                         <button
                           type="button"
                           onClick={() => eliminarRolSeleccionado(rol)}
-                          className="rounded-md bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700"
+                          disabled={totalUsuarios > 0}
+                          title={totalUsuarios > 0 ? 'No se puede eliminar un rol con usuarios asignados' : undefined}
+                          className="min-h-10 rounded-md bg-red-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600"
                         >
                           Eliminar
                         </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
           </section>
         )}
 
+        {vista === 'rol_form' && (
+          <section className="rounded-xl bg-white p-6 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
+              <div>
+                <h2 className="text-lg font-bold text-slate-800">
+                  {rolEditando ? `Editar Rol: ${rolEditando.nombre}` : 'Crear Nuevo Rol'}
+                </h2>
+                <p className="mt-1 text-sm text-slate-600">
+                  Defina el nombre, descripción y los permisos habilitados para este rol.
+                </p>
+              </div>
+            </div>
+
+            <form onSubmit={guardarRol} className="mt-5 space-y-5">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <label className="text-sm md:col-span-2">
+                  <span className="block font-medium text-slate-700">Nombre del Rol *</span>
+                  <input
+                    required
+                    maxLength={50}
+                    value={rolForm.nombre}
+                    onChange={(evento) => setRolForm((actual) => ({ ...actual, nombre: evento.target.value }))}
+                    placeholder="Ej. Coordinador de Carrera"
+                    className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2"
+                  />
+                </label>
+                <label className="text-sm md:col-span-2">
+                  <span className="block font-medium text-slate-700">Descripción</span>
+                  <textarea
+                    rows={3}
+                    maxLength={500}
+                    value={rolForm.descripcion}
+                    onChange={(evento) => setRolForm((actual) => ({ ...actual, descripcion: evento.target.value }))}
+                    placeholder="Describa las responsabilidades de este rol"
+                    className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2"
+                  />
+                </label>
+              </div>
+
+              <fieldset className="text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <legend className="font-medium text-slate-700">
+                    Selección de Permisos * ({(rolForm.id_permisos ?? []).length} de {permisos.length})
+                  </legend>
+                  {permisos.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={alternarTodosPermisos}
+                      className="rounded-md border border-slate-300 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                    >
+                      {todosPermisosSeleccionados ? 'Limpiar' : 'Seleccionar todos'}
+                    </button>
+                  )}
+                </div>
+                <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {permisos.map((permiso) => {
+                    const marcado = (rolForm.id_permisos ?? []).includes(permiso.id_permiso);
+                    return (
+                      <label
+                        key={permiso.id_permiso}
+                        className={`flex cursor-pointer items-start gap-2 rounded-md border p-2.5 transition ${
+                          marcado
+                            ? 'border-blue-500 bg-blue-50'
+                            : 'border-slate-200 hover:bg-slate-50'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={marcado}
+                          onChange={(evento) => {
+                            const seleccionados = evento.target.checked
+                              ? [...(rolForm.id_permisos ?? []), permiso.id_permiso]
+                              : (rolForm.id_permisos ?? []).filter((id) => id !== permiso.id_permiso);
+                            setRolForm((actual) => ({ ...actual, id_permisos: seleccionados }));
+                          }}
+                          className="mt-0.5"
+                        />
+                        <span>
+                          <span className="block font-medium text-slate-800">{permiso.nombre}</span>
+                          <span className="block text-xs text-slate-500">{permiso.descripcion}</span>
+                        </span>
+                      </label>
+                    );
+                  })}
+                  {!permisos.length && <span className="text-slate-500">No hay permisos disponibles.</span>}
+                </div>
+              </fieldset>
+
+              <div className="flex flex-col gap-2 border-t border-slate-200 pt-4 sm:flex-row sm:justify-end">
+                <button
+                  type="button"
+                  onClick={cancelarFormularioRol}
+                  className="w-full min-h-11 rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 sm:w-auto"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={guardandoRol}
+                  className="w-full min-h-11 rounded-md bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
+                >
+                  {guardandoRol ? 'Guardando…' : 'Guardar Rol'}
+                </button>
+              </div>
+            </form>
+          </section>
+        )}
+
+        {vista === 'usuarios' && (
         <div className="overflow-x-auto rounded-xl bg-white shadow-sm">
           <table className="w-full min-w-[720px] text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase text-slate-500">
               <tr>
                 <th className="px-4 py-3">Nombres</th>
                 <th className="px-4 py-3">Apellidos</th>
+                <th className="px-4 py-3">Teléfono</th>
                 <th className="px-4 py-3">C.I.</th>
                 <th className="px-4 py-3">Email</th>
                 <th className="px-4 py-3">Rol</th>
@@ -518,7 +696,7 @@ export default function Usuarios() {
             <tbody className="divide-y divide-slate-100">
               {cargando && (
                 <tr>
-                  <td colSpan="7" className="px-4 py-6 text-center text-slate-500">
+                  <td colSpan="8" className="px-4 py-6 text-center text-slate-500">
                     Cargando usuarios…
                   </td>
                 </tr>
@@ -526,7 +704,7 @@ export default function Usuarios() {
 
               {!cargando && !usuarios.length && (
                 <tr>
-                  <td colSpan="7" className="px-4 py-6 text-center text-slate-500">
+                  <td colSpan="8" className="px-4 py-6 text-center text-slate-500">
                     No se encontraron usuarios.
                   </td>
                 </tr>
@@ -536,9 +714,25 @@ export default function Usuarios() {
                 <tr key={usuario.id_usuario}>
                   <td className="px-4 py-3 font-medium text-slate-800">{usuario.nombres ?? '—'}</td>
                   <td className="px-4 py-3 text-slate-600">{usuario.apellidos ?? '—'}</td>
+                  <td className="px-4 py-3 text-slate-600">{usuario.telefono || '—'}</td>
                   <td className="px-4 py-3 text-slate-600">{usuario.ci ?? '—'}</td>
                   <td className="px-4 py-3 text-slate-600">{usuario.email ?? '—'}</td>
-                  <td className="px-4 py-3 text-slate-600">{nombreRol(usuario)}</td>
+                  <td className="px-4 py-3">
+                    <div className="flex flex-wrap gap-1">
+                      {nombresRoles(usuario).map((rolNombre, idx) => (
+                        <span
+                          key={`${usuario.id_usuario}-rol-${rolNombre}`}
+                          className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                            idx === 0
+                              ? 'bg-blue-100 text-blue-700'
+                              : 'bg-indigo-50 text-indigo-700 border border-indigo-200'
+                          }`}
+                        >
+                          {rolNombre}
+                        </span>
+                      ))}
+                    </div>
+                  </td>
                   <td className="px-4 py-3">
                     <span
                       className={`rounded-full px-2 py-1 text-xs font-medium ${
@@ -574,6 +768,7 @@ export default function Usuarios() {
             </tbody>
           </table>
         </div>
+        )}
       </main>
 
       {modal.open && (
@@ -600,6 +795,12 @@ export default function Usuarios() {
               </button>
             </div>
 
+            {error && (
+              <div className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                {error}
+              </div>
+            )}
+
             <form onSubmit={guardar} className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
               <label className="text-sm">
                 <span className="block text-slate-600">Nombres *</span>
@@ -617,6 +818,17 @@ export default function Usuarios() {
                   required
                   value={form.apellidos}
                   onChange={(evento) => actualizarCampo('apellidos', evento.target.value)}
+                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2"
+                />
+              </label>
+
+              <label className="text-sm">
+                <span className="block text-slate-600">Número de celular</span>
+                <input
+                  type="tel"
+                  maxLength={20}
+                  value={form.telefono}
+                  onChange={(evento) => actualizarCampo('telefono', evento.target.value)}
                   className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2"
                 />
               </label>
@@ -657,7 +869,7 @@ export default function Usuarios() {
               </label>
 
               <label className="text-sm">
-                <span className="block text-slate-600">Rol *</span>
+                <span className="block text-slate-600">Rol principal *</span>
                 <select
                   required
                   value={form.id_rol}
@@ -672,6 +884,37 @@ export default function Usuarios() {
                   ))}
                 </select>
               </label>
+
+              {roles.filter((rol) => rol.id_rol !== form.id_rol).length > 0 && (
+                <fieldset className="text-sm md:col-span-2">
+                  <legend className="text-slate-600">
+                    Roles adicionales (opcional — une permisos mediante <code className="text-xs">usuario_rol</code>)
+                  </legend>
+                  <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {roles
+                      .filter((rol) => rol.id_rol !== form.id_rol)
+                      .map((rol) => (
+                        <label
+                          key={rol.id_rol}
+                          className="flex items-start gap-2 rounded-md border border-slate-200 p-2 hover:bg-slate-50"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={(form.roles ?? []).includes(rol.id_rol)}
+                            onChange={() => alternarRolAdicional(rol.id_rol)}
+                            className="mt-0.5"
+                          />
+                          <span>
+                            <span className="block font-medium text-slate-700">{rol.nombre}</span>
+                            {rol.descripcion && (
+                              <span className="block text-xs text-slate-500">{rol.descripcion}</span>
+                            )}
+                          </span>
+                        </label>
+                      ))}
+                  </div>
+                </fieldset>
+              )}
 
               <label className="text-sm md:col-span-2">
                 <span className="block text-slate-600">Foto de perfil</span>

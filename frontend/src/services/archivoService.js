@@ -6,13 +6,30 @@ export async function buscarExpediente(termino) {
   if (!texto) return null;
 
   const { data: global } = await api.get('/buscar', { params: { q: texto } });
-  const coincidencia = (global.resultados ?? []).find(
+  const resultados = global.resultados ?? [];
+
+  const coincidencia = resultados.find(
     (resultado) => resultado.tipo === 'EXPEDIENTE'
   );
 
   if (coincidencia) {
     const { data } = await api.get(`/expedientes/${coincidencia.id}`);
     return data.expediente;
+  }
+
+  const postulante = resultados.find(
+    (resultado) => resultado.tipo === 'POSTULANTE'
+  );
+
+  if (postulante) {
+    const ci = String(postulante.ci ?? postulante.detalle ?? '')
+      .replace(/^CI:\s*/i, '')
+      .trim();
+
+    if (ci) {
+      const { data } = await api.get(`/expedientes/buscar/${encodeURIComponent(ci)}`);
+      return data.expediente ?? null;
+    }
   }
 
   const { data } = await api.get(`/expedientes/buscar/${encodeURIComponent(texto)}`);
@@ -26,6 +43,13 @@ export async function registrarUbicacion(payload) {
 
 export async function getUbicacion(idExpediente) {
   const { data } = await api.get(`/archivo/ubicacion/${idExpediente}`);
+  return data;
+}
+
+export async function descargarEtiqueta(idExpediente) {
+  const { data } = await api.get(`/archivo/etiqueta/${idExpediente}`, {
+    responseType: 'blob',
+  });
   return data;
 }
 

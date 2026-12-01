@@ -16,6 +16,7 @@ return new class extends Migration
             $table->string('apellidos', 100);
             $table->string('ci', 20)->unique();
             $table->string('email', 150)->unique();
+            $table->string('telefono', 20)->nullable();
             $table->string('password_hash', 255);
             $table->string('foto_perfil', 255)->nullable();
             $table->boolean('activo')->default(true);

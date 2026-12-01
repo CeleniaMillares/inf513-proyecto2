@@ -23,7 +23,7 @@ class Carrera extends Model
 
     public $timestamps = false;
 
-    protected $fillable = ['nombre', 'codigo', 'tipo', 'descripcion', 'activo', 'created_at'];
+    protected $fillable = ['nombre', 'codigo', 'plan', 'tipo', 'descripcion', 'activo', 'created_at'];
 
     protected function casts(): array
     {
@@ -34,6 +34,22 @@ class Carrera extends Model
     {
         return $this->belongsToMany(Gestion::class, 'carrera_gestion', 'id_carrera', 'id_gestion', 'id_carrera', 'id_gestion')
             ->withPivot('id_carrera_gestion', 'activa', 'cupo_maximo');
+    }
+
+    public function requisitos(): BelongsToMany
+    {
+        return $this->belongsToMany(
+            Requisito::class,
+            'carrera_requisito',
+            'carrera_id',
+            'requisito_id',
+            'id_carrera',
+            'id_requisito'
+        )
+            ->withPivot('id', 'obligatorio', 'orden')
+            ->withTimestamps()
+            ->orderBy('carrera_requisito.orden')
+            ->orderBy('requisitos.nombre');
     }
 
     public function expedientes(): HasMany

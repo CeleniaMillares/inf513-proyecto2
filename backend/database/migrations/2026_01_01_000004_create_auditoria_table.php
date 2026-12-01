@@ -16,6 +16,7 @@ return new class extends Migration
             $table->string('recurso', 150)->nullable();
             $table->string('resultado', 20);
             $table->string('ip', 45);
+            $table->string('user_agent', 512)->nullable();
             $table->text('detalle')->nullable();
             $table->timestamp('created_at')->useCurrent();
 

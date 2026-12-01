@@ -1,8 +1,11 @@
 import api from './api';
 
-function construirParams({ q, page, fecha_inicio, fecha_fin, id_gestion }) {
+function construirParams({ q, accion, usuario, resultado, page, fecha_inicio, fecha_fin, id_gestion }) {
   const params = {
     q: q || undefined,
+    accion: accion || undefined,
+    usuario: usuario || undefined,
+    resultado: resultado || undefined,
     page: page || 1,
     fecha_inicio: fecha_inicio || undefined,
     fecha_fin: fecha_fin || undefined,
@@ -13,7 +16,7 @@ function construirParams({ q, page, fecha_inicio, fecha_fin, id_gestion }) {
 }
 
 export async function getAuditoria(filtros = {}) {
-  const { data } = await api.get('/auditoria', {
+  const { data } = await api.get('/admin/auditoria', {
     params: construirParams(filtros),
   });
 
@@ -27,7 +30,8 @@ export async function getAuditoria(filtros = {}) {
 
   return {
     auditoria: data.auditoria ?? paginador?.data ?? (Array.isArray(data.data) ? data.data : []),
-    paginacion: paginador,
+    resumen: data.resumen ?? null,
+    paginacion: paginador ?? data.paginacion ?? null,
   };
 }
 

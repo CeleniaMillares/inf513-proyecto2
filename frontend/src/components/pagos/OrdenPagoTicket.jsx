@@ -25,8 +25,10 @@ export default function OrdenPagoTicket({ orden }) {
           </p>
         </div>
         <div className="shrink-0 text-right">
-          <p className="text-sm font-semibold">ORDEN DE PAGO</p>
-          <p className="text-sm">{orden?.numero_orden ?? '—'}</p>
+          <p className="text-sm font-semibold">
+            ORDEN DE PAGO{orden?.etapa_orden ? ` #${orden.etapa_orden}` : ''}
+          </p>
+          <p translate="no" className="notranslate text-sm">{orden?.numero_orden ?? '—'}</p>
           <p className="text-xs text-slate-500">Fecha: {formatearFecha(orden?.created_at)}</p>
         </div>
       </header>
@@ -39,15 +41,21 @@ export default function OrdenPagoTicket({ orden }) {
           <p className="mt-2 text-sm">
             Nombre: {postulante ? `${postulante.nombres} ${postulante.apellidos}` : '—'}
           </p>
-          <p className="text-sm">C.I.: {postulante?.ci ?? '—'}</p>
-          <p className="text-sm">Expediente: {orden?.expediente?.codigo_expediente ?? '—'}</p>
+          <p className="text-sm">C.I.: <span translate="no" className="notranslate">{postulante?.ci ?? '—'}</span></p>
+          <p className="text-sm">Expediente: <span translate="no" className="notranslate">{orden?.expediente?.codigo_expediente ?? '—'}</span></p>
           <p className="text-sm">Carrera: {orden?.expediente?.carrera?.nombre ?? '—'}</p>
         </div>
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
             Datos de la orden
           </p>
-          <p className="mt-2 text-sm">Número: {orden?.numero_orden ?? '—'}</p>
+          <p className="mt-2 text-sm">Número: <span translate="no" className="notranslate">{orden?.numero_orden ?? '—'}</span></p>
+          <p className="text-sm">Modalidad: {orden?.modalidad_label ?? 'Semestralizada'}</p>
+          {orden?.numero_registro && (
+            <p className="text-sm">
+              N° de Registro: <span translate="no" className="notranslate font-medium">{orden.numero_registro}</span>
+            </p>
+          )}
           <p className="text-sm">Estado: {orden?.estado ?? '—'}</p>
           <p className="text-sm">Gestión presencial: pago en ventanilla</p>
         </div>
