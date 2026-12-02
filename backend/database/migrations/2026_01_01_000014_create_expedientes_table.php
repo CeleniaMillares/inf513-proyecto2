@@ -14,7 +14,6 @@ return new class extends Migration
             $table->uuid('id_postulante');
             $table->uuid('id_carrera');
             $table->uuid('id_gestion');
-            $table->uuid('id_tipo_tramite');
             $table->json('requisitos_snapshot')->nullable();
             $table->string('codigo_expediente', 30)->unique();
             $table->string('codigo_preregistro', 30)->unique()->nullable();
@@ -27,7 +26,6 @@ return new class extends Migration
             $table->foreign('id_postulante')->references('id_postulante')->on('postulantes')->onDelete('restrict');
             $table->foreign('id_carrera')->references('id_carrera')->on('carreras')->onDelete('restrict');
             $table->foreign('id_gestion')->references('id_gestion')->on('gestiones')->onDelete('restrict');
-            $table->foreign('id_tipo_tramite')->references('id_tipo_tramite')->on('tipos_tramite')->onDelete('restrict');
             $table->foreign('id_usuario_cierre')->references('id_usuario')->on('usuarios')->onDelete('set null');
         });
 

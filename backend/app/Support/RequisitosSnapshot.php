@@ -6,7 +6,6 @@ use App\Models\Carrera;
 use App\Models\DocumentoRecibido;
 use App\Models\Expediente;
 use App\Models\Requisito;
-use App\Models\TipoTramite;
 use Illuminate\Support\Collection;
 
 class RequisitosSnapshot
@@ -20,14 +19,6 @@ class RequisitosSnapshot
     ];
 
     public const REQUISITOS_GENERALES_EXCLUIDOS_REGEX = '/folder\s+amarillo|boleta\s+de\s+pago|pago\s+de\s+matr[ií]cula|comprobante.*matr[ií]cula/iu';
-
-    public static function tipoTramiteOficial(): ?TipoTramite
-    {
-        return TipoTramite::where('activo', true)
-            ->orderByRaw("CASE WHEN nombre ILIKE '%Ingreso Libre%' THEN 0 ELSE 1 END")
-            ->orderBy('nombre')
-            ->first();
-    }
 
     public static function esMedicina(?Carrera $carrera): bool
     {
@@ -44,32 +35,7 @@ class RequisitosSnapshot
         return (bool) preg_match(self::REQUISITOS_GENERALES_EXCLUIDOS_REGEX, trim($nombre));
     }
 
-    public static function desdeTipo(TipoTramite $tipo): array
-    {
-        return $tipo->requisitos()
-            ->where('requisitos.activo', true)
-            ->orderBy('requisitos.nombre')
-            ->get([
-                'requisitos.id_requisito',
-                'requisitos.nombre',
-                'requisitos.descripcion',
-                'requisitos.obligatorio',
-                'requisitos.activo',
-            ])
-            ->filter(fn ($requisito) => ! self::esExcluido((string) $requisito->nombre)
-                && ! in_array((string) $requisito->nombre, self::REQUISITOS_MEDICINA, true))
-            ->map(fn ($requisito) => [
-                'id_requisito' => (string) $requisito->id_requisito,
-                'nombre' => (string) $requisito->nombre,
-                'descripcion' => $requisito->descripcion,
-                'obligatorio' => (bool) $requisito->obligatorio,
-                'activo' => (bool) $requisito->activo,
-            ])
-            ->values()
-            ->all();
-    }
-
-    public static function paraCarrera(?Carrera $carrera, ?TipoTramite $tipoFallback = null): array
+    public static function paraCarrera(?Carrera $carrera): array
     {
         if ($carrera) {
             $vinculados = $carrera->requisitos()
@@ -118,14 +84,6 @@ class RequisitosSnapshot
             ])->all();
         }
 
-        $tipo = $tipoFallback ?? self::tipoTramiteOficial();
-        if ($tipo) {
-            $desdeTipo = self::desdeTipo($tipo);
-            if ($desdeTipo !== []) {
-                return $desdeTipo;
-            }
-        }
-
         return Requisito::where('activo', true)
             ->orderBy('nombre')
             ->get([
@@ -149,21 +107,16 @@ class RequisitosSnapshot
             ->all();
     }
 
-    public static function paraCarreraYTipo(?Carrera $carrera, ?TipoTramite $tipo = null): array
-    {
-        return self::paraCarrera($carrera, $tipo);
-    }
-
     public static function congelar(Expediente $expediente): void
     {
         if (is_array($expediente->requisitos_snapshot)) {
             return;
         }
 
-        $expediente->loadMissing(['tipoTramite', 'carrera']);
+        $expediente->loadMissing('carrera');
 
         $expediente->update([
-            'requisitos_snapshot' => self::paraCarreraYTipo($expediente->carrera, $expediente->tipoTramite),
+            'requisitos_snapshot' => self::paraCarrera($expediente->carrera),
         ]);
     }
 
@@ -181,9 +134,9 @@ class RequisitosSnapshot
             ])->filter(fn ($requisito) => $requisito['id_requisito'] !== '' && $requisito['activo']);
         }
 
-        $expediente->loadMissing(['tipoTramite', 'carrera']);
+        $expediente->loadMissing('carrera');
 
-        return collect(self::paraCarreraYTipo($expediente->carrera, $expediente->tipoTramite));
+        return collect(self::paraCarrera($expediente->carrera));
     }
 
     public static function sincronizarDocumentos(Expediente $expediente): void

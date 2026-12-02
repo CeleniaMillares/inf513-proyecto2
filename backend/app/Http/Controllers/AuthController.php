@@ -20,7 +20,7 @@ class AuthController extends Controller
             'password.required' => 'La contraseña es obligatoria.',
         ]);
 
-        $usuario = Usuario::with(['rol.permisos', 'roles.permisos', 'preferencia'])
+        $usuario = Usuario::with(['rol.permisos', 'preferencia'])
             ->where('ci', $credenciales['ci'])
             ->first();
 
@@ -87,7 +87,7 @@ class AuthController extends Controller
             return response()->json(['mensaje' => 'No autenticado.'], 401);
         }
 
-        $usuario->loadMissing(['rol.permisos', 'roles.permisos', 'preferencia']);
+        $usuario->loadMissing(['rol.permisos', 'preferencia']);
         $roles = $usuario->todosLosRoles();
         $permisos = $usuario->nombresPermisos();
         $usuario->setAttribute('permisos', $permisos);

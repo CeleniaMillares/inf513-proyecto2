@@ -9,7 +9,6 @@ use App\Models\Expediente;
 use App\Models\Formulario;
 use App\Models\Gestion;
 use App\Models\Postulante;
-use App\Models\TipoTramite;
 use App\Support\ArchivoFisicoSugerencia;
 use App\Support\CodigoGenerador;
 use App\Support\EstadoExpediente;
@@ -35,7 +34,6 @@ class ExpedienteController extends Controller
             'postulante',
             'carrera',
             'gestion',
-            'tipoTramite.requisitos',
             'formulario',
             'documentos.requisito',
             'ubicacion',
@@ -235,7 +233,6 @@ class ExpedienteController extends Controller
                 ->orderByDesc('fecha_inicio')
                 ->orderByDesc('created_at')
                 ->get(['id_gestion', 'nombre', 'tipo', 'fecha_inicio', 'fecha_fin']),
-            'tipos_tramite' => TipoTramite::where('activo', true)->orderBy('nombre')->get(['id_tipo_tramite', 'nombre']),
         ]);
     }
 
@@ -251,7 +248,6 @@ class ExpedienteController extends Controller
             'colegio_procedencia' => ['nullable', 'string', 'max:150'],
             'id_carrera' => ['required_without:id_expediente', 'uuid', 'exists:carreras,id_carrera'],
             'id_gestion' => ['nullable', 'uuid', 'exists:gestiones,id_gestion'],
-            'id_tipo_tramite' => ['nullable', 'uuid', 'exists:tipos_tramite,id_tipo_tramite'],
             'datos_formulario' => ['nullable', 'array'],
             'asignar_gabinete' => ['nullable', 'boolean'],
             'gabinete' => ['nullable', 'string', 'max:100'],
@@ -294,13 +290,11 @@ class ExpedienteController extends Controller
 
         $expediente = DB::transaction(function () use ($validated, $usuario, $ip, $debeAsignarGabinete, $datosGabinete) {
             if (! empty($validated['id_expediente'])) {
-                $expediente = Expediente::with('tipoTramite.requisitos')
+                $expediente = Expediente::with('carrera')
                     ->lockForUpdate()
                     ->findOrFail($validated['id_expediente']);
 
                 $expediente->verificarNoCerrado();
-
-                Carrera::validarCupo($expediente->id_carrera, $expediente->id_gestion);
 
                 $estadoAnterior = $expediente->estado;
                 $postulante = $expediente->postulante;
@@ -368,13 +362,6 @@ class ExpedienteController extends Controller
                 throw ValidationException::withMessages(['id_gestion' => 'No hay una gestión académica activa configurada para esta carrera.']);
             }
 
-            $tipoTramite = ! empty($validated['id_tipo_tramite'])
-                ? TipoTramite::where('id_tipo_tramite', $validated['id_tipo_tramite'])->where('activo', true)->first()
-                : RequisitosSnapshot::tipoTramiteOficial();
-            if (! $tipoTramite) {
-                throw ValidationException::withMessages(['id_tipo_tramite' => 'No hay un trámite oficial de Ingreso Libre activo configurado.']);
-            }
-
             $codigoExpediente = $this->generarCodigoExpediente();
 
             $existeEnGestion = Expediente::whereHas('postulante', fn ($q) => $q->where('ci', $validated['ci']))
@@ -407,13 +394,10 @@ class ExpedienteController extends Controller
                 ]);
             }
 
-            Carrera::validarCupo($validated['id_carrera'], $gestion->id_gestion);
-
             $expediente = Expediente::create([
                 'id_postulante' => $postulante->id_postulante,
                 'id_carrera' => $validated['id_carrera'],
                 'id_gestion' => $gestion->id_gestion,
-                'id_tipo_tramite' => $tipoTramite->id_tipo_tramite,
                 'codigo_expediente' => $codigoExpediente,
                 'codigo_preregistro' => null,
                 'origen' => 'VENTANILLA',
@@ -424,7 +408,6 @@ class ExpedienteController extends Controller
             $expediente->loadMissing(['postulante', 'carrera', 'gestion']);
             $this->guardarFicha($expediente, $validated['datos_formulario'] ?? []);
 
-            $expediente->load('tipoTramite.requisitos');
             RequisitosSnapshot::congelar($expediente);
             RequisitosSnapshot::sincronizarDocumentos($expediente);
 
@@ -448,7 +431,6 @@ class ExpedienteController extends Controller
             'postulante',
             'carrera',
             'gestion',
-            'tipoTramite',
             'formulario',
             'documentos.requisito',
             'ubicacion',
@@ -476,7 +458,6 @@ class ExpedienteController extends Controller
             'postulante',
             'carrera',
             'gestion',
-            'tipoTramite',
             'formulario',
             'documentos.requisito',
             'documentos.validador',
@@ -520,7 +501,6 @@ class ExpedienteController extends Controller
             'postulante',
             'carrera',
             'gestion',
-            'tipoTramite',
             'formulario',
             'documentos.validador',
             'ordenesPago.detalles.concepto',

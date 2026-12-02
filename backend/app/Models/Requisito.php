@@ -40,10 +40,4 @@ class Requisito extends Model
             ->withPivot('id', 'obligatorio', 'orden')
             ->withTimestamps();
     }
-
-    public function tiposTramite(): BelongsToMany
-    {
-        return $this->belongsToMany(TipoTramite::class, 'tramite_requisito', 'id_requisito', 'id_tipo_tramite', 'id_requisito', 'id_tipo_tramite')
-            ->withPivot('id_tramite_requisito');
-    }
 }

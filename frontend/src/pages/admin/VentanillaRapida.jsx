@@ -30,7 +30,6 @@ const directoInicial = {
   colegio_procedencia: '',
   id_carrera: '',
   id_gestion: '',
-  id_tipo_tramite: '',
 };
 
 const ARCHIVO_INICIAL = {
@@ -220,7 +219,7 @@ export default function VentanillaRapida() {
   const [noEncontrado, setNoEncontrado] = useState(false);
   const [mostrarRegistroDirecto, setMostrarRegistroDirecto] = useState(false);
   const [cargandoCatalogo, setCargandoCatalogo] = useState(false);
-  const [catalogo, setCatalogo] = useState({ carreras: [], gestiones: [], tipos_tramite: [] });
+  const [catalogo, setCatalogo] = useState({ carreras: [], gestiones: [] });
   const [formDirecto, setFormDirecto] = useState(directoInicial);
   const [fichaDirecta, setFichaDirecta] = useState(() => crearFichaInicial());
   const [archivoConfirmar, setArchivoConfirmar] = useState(ARCHIVO_INICIAL);
@@ -408,18 +407,13 @@ export default function VentanillaRapida() {
       const opciones = await getOpcionesVentanilla();
       const carreras = opciones.carreras ?? [];
       const gestiones = opciones.gestiones ?? [];
-      const tiposTramite = opciones.tipos_tramite ?? [];
       setCatalogo({
         carreras,
         gestiones,
-        tipos_tramite: tiposTramite,
       });
-      const tramiteOficial =
-        tiposTramite.find((t) => /ingreso\s+libre/i.test(t.nombre ?? '')) || tiposTramite[0];
       setFormDirecto((actual) => ({
         ...actual,
         id_gestion: actual.id_gestion || gestiones[0]?.id_gestion || '',
-        id_tipo_tramite: actual.id_tipo_tramite || tramiteOficial?.id_tipo_tramite || '',
       }));
     } catch (err) {
       setError(extraerErrorBackend(err, 'No se pudo cargar el catálogo para registro en ventanilla.'));
@@ -527,7 +521,6 @@ export default function VentanillaRapida() {
         colegio_procedencia: formDirecto.colegio_procedencia.trim() || null,
         id_carrera: formDirecto.id_carrera,
         id_gestion: formDirecto.id_gestion,
-        id_tipo_tramite: formDirecto.id_tipo_tramite,
         datos_formulario: datosFormulario,
         asignar_gabinete: Boolean(archivoDirecto.asignar_gabinete),
         gabinete: archivoDirecto.gabinete.trim() || null,
@@ -691,9 +684,6 @@ export default function VentanillaRapida() {
 
           {error && (
             <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-              {error.includes('cupo máximo') && (
-                <strong className="mb-1 block font-semibold">Cupo lleno</strong>
-              )}
               <p>{error}</p>
               {noEncontrado && !mostrarRegistroDirecto && (
                 <div className="mt-3">
@@ -960,10 +950,7 @@ export default function VentanillaRapida() {
                     </select>
                   </label>
                   <div className="md:col-span-2 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-sm text-blue-900">
-                    <span className="font-semibold">Trámite oficial:</span>{' '}
-                    {catalogo.tipos_tramite.find((t) => t.id_tipo_tramite === formDirecto.id_tipo_tramite)?.nombre ||
-                      catalogo.tipos_tramite[0]?.nombre ||
-                      'Trámite Oficial de Ingreso Libre'}
+                    <span className="font-semibold">Trámite oficial:</span> Trámite Oficial de Ingreso Libre
                   </div>
 
                   {formDirecto.id_carrera && (
@@ -1142,7 +1129,7 @@ export default function VentanillaRapida() {
                   <span className="font-medium">Gestión:</span> {expediente.gestion?.nombre}
                 </p>
                 <p className="text-sm">
-                  <span className="font-medium">Tipo trámite:</span> {expediente.tipoTramite?.nombre}
+                  <span className="font-medium">Tipo trámite:</span> Trámite Oficial de Ingreso Libre
                 </p>
                 <p className="text-sm">
                   <span className="font-medium">Estado:</span>{' '}

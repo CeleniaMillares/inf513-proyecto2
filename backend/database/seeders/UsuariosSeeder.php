@@ -32,8 +32,6 @@ class UsuariosSeeder extends Seeder
                 'activo' => true,
             ]);
             $usuario->save();
-
-            $usuario->roles()->sync([$rol->id_rol]);
         }
     }
 }

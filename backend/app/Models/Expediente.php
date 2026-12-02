@@ -26,7 +26,7 @@ class Expediente extends Model
     public $timestamps = false;
 
     protected $fillable = [
-        'id_postulante', 'id_carrera', 'id_gestion', 'id_tipo_tramite',
+        'id_postulante', 'id_carrera', 'id_gestion',
         'requisitos_snapshot', 'codigo_expediente', 'codigo_preregistro', 'origen',
         'estado', 'fecha_registro', 'id_usuario_cierre', 'fecha_cierre',
     ];
@@ -53,11 +53,6 @@ class Expediente extends Model
     public function gestion(): BelongsTo
     {
         return $this->belongsTo(Gestion::class, 'id_gestion', 'id_gestion');
-    }
-
-    public function tipoTramite(): BelongsTo
-    {
-        return $this->belongsTo(TipoTramite::class, 'id_tipo_tramite', 'id_tipo_tramite');
     }
 
     public function formulario(): HasOne

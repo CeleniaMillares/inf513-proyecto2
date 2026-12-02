@@ -49,7 +49,6 @@ const formularioVacio = {
   colegio_procedencia: '',
   id_carrera: '',
   id_gestion: '',
-  id_tipo_tramite: '',
 };
 
 export default function Expedientes() {
@@ -63,7 +62,7 @@ export default function Expedientes() {
   const [terminoAplicado, setTerminoAplicado] = useState('');
   const [expedientes, setExpedientes] = useState([]);
   const [modoLista, setModoLista] = useState('recientes');
-  const [catalogo, setCatalogo] = useState({ carreras: [], gestiones: [], tipos_tramite: [] });
+  const [catalogo, setCatalogo] = useState({ carreras: [], gestiones: [] });
   const [gestionesExport, setGestionesExport] = useState([]);
   const [carrerasExport, setCarrerasExport] = useState([]);
   const [cargando, setCargando] = useState(true);
@@ -103,7 +102,6 @@ export default function Expedientes() {
       setCatalogo({
         carreras: opciones.carreras ?? [],
         gestiones: opciones.gestiones ?? [],
-        tipos_tramite: opciones.tipos_tramite ?? [],
       });
     } catch (err) {
       setError(mensajeBackend(err, 'No se pudo cargar el catálogo de ventanilla.'));
@@ -139,13 +137,7 @@ export default function Expedientes() {
   };
 
   const abrirNuevo = () => {
-    const tramiteOficial =
-      catalogo.tipos_tramite.find((t) => /ingreso\s+libre/i.test(t.nombre ?? '')) ||
-      catalogo.tipos_tramite[0];
-    setForm({
-      ...formularioVacio,
-      id_tipo_tramite: tramiteOficial?.id_tipo_tramite ?? '',
-    });
+    setForm(formularioVacio);
     setModalAbierto(true);
     setError('');
     setMensaje('');
@@ -209,7 +201,6 @@ export default function Expedientes() {
         colegio_procedencia: form.colegio_procedencia || null,
         id_carrera: form.id_carrera,
         id_gestion: form.id_gestion,
-        id_tipo_tramite: form.id_tipo_tramite,
       });
 
       setMensaje('Expediente generado correctamente.');
@@ -598,10 +589,7 @@ export default function Expedientes() {
                 </select>
               </label>
               <div className="text-sm md:col-span-2 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-blue-900">
-                <span className="font-semibold">Trámite oficial:</span>{' '}
-                {catalogo.tipos_tramite.find((t) => t.id_tipo_tramite === form.id_tipo_tramite)?.nombre ||
-                  catalogo.tipos_tramite[0]?.nombre ||
-                  'Trámite Oficial de Ingreso Libre'}
+                <span className="font-semibold">Trámite oficial:</span> Trámite Oficial de Ingreso Libre
               </div>
 
               <div className="flex flex-col gap-2 sm:flex-row sm:justify-end md:col-span-2">

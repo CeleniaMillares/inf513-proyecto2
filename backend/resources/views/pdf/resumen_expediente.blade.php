@@ -54,7 +54,7 @@
             </tr>
             <tr>
                 <th>Trámite</th>
-                <td>{{ $expediente->tipoTramite?->nombre ?? '—' }}</td>
+                <td>Trámite Oficial de Ingreso Libre</td>
             </tr>
             <tr>
                 <th>Estado</th>

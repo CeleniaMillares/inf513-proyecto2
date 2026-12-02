@@ -24,10 +24,9 @@ class RoleMiddleware
             ->filter()
             ->values();
 
-        $usuario->loadMissing(['roles', 'rol']);
+        $usuario->loadMissing('rol');
 
-        $nombresUsuario = $usuario->roles->pluck('nombre')
-            ->push($usuario->rol?->nombre)
+        $nombresUsuario = collect([$usuario->rol?->nombre])
             ->filter()
             ->map(fn ($nombre) => mb_strtolower($nombre));
 

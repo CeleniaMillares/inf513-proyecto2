@@ -35,7 +35,7 @@ class SeguimientoController extends Controller
 
     public function estadoExpediente(Request $request, string $id_expediente): JsonResponse
     {
-        $expediente = Expediente::with('postulante', 'tipoTramite.requisitos')
+        $expediente = Expediente::with('postulante', 'carrera')
             ->findOrFail($id_expediente);
 
         $evaluacion = $this->evaluar($expediente);
@@ -74,7 +74,7 @@ class SeguimientoController extends Controller
     public function cerrarExpediente(Request $request, string $id_expediente): JsonResponse
     {
         $expediente = DB::transaction(function () use ($id_expediente, $request): Expediente {
-            $expediente = Expediente::with('tipoTramite.requisitos')
+            $expediente = Expediente::with('carrera')
                 ->whereKey($id_expediente)
                 ->lockForUpdate()
                 ->firstOrFail();

@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\Auditoria;
 use App\Models\Carrera;
-use App\Models\Gestion;
 use App\Support\RequisitosSnapshot;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
@@ -27,21 +26,15 @@ class CarreraController extends Controller
 
     private function listar(bool $soloActivos): JsonResponse
     {
-        $gestion = $this->gestionActiva();
         $query = Carrera::query();
 
         if ($soloActivos) {
             $query->where('activo', true);
         }
 
-        $carreras = $query->orderBy('nombre')->get()->map(function (Carrera $carrera) use ($gestion) {
+        $carreras = $query->orderBy('nombre')->get()->map(function (Carrera $carrera) {
             return array_merge(
                 $carrera->toArray(),
-                $gestion ? $carrera->cuposPara($gestion) : [
-                    'cupo_maximo' => null,
-                    'cupos_ocupados' => 0,
-                    'cupos_disponibles' => null,
-                ],
                 [
                     'requisitos' => RequisitosSnapshot::paraCarrera($carrera),
                 ]
@@ -169,7 +162,6 @@ class CarreraController extends Controller
             'tipo' => ['required', Rule::in(['ANUAL', 'SEMESTRAL'])],
             'descripcion' => ['nullable', 'string', 'max:1000'],
             'activo' => ['nullable', 'boolean'],
-            'cupo_maximo' => ['nullable', 'integer', 'min:1', 'max:10000'],
         ], $this->mensajes());
 
         $carrera = DB::transaction(function () use ($validated, $request): Carrera {
@@ -182,25 +174,6 @@ class CarreraController extends Controller
                 'activo' => $validated['activo'] ?? true,
                 'created_at' => now(),
             ]);
-
-            if (($validated['cupo_maximo'] ?? null) !== null) {
-                $gestion = $this->gestionActiva();
-                if (! $gestion) {
-                    throw new HttpResponseException(response()->json([
-                        'mensaje' => 'No hay un periodo académico activo para asignar el cupo.',
-                        'errors' => [
-                            'cupo_maximo' => ['No hay un periodo académico activo para asignar el cupo.'],
-                        ],
-                    ], 422));
-                }
-
-                $gestion->carreras()->syncWithoutDetaching([
-                    $carrera->id_carrera => [
-                        'activa' => true,
-                        'cupo_maximo' => $validated['cupo_maximo'],
-                    ],
-                ]);
-            }
 
             Auditoria::registrar(
                 'CREAR_CARRERA',
@@ -221,7 +194,7 @@ class CarreraController extends Controller
 
     public function show(Carrera $carrera): JsonResponse
     {
-        return response()->json(['carrera' => $carrera->load('gestiones')]);
+        return response()->json(['carrera' => $carrera->load('requisitos')]);
     }
 
     public function update(Request $request, Carrera $carrera): JsonResponse
@@ -266,36 +239,10 @@ class CarreraController extends Controller
             'tipo' => ['sometimes', 'required', Rule::in(['ANUAL', 'SEMESTRAL'])],
             'descripcion' => ['nullable', 'string', 'max:1000'],
             'activo' => ['nullable', 'boolean'],
-            'cupo_maximo' => ['nullable', 'integer', 'min:1', 'max:10000'],
         ], $this->mensajes());
 
-        $cupoMaximo = $validated['cupo_maximo'] ?? null;
-        unset($validated['cupo_maximo']);
-
-        DB::transaction(function () use ($request, $carrera, $validated, $cupoMaximo): void {
+        DB::transaction(function () use ($request, $carrera, $validated): void {
             $carrera->update($validated);
-
-            if ($request->has('cupo_maximo')) {
-                $gestion = $this->gestionActiva();
-
-                if ($cupoMaximo !== null && ! $gestion) {
-                    throw new HttpResponseException(response()->json([
-                        'mensaje' => 'No hay un periodo académico activo para asignar el cupo.',
-                        'errors' => [
-                            'cupo_maximo' => ['No hay un periodo académico activo para asignar el cupo.'],
-                        ],
-                    ], 422));
-                }
-
-                if ($gestion) {
-                    $gestion->carreras()->syncWithoutDetaching([
-                        $carrera->id_carrera => [
-                            'activa' => true,
-                            'cupo_maximo' => $cupoMaximo,
-                        ],
-                    ]);
-                }
-            }
 
             Auditoria::registrar(
                 'ACTUALIZAR_CARRERA',
@@ -327,21 +274,12 @@ class CarreraController extends Controller
         return response()->json(['mensaje' => 'Carrera desactivada correctamente.']);
     }
 
-    private function gestionActiva(): ?Gestion
-    {
-        return Gestion::where('activa', true)->orderByDesc('created_at')->first();
-    }
-
     private function serializar(Carrera $carrera): array
     {
-        $gestion = $this->gestionActiva();
-
         return array_merge(
             $carrera->toArray(),
-            $gestion ? $carrera->cuposPara($gestion) : [
-                'cupo_maximo' => null,
-                'cupos_ocupados' => 0,
-                'cupos_disponibles' => null,
+            [
+                'requisitos' => RequisitosSnapshot::paraCarrera($carrera),
             ]
         );
     }
@@ -366,9 +304,6 @@ class CarreraController extends Controller
             'descripcion.string' => 'La descripción debe ser texto.',
             'descripcion.max' => 'La descripción no puede superar los 1000 caracteres.',
             'activo.boolean' => 'El estado activo debe ser verdadero o falso.',
-            'cupo_maximo.integer' => 'El cupo máximo debe ser un número entero.',
-            'cupo_maximo.min' => 'El cupo máximo debe ser al menos 1.',
-            'cupo_maximo.max' => 'El cupo máximo no puede superar 10000.',
         ];
     }
 }

@@ -20,7 +20,6 @@ use App\Http\Controllers\ReporteController;
 use App\Http\Controllers\RequisitoController;
 use App\Http\Controllers\RolController;
 use App\Http\Controllers\SeguimientoController;
-use App\Http\Controllers\TipoTramiteController;
 use App\Http\Controllers\UsuarioController;
 use App\Http\Controllers\VisitaController;
 use Illuminate\Support\Facades\Route;
@@ -31,7 +30,6 @@ Route::post('/visitas/registrar', [VisitaController::class, 'registrar']);
 Route::prefix('catalogo')->group(function () {
     Route::get('/carreras', [CarreraController::class, 'indexPublic']);
     Route::get('/gestiones', [GestionController::class, 'indexPublic']);
-    Route::get('/tipos-tramite', [TipoTramiteController::class, 'indexPublic']);
     Route::get('/requisitos', [RequisitoController::class, 'indexPublic']);
 });
 
@@ -130,8 +128,6 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/carreras/{carrera}', [CarreraController::class, 'show']);
         Route::get('/gestiones', [GestionController::class, 'index']);
         Route::get('/gestiones/{gestion}', [GestionController::class, 'show']);
-        Route::get('/tipos-tramite', [TipoTramiteController::class, 'index']);
-        Route::get('/tipos-tramite/{tipos_tramite}', [TipoTramiteController::class, 'show']);
         Route::get('/requisitos', [RequisitoController::class, 'index']);
         Route::get('/requisitos/{requisito}', [RequisitoController::class, 'show']);
         Route::get('/admin/requisitos', [RequisitoController::class, 'index']);
@@ -143,7 +139,6 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::middleware('permiso:gestionar_catalogo')->group(function () {
         Route::apiResource('carreras', CarreraController::class)->except(['index', 'show']);
         Route::apiResource('gestiones', GestionController::class)->except(['index', 'show']);
-        Route::apiResource('tipos-tramite', TipoTramiteController::class)->except(['index', 'show']);
         Route::apiResource('requisitos', RequisitoController::class)->except(['index', 'show']);
         Route::post('/admin/requisitos', [RequisitoController::class, 'store']);
         Route::put('/admin/requisitos/{requisito}', [RequisitoController::class, 'update']);

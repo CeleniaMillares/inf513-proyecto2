@@ -4,7 +4,6 @@ import {
   getCarreras,
   getGestiones,
   getRequisitosPorCarrera,
-  getTiposTramite,
 } from '../../services/catalogoService';
 import FichaPostulanteForm, {
   crearFichaInicial,
@@ -122,7 +121,6 @@ export default function PreRegistro() {
   const [paso, setPaso] = useState(1);
   const [carreras, setCarreras] = useState([]);
   const [gestiones, setGestiones] = useState([]);
-  const [tipos, setTipos] = useState([]);
   const [requisitosCarrera, setRequisitosCarrera] = useState([]);
   const [avisoFisico, setAvisoFisico] = useState(
     'Todos los requisitos físicos deben entregarse dentro de un folder amarillo en Ventanilla de la FICH.'
@@ -145,34 +143,27 @@ export default function PreRegistro() {
     colegio_procedencia: '',
     id_carrera: carreraSeleccionada,
     id_gestion: '',
-    id_tipo_tramite: '',
   });
 
   useEffect(() => {
     let activo = true;
     (async () => {
       try {
-        const [carrerasData, gestionesData, tiposData] = await Promise.all([
+        const [carrerasData, gestionesData] = await Promise.all([
           getCarreras(),
           getGestiones(),
-          getTiposTramite(),
         ]);
         if (!activo) return;
         const listaCarreras = carrerasData ?? [];
         const listaGestiones = (gestionesData ?? []).filter((gestion) => gestion.activa);
-        const listaTipos = (tiposData ?? []).filter((tipo) => tipo.activo);
         const carrera = listaCarreras.find((item) => item.id_carrera === carreraSeleccionada);
         const gestionActiva = seleccionarGestionParaCarrera(listaGestiones, carrera);
-        const tramiteOficial =
-          listaTipos.find((t) => /ingreso\s+libre/i.test(t.nombre ?? '')) ?? listaTipos[0];
         setCarreras(listaCarreras);
         setGestiones(listaGestiones);
-        setTipos(listaTipos);
         setForm((actual) => ({
           ...actual,
           id_carrera: carrera?.id_carrera ?? '',
           id_gestion: gestionActiva?.id_gestion ?? '',
-          id_tipo_tramite: tramiteOficial?.id_tipo_tramite ?? '',
         }));
         if (carrera) {
           setDatosFormulario((actual) => ({
@@ -229,7 +220,6 @@ export default function PreRegistro() {
 
   const carreraActual = carreras.find((carrera) => carrera.id_carrera === form.id_carrera);
   const gestionActual = gestiones.find((gestion) => gestion.id_gestion === form.id_gestion);
-  const tramiteActual = tipos.find((tipo) => tipo.id_tipo_tramite === form.id_tipo_tramite) ?? tipos[0];
   const esMedicina = Boolean(
     carreraActual &&
       (String(carreraActual.codigo ?? '').trim() === '129' ||
@@ -243,12 +233,8 @@ export default function PreRegistro() {
     if (Array.isArray(listaCarrera) && listaCarrera.length > 0) {
       return listaCarrera.filter((requisito) => requisito.activo !== false);
     }
-    const regexExcluidos = /folder\s+amarillo|boleta\s+de\s+pago|pago\s+de\s+matr[ií]cula|comprobante.*matr[ií]cula/iu;
-    return (tramiteActual?.requisitos ?? []).filter(
-      (requisito) =>
-        requisito.activo !== false && !regexExcluidos.test(String(requisito.nombre ?? ''))
-    );
-  }, [requisitosCarrera, carreraActual, tramiteActual]);
+    return [];
+  }, [requisitosCarrera, carreraActual]);
   const requisitosObligatoriosFaltantes = requisitos
     .filter((requisito) => requisito.obligatorio && !archivos[requisito.id_requisito])
     .map((requisito) => requisito.nombre);
@@ -293,11 +279,6 @@ export default function PreRegistro() {
         lugar_provincia_estudiar: actual.carrera?.lugar_provincia_estudiar || 'Camiri',
       },
     }));
-  };
-
-  const cambiarTramite = (idTipoTramite) => {
-    setForm((actual) => ({ ...actual, id_tipo_tramite: idTipoTramite }));
-    setArchivos({});
   };
 
   const validarSeccion = (numero) => {
@@ -598,12 +579,9 @@ export default function PreRegistro() {
                   section={paso}
                   carreras={carreras}
                   gestiones={gestiones}
-                  tipos={tipos}
                   idCarrera={form.id_carrera}
                   idGestion={form.id_gestion}
-                  idTipoTramite={form.id_tipo_tramite}
                   onCareerChange={cambiarCarrera}
-                  onTipoTramiteChange={cambiarTramite}
                   carreraPreseleccionada={carreraPreseleccionada}
                 />
               )}
@@ -617,7 +595,7 @@ export default function PreRegistro() {
                       <p><span className="font-medium">C.I. / Pasaporte:</span> <span translate="no" className="notranslate">{form.ci}</span></p>
                       <p><span className="font-medium">Carrera:</span> {carreraActual?.nombre ?? '—'}</p>
                       <p><span className="font-medium">Gestión:</span> {gestionActual?.nombre ?? '—'}</p>
-                      <p className="md:col-span-2"><span className="font-medium">Trámite oficial:</span> {tramiteActual?.nombre ?? 'Trámite Oficial de Ingreso Libre'}</p>
+                      <p className="md:col-span-2"><span className="font-medium">Trámite oficial:</span> Trámite Oficial de Ingreso Libre</p>
                     </div>
                   </div>
 

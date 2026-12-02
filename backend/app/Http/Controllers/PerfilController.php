@@ -19,7 +19,7 @@ class PerfilController extends Controller
             return response()->json(['mensaje' => 'No autenticado.'], 401);
         }
 
-        $usuario->loadMissing(['rol.permisos', 'roles.permisos', 'preferencia']);
+        $usuario->loadMissing(['rol.permisos', 'preferencia']);
         $roles = $usuario->todosLosRoles();
         $permisos = $usuario->nombresPermisos();
         $usuario->setAttribute('permisos', $permisos);
@@ -74,7 +74,7 @@ class PerfilController extends Controller
         }
 
         $usuario->save();
-        $usuario->load(['rol.permisos', 'roles.permisos', 'preferencia']);
+        $usuario->load(['rol.permisos', 'preferencia']);
 
         Auditoria::registrar(
             'ACTUALIZAR_PERFIL',

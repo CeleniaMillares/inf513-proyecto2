@@ -146,12 +146,9 @@ export default function FichaPostulanteForm({
   section = null,
   carreras = [],
   gestiones = [],
-  tipos = [],
   idCarrera = '',
   idGestion = '',
-  idTipoTramite = '',
   onCareerChange,
-  onTipoTramiteChange,
   carreraPreseleccionada = false,
 }) {
   const id = useId();
@@ -282,27 +279,9 @@ export default function FichaPostulanteForm({
         {texto('carrera', 'plan_carrera', 'Plan', { readOnly: true })}
         {texto('carrera', 'nombre_carrera', 'Nombre de la carrera', { readOnly: true, required: carreras.length === 0 })}
         {texto('carrera', 'lugar_provincia_estudiar', 'Lugar o provincia a estudiar', { required: true })}
-        {tipos.length > 1 ? (
-          <Campo label="Tipo de Trámite *" className="md:col-span-2">
-            <select
-              className={inputClass}
-              value={idTipoTramite}
-              onChange={(evento) => onTipoTramiteChange?.(evento.target.value)}
-              disabled={disabled}
-              required
-            >
-              <option value="">Seleccione un tipo de trámite</option>
-              {tipos.map((tipo) => (
-                <option key={tipo.id_tipo_tramite} value={tipo.id_tipo_tramite}>{tipo.nombre}</option>
-              ))}
-            </select>
-          </Campo>
-        ) : (
-          <div className="md:col-span-2 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-sm text-blue-900 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-100">
-            <span className="font-semibold">Trámite oficial:</span>{' '}
-            {tipos[0]?.nombre || 'Trámite Oficial de Ingreso Libre'}
-          </div>
-        )}
+        <div className="md:col-span-2 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-sm text-blue-900 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-100">
+          <span className="font-semibold">Trámite oficial:</span> Trámite Oficial de Ingreso Libre
+        </div>
       </div>
     )),
     seccion(3, SECCIONES_FICHA[2], (

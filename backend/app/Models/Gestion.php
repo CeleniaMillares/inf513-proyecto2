@@ -4,7 +4,6 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Gestion extends Model
@@ -31,12 +30,6 @@ class Gestion extends Model
             'activa' => 'boolean',
             'created_at' => 'datetime',
         ];
-    }
-
-    public function carreras(): BelongsToMany
-    {
-        return $this->belongsToMany(Carrera::class, 'carrera_gestion', 'id_gestion', 'id_carrera', 'id_gestion', 'id_carrera')
-            ->withPivot('id_carrera_gestion', 'activa', 'cupo_maximo');
     }
 
     public function expedientes(): HasMany

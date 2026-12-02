@@ -35,13 +35,7 @@ class Rol extends Model
         ];
     }
 
-    public function usuarios(): BelongsToMany
-    {
-        return $this->belongsToMany(Usuario::class, 'usuario_rol', 'id_rol', 'id_usuario', 'id_rol', 'id_usuario')
-            ->withPivot('id_usuario_rol', 'created_at');
-    }
-
-    public function usuariosDirectos(): HasMany
+    public function usuarios(): HasMany
     {
         return $this->hasMany(Usuario::class, 'id_rol', 'id_rol');
     }

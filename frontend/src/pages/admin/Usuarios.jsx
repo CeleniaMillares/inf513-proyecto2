@@ -22,7 +22,6 @@ const formularioVacio = {
   email: '',
   password: '',
   id_rol: '',
-  roles: [],
   foto_perfil: '',
   fotoArchivo: null,
   activo: true,
@@ -51,11 +50,7 @@ function detalleError(error, porDefecto) {
 
 function nombresRoles(usuario) {
   const principal = usuario.rol?.nombre;
-  const extras = (usuario.roles ?? [])
-    .map((r) => r?.nombre)
-    .filter((n) => Boolean(n) && n !== principal);
-  const todos = [principal, ...extras].filter(Boolean);
-  return todos.length ? todos : ['—'];
+  return principal ? [principal] : ['—'];
 }
 
 function extraerLista(responseData, claves = []) {
@@ -169,22 +164,14 @@ export default function Usuarios() {
 
   const abrirNuevo = () => {
     const rolInicial = roles[0]?.id_rol ?? '';
-    setForm({ ...formularioVacio, id_rol: rolInicial, roles: rolInicial ? [rolInicial] : [] });
+    setForm({ ...formularioVacio, id_rol: rolInicial });
     setModal({ open: true, usuario: null });
     setError('');
     setMensaje('');
   };
 
   const abrirEdicion = (usuario) => {
-    const idRolPrincipal = usuario.rol?.id_rol ?? usuario.roles?.[0]?.id_rol ?? '';
-    const idsAsignados = Array.from(
-      new Set(
-        [
-          idRolPrincipal,
-          ...((usuario.roles ?? []).map((r) => r?.id_rol).filter(Boolean)),
-        ].filter(Boolean)
-      )
-    );
+    const idRolPrincipal = usuario.rol?.id_rol ?? '';
     setForm({
       nombres: usuario.nombres ?? '',
       apellidos: usuario.apellidos ?? '',
@@ -193,7 +180,6 @@ export default function Usuarios() {
       email: usuario.email ?? '',
       password: '',
       id_rol: idRolPrincipal,
-      roles: idsAsignados,
       foto_perfil: usuario.foto_perfil ?? '',
       fotoArchivo: null,
       activo: usuario.activo !== false,
@@ -209,29 +195,7 @@ export default function Usuarios() {
   };
 
   const actualizarCampo = (campo, valor) => {
-    setForm((actual) => {
-      if (campo === 'id_rol') {
-        const siguientesRoles = Array.from(
-          new Set([valor, ...(actual.roles ?? []).filter((id) => id !== actual.id_rol)].filter(Boolean))
-        );
-        return { ...actual, id_rol: valor, roles: siguientesRoles };
-      }
-      return { ...actual, [campo]: valor };
-    });
-  };
-
-  const alternarRolAdicional = (idRol) => {
-    setForm((actual) => {
-      if (idRol === actual.id_rol) return actual;
-      const actuales = actual.roles ?? [];
-      const siguientes = actuales.includes(idRol)
-        ? actuales.filter((id) => id !== idRol)
-        : [...actuales, idRol];
-      return {
-        ...actual,
-        roles: Array.from(new Set([actual.id_rol, ...siguientes].filter(Boolean))),
-      };
-    });
+    setForm((actual) => ({ ...actual, [campo]: valor }));
   };
 
   const guardar = async (evento) => {
@@ -252,8 +216,6 @@ export default function Usuarios() {
     payload.append('ci', form.ci.trim());
     payload.append('email', correo);
     payload.append('id_rol', form.id_rol);
-    const rolesFinales = Array.from(new Set([form.id_rol, ...(form.roles ?? [])].filter(Boolean)));
-    rolesFinales.forEach((idRol) => payload.append('roles[]', idRol));
     payload.append('activo', form.activo ? '1' : '0');
 
     if (esNuevo || form.password) {
@@ -884,37 +846,6 @@ export default function Usuarios() {
                   ))}
                 </select>
               </label>
-
-              {roles.filter((rol) => rol.id_rol !== form.id_rol).length > 0 && (
-                <fieldset className="text-sm md:col-span-2">
-                  <legend className="text-slate-600">
-                    Roles adicionales (opcional — une permisos mediante <code className="text-xs">usuario_rol</code>)
-                  </legend>
-                  <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    {roles
-                      .filter((rol) => rol.id_rol !== form.id_rol)
-                      .map((rol) => (
-                        <label
-                          key={rol.id_rol}
-                          className="flex items-start gap-2 rounded-md border border-slate-200 p-2 hover:bg-slate-50"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={(form.roles ?? []).includes(rol.id_rol)}
-                            onChange={() => alternarRolAdicional(rol.id_rol)}
-                            className="mt-0.5"
-                          />
-                          <span>
-                            <span className="block font-medium text-slate-700">{rol.nombre}</span>
-                            {rol.descripcion && (
-                              <span className="block text-xs text-slate-500">{rol.descripcion}</span>
-                            )}
-                          </span>
-                        </label>
-                      ))}
-                  </div>
-                </fieldset>
-              )}
 
               <label className="text-sm md:col-span-2">
                 <span className="block text-slate-600">Foto de perfil</span>

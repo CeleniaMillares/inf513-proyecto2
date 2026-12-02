@@ -122,7 +122,7 @@ class RolController extends Controller
     {
         $rol = Rol::findOrFail($id);
 
-        if ($rol->usuariosDirectos()->exists() || $rol->usuarios()->exists()) {
+        if ($rol->usuarios()->exists()) {
             return response()->json([
                 'mensaje' => 'No se puede eliminar el rol porque está asignado a usuarios.',
             ], 422);

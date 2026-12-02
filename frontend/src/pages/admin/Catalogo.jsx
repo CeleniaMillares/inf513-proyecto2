@@ -151,7 +151,7 @@ export default function Catalogo() {
     setMensaje('');
     setForm(
       tab === 'Carreras'
-        ? { nombre: '', codigo: '', plan: '', tipo: carreraTipo, descripcion: '', cupo_maximo: '', activo: true }
+        ? { nombre: '', codigo: '', plan: '', tipo: carreraTipo, descripcion: '', activo: true }
         : tab === 'Periodos Académicos'
           ? { nombre: '', tipo: 'SEMESTRAL', fecha_inicio: '', fecha_fin: '', activa: true }
           : { nombre: '', descripcion: '', obligatorio: true, activo: true }
@@ -275,9 +275,6 @@ export default function Catalogo() {
         ...form,
         codigo: (form.codigo || '').trim(),
         plan: (form.plan || '').trim(),
-        cupo_maximo: form.cupo_maximo === '' || form.cupo_maximo === null
-          ? null
-          : Number(form.cupo_maximo),
       };
     }
 
@@ -572,7 +569,6 @@ export default function Catalogo() {
                     <th className="p-3">Nombre</th>
                     {tab === 'Carreras' && <th className="p-3">Código</th>}
                     {tab === 'Carreras' && <th className="p-3">Plan</th>}
-                    {tab === 'Carreras' && <th className="p-3">Cupo Máximo</th>}
                     {tab === 'Periodos Académicos' && (
                       <>
                         <th className="p-3">Régimen / Modalidad</th>
@@ -604,7 +600,6 @@ export default function Catalogo() {
                           <span translate="no" className="notranslate">{it.plan || '—'}</span>
                         </td>
                       )}
-                      {tab === 'Carreras' && <td className="p-3">{it.cupo_maximo ?? 'Sin límite'}</td>}
                       {tab === 'Periodos Académicos' && (
                         <>
                           <td className="p-3">
@@ -727,18 +722,6 @@ export default function Catalogo() {
                     placeholder="Ej. 6"
                     maxLength={20}
                     required
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm mb-1">Cupo Máximo (opcional)</label>
-                  <input
-                    type="number"
-                    min="1"
-                    max="10000"
-                    className="w-full border rounded px-3 py-2"
-                    value={form.cupo_maximo ?? ''}
-                    onChange={(e) => setForm({ ...form, cupo_maximo: e.target.value })}
-                    placeholder="Sin límite"
                   />
                 </div>
                 <div>

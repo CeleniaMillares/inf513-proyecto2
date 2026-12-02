@@ -12,7 +12,7 @@ use App\Models\Gestion;
 use App\Models\OrdenPago;
 use App\Models\Postulante;
 use App\Models\Recibo;
-use App\Models\TipoTramite;
+use App\Models\Requisito;
 use App\Support\CodigoGenerador;
 use App\Support\EstadoExpediente;
 use App\Support\FichaUagrmData;
@@ -43,7 +43,6 @@ class PreregistroController extends Controller
             'colegio_procedencia' => ['nullable', 'string', 'max:150'],
             'id_carrera' => ['required', 'uuid', 'exists:carreras,id_carrera'],
             'id_gestion' => ['nullable', 'uuid', 'exists:gestiones,id_gestion'],
-            'id_tipo_tramite' => ['nullable', 'uuid', 'exists:tipos_tramite,id_tipo_tramite'],
             'datos_formulario' => ['required', 'array'],
             'documentos' => ['nullable', 'array'],
             'documentos.*.id_requisito' => ['required', 'uuid', 'exists:requisitos,id_requisito'],
@@ -96,8 +95,6 @@ class PreregistroController extends Controller
             'id_carrera.exists' => 'La carrera seleccionada no existe.',
             'id_gestion.required' => 'La gestión es obligatoria.',
             'id_gestion.exists' => 'La gestión seleccionada no existe.',
-            'id_tipo_tramite.required' => 'El tipo de trámite es obligatorio.',
-            'id_tipo_tramite.exists' => 'El tipo de trámite seleccionado no existe.',
             'documentos.*.archivo.required' => 'Debe adjuntar el archivo del documento.',
             'documentos.*.archivo.mimes' => 'Solo se permiten archivos PDF, JPG, JPEG, PNG o WEBP.',
             'documentos.*.archivo.max' => 'El archivo supera los 2 MB permitidos.',
@@ -113,15 +110,7 @@ class PreregistroController extends Controller
             throw ValidationException::withMessages(['id_gestion' => 'No hay una gestión académica activa configurada para esta carrera.']);
         }
 
-        $tipoTramite = ! empty($validated['id_tipo_tramite'])
-            ? TipoTramite::where('id_tipo_tramite', $validated['id_tipo_tramite'])->where('activo', true)->first()
-            : RequisitosSnapshot::tipoTramiteOficial();
-
-        if (! $tipoTramite) {
-            throw ValidationException::withMessages(['id_tipo_tramite' => 'No hay un trámite oficial de Ingreso Libre activo configurado.']);
-        }
-
-        $requisitosTramite = RequisitosSnapshot::paraCarrera($carrera, $tipoTramite);
+        $requisitosTramite = RequisitosSnapshot::paraCarrera($carrera);
         $idsRequisitosPermitidos = array_column($requisitosTramite, 'id_requisito');
         $idsAdjuntos = array_values(array_filter(array_map(
             fn ($documento) => $documento['id_requisito'] ?? null,
@@ -170,8 +159,6 @@ class PreregistroController extends Controller
                 ]);
             }
 
-            Carrera::validarCupo($validated['id_carrera'], $gestion->id_gestion);
-
             $postulante = Postulante::where('ci', $validated['ci'])->first();
             $datosFormulario = FichaUagrmData::paraExpediente(
                 $validated['datos_formulario'] ?? [],
@@ -210,7 +197,6 @@ class PreregistroController extends Controller
                 'id_postulante' => $postulante->id_postulante,
                 'id_carrera' => $validated['id_carrera'],
                 'id_gestion' => $gestion->id_gestion,
-                'id_tipo_tramite' => $validated['id_tipo_tramite'],
                 'codigo_expediente' => $codigoExpediente,
                 'codigo_preregistro' => $codigoPreregistro,
                 'origen' => 'WEB',
@@ -264,7 +250,7 @@ class PreregistroController extends Controller
         return response()->json([
             'mensaje' => 'Pre-registro realizado correctamente.',
             'codigo_preregistro' => $expediente->codigo_preregistro,
-            'expediente' => $expediente->load(['carrera', 'gestion', 'tipoTramite']),
+            'expediente' => $expediente->load(['carrera', 'gestion']),
             'postulante' => $postulante,
             'formulario' => $formulario,
         ], 201);
@@ -805,7 +791,6 @@ class PreregistroController extends Controller
             'postulante',
             'carrera',
             'gestion',
-            'tipoTramite.requisitos',
             'formulario',
             'documentos.requisito',
             'ordenesPago.detalles.concepto',
@@ -979,7 +964,7 @@ class PreregistroController extends Controller
                     'nombre' => $expediente->gestion?->nombre,
                 ],
                 'tipo_tramite' => [
-                    'nombre' => $expediente->tipoTramite?->nombre,
+                    'nombre' => 'Trámite Oficial de Ingreso Libre',
                 ],
             ],
             'formulario' => [
@@ -1018,12 +1003,12 @@ class PreregistroController extends Controller
             ];
         }
 
-        $expediente->loadMissing('tipoTramite.requisitos');
-        $requisito = $expediente->tipoTramite?->requisitos->firstWhere('id_requisito', $idRequisito);
+        $requisito = RequisitosSnapshot::requisitos($expediente)->firstWhere('id_requisito', $idRequisito)
+            ?? Requisito::find($idRequisito);
 
         return [
-            'nombre' => (string) ($requisito?->nombre ?? 'Documento'),
-            'obligatorio' => (bool) ($requisito?->obligatorio ?? false),
+            'nombre' => (string) (is_array($requisito) ? ($requisito['nombre'] ?? 'Documento') : ($requisito?->nombre ?? 'Documento')),
+            'obligatorio' => (bool) (is_array($requisito) ? ($requisito['obligatorio'] ?? false) : ($requisito?->obligatorio ?? false)),
         ];
     }
 }

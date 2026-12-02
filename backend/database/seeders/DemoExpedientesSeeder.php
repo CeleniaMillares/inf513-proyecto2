@@ -13,7 +13,6 @@ use App\Models\Gestion;
 use App\Models\OrdenPago;
 use App\Models\Postulante;
 use App\Models\Recibo;
-use App\Models\TipoTramite;
 use App\Models\UbicacionArchivo;
 use App\Models\Usuario;
 use App\Support\FichaUagrmData;
@@ -30,8 +29,7 @@ class DemoExpedientesSeeder extends Seeder
         DB::transaction(function (): void {
             $gestion = Gestion::where('nombre', 'I/2027')->firstOrFail();
             $carrera = Carrera::where('codigo', '187')->where('plan', '4')->firstOrFail();
-            $tipoTramite = TipoTramite::where('nombre', 'Ingreso Libre Planificado')->firstOrFail();
-            $requisitos = RequisitosSnapshot::desdeTipo($tipoTramite);
+            $requisitos = RequisitosSnapshot::paraCarrera($carrera);
             $encargado = Usuario::where('ci', '12345678')->firstOrFail();
             $conceptos = ConceptoPago::where('activo', true)->orderBy('nombre')->get();
 
@@ -104,7 +102,6 @@ class DemoExpedientesSeeder extends Seeder
                     $indice,
                     $gestion->id_gestion,
                     $carrera->id_carrera,
-                    $tipoTramite->id_tipo_tramite,
                     $requisitos,
                     $encargado,
                     $conceptos
@@ -120,7 +117,6 @@ class DemoExpedientesSeeder extends Seeder
         int $indice,
         string $idGestion,
         string $idCarrera,
-        string $idTipoTramite,
         array $requisitos,
         Usuario $encargado,
         Collection $conceptos
@@ -155,7 +151,6 @@ class DemoExpedientesSeeder extends Seeder
             'id_postulante' => $postulante->id_postulante,
             'id_carrera' => $idCarrera,
             'id_gestion' => $idGestion,
-            'id_tipo_tramite' => $idTipoTramite,
             'requisitos_snapshot' => $requisitos,
             'codigo_expediente' => $caso['codigo_exp'],
             'codigo_preregistro' => $caso['codigo_pre'],

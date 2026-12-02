@@ -13,7 +13,7 @@ class UsuarioController extends Controller
 {
     public function index(): JsonResponse
     {
-        $usuarios = Usuario::with(['rol', 'roles', 'preferencia'])
+        $usuarios = Usuario::with(['rol', 'preferencia'])
             ->orderByDesc('created_at')
             ->get();
 
@@ -22,12 +22,8 @@ class UsuarioController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        $this->normalizarRoles($request);
-
         $validated = $request->validate([
             'id_rol' => ['required', 'uuid', 'exists:roles,id_rol'],
-            'roles' => ['nullable', 'array'],
-            'roles.*' => ['uuid', 'exists:roles,id_rol'],
             'nombres' => ['required', 'string', 'max:100'],
             'apellidos' => ['required', 'string', 'max:100'],
             'telefono' => ['nullable', 'string', 'max:20'],
@@ -39,7 +35,7 @@ class UsuarioController extends Controller
         ], $this->mensajes());
 
         $datos = $validated;
-        unset($datos['password'], $datos['foto_perfil'], $datos['roles']);
+        unset($datos['password'], $datos['foto_perfil']);
 
         $datos['password_hash'] = Hash::make($validated['password']);
         $datos['activo'] = $validated['activo'] ?? true;
@@ -49,14 +45,7 @@ class UsuarioController extends Controller
         }
 
         $usuario = Usuario::create($datos);
-        $rolesSync = collect($validated['roles'] ?? [])
-            ->push($validated['id_rol'])
-            ->filter()
-            ->unique()
-            ->values()
-            ->all();
-        $usuario->roles()->sync($rolesSync);
-        $usuario->load(['rol', 'roles', 'preferencia']);
+        $usuario->load(['rol', 'preferencia']);
 
         $this->registrarAuditoria($request, 'CREAR_USUARIO', $usuario, 'Usuario creado correctamente.');
 
@@ -69,12 +58,9 @@ class UsuarioController extends Controller
     public function update(Request $request, string $id): JsonResponse
     {
         $usuario = Usuario::findOrFail($id);
-        $this->normalizarRoles($request);
 
         $validated = $request->validate([
             'id_rol' => ['sometimes', 'required', 'uuid', 'exists:roles,id_rol'],
-            'roles' => ['nullable', 'array'],
-            'roles.*' => ['uuid', 'exists:roles,id_rol'],
             'nombres' => ['sometimes', 'required', 'string', 'max:100'],
             'apellidos' => ['sometimes', 'required', 'string', 'max:100'],
             'telefono' => ['sometimes', 'nullable', 'string', 'max:20'],
@@ -99,7 +85,7 @@ class UsuarioController extends Controller
         ], $this->mensajes());
 
         $datos = $validated;
-        unset($datos['password'], $datos['foto_perfil'], $datos['roles']);
+        unset($datos['password'], $datos['foto_perfil']);
 
         if (! empty($validated['password'])) {
             $datos['password_hash'] = Hash::make($validated['password']);
@@ -110,22 +96,7 @@ class UsuarioController extends Controller
         }
 
         $usuario->update($datos);
-
-        if (array_key_exists('roles', $validated) || array_key_exists('id_rol', $validated)) {
-            $idRolPrincipal = $validated['id_rol'] ?? $usuario->id_rol;
-            $baseRoles = array_key_exists('roles', $validated)
-                ? $validated['roles']
-                : [$idRolPrincipal];
-            $rolesSync = collect($baseRoles)
-                ->push($idRolPrincipal)
-                ->filter()
-                ->unique()
-                ->values()
-                ->all();
-            $usuario->roles()->sync($rolesSync);
-        }
-
-        $usuario->load(['rol', 'roles', 'preferencia']);
+        $usuario->load(['rol', 'preferencia']);
 
         $this->registrarAuditoria($request, 'ACTUALIZAR_USUARIO', $usuario, 'Datos del usuario actualizados.');
 
@@ -157,30 +128,12 @@ class UsuarioController extends Controller
         );
     }
 
-    private function normalizarRoles(Request $request): void
-    {
-        if (! $request->has('roles')) {
-            return;
-        }
-
-        $roles = collect($request->input('roles', []))
-            ->map(fn ($rol) => is_array($rol) ? ($rol['id_rol'] ?? null) : $rol)
-            ->filter(fn ($id) => is_string($id) && trim($id) !== '')
-            ->values()
-            ->all();
-
-        $request->merge(['roles' => $roles]);
-    }
-
     private function mensajes(): array
     {
         return [
             'id_rol.required' => 'El rol principal es obligatorio.',
             'id_rol.uuid' => 'El rol debe ser un UUID válido.',
             'id_rol.exists' => 'El rol seleccionado no existe.',
-            'roles.array' => 'Los roles adicionales deben enviarse como una lista.',
-            'roles.*.uuid' => 'Cada rol asignado debe ser un UUID válido.',
-            'roles.*.exists' => 'Uno de los roles seleccionados no existe.',
             'nombres.required' => 'El campo nombres es obligatorio.',
             'nombres.string' => 'El campo nombres debe ser una cadena de texto.',
             'nombres.max' => 'Los nombres no pueden superar los 100 caracteres.',

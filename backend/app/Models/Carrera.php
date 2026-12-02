@@ -2,12 +2,10 @@
 
 namespace App\Models;
 
-use App\Exceptions\CupoAgotadoException;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Support\Facades\DB;
 
 class Carrera extends Model
 {
@@ -30,12 +28,6 @@ class Carrera extends Model
         return ['activo' => 'boolean', 'created_at' => 'datetime'];
     }
 
-    public function gestiones(): BelongsToMany
-    {
-        return $this->belongsToMany(Gestion::class, 'carrera_gestion', 'id_carrera', 'id_gestion', 'id_carrera', 'id_gestion')
-            ->withPivot('id_carrera_gestion', 'activa', 'cupo_maximo');
-    }
-
     public function requisitos(): BelongsToMany
     {
         return $this->belongsToMany(
@@ -55,45 +47,5 @@ class Carrera extends Model
     public function expedientes(): HasMany
     {
         return $this->hasMany(Expediente::class, 'id_carrera', 'id_carrera');
-    }
-
-    public function cuposPara(Gestion $gestion): array
-    {
-        $pivot = DB::table('carrera_gestion')
-            ->where('id_carrera', $this->id_carrera)
-            ->where('id_gestion', $gestion->id_gestion)
-            ->first();
-
-        $cupoMaximo = $pivot && $pivot->cupo_maximo !== null ? (int) $pivot->cupo_maximo : null;
-        $ocupados = $this->expedientes()
-            ->where('id_gestion', $gestion->id_gestion)
-            ->count();
-
-        return [
-            'cupo_maximo' => $cupoMaximo,
-            'cupos_ocupados' => $ocupados,
-            'cupos_disponibles' => $cupoMaximo === null ? null : max(0, $cupoMaximo - $ocupados),
-        ];
-    }
-
-    public static function validarCupo(string $idCarrera, string $idGestion): void
-    {
-        $pivot = DB::table('carrera_gestion')
-            ->where('id_carrera', $idCarrera)
-            ->where('id_gestion', $idGestion)
-            ->lockForUpdate()
-            ->first();
-
-        if (! $pivot || $pivot->cupo_maximo === null) {
-            return;
-        }
-
-        $ocupados = Expediente::where('id_carrera', $idCarrera)
-            ->where('id_gestion', $idGestion)
-            ->count();
-
-        if ($ocupados >= (int) $pivot->cupo_maximo) {
-            throw new CupoAgotadoException;
-        }
     }
 }

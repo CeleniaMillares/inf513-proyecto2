@@ -6,41 +6,23 @@ use App\Models\Carrera;
 use App\Models\ConceptoPago;
 use App\Models\Gestion;
 use App\Models\Requisito;
-use App\Models\TipoTramite;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
 class FichRealDataSeeder extends Seeder
 {
-    public const CUPOS_OFICIALES = [
-        'Contaduría Pública' => 45,
-        'Ingeniería Informática' => 45,
-        'Ingeniería de Sistemas' => 50,
-        'Administración de Empresas' => 60,
-        'Ingeniería Industrial' => 40,
-        'Ingeniería Socio Ambiental' => 30,
-        'Ciencias de la Educación' => 60,
-        'Ing. del Petróleo, Gas y Energía Renovable' => 35,
-        'Derecho' => 100,
-        'Enfermería' => 30,
-        'Odontología' => 25,
-        'Ingeniería en Agropecuaria' => 30,
-        'Medicina' => 40,
-    ];
-
     public function run(): void
     {
         DB::transaction(function () {
-            $gestion = $this->sincronizarGestion();
-            $idsCarreras = $this->sincronizarCarreras($gestion);
+            $this->sincronizarGestion();
+            $idsCarreras = $this->sincronizarCarreras();
             $requisitos = $this->sincronizarRequisitos();
 
-            $this->sincronizarTipoTramite($requisitos['generales']);
             $this->sincronizarCarreraRequisitos($idsCarreras, $requisitos['generales'], $requisitos['medicina']);
             $this->sincronizarConceptos();
         });
 
-        $this->command?->info('Datos reales de la FICH cargados: gestión I/2027, 13 carreras (8 semestralizadas y 5 anualizadas), requisitos vinculados en carrera_requisito, 1 trámite oficial de Ingreso Libre y 2 conceptos.');
+        $this->command?->info('Datos reales de la FICH cargados: gestión I/2027, 13 carreras (8 semestralizadas y 5 anualizadas), requisitos vinculados en carrera_requisito y 2 conceptos.');
     }
 
     private function sincronizarGestion(): Gestion
@@ -61,7 +43,7 @@ class FichRealDataSeeder extends Seeder
         return $gestion;
     }
 
-    private function sincronizarCarreras(Gestion $gestion): array
+    private function sincronizarCarreras(): array
     {
         $oficiales = [
             // Semestralizadas (8)
@@ -82,7 +64,6 @@ class FichRealDataSeeder extends Seeder
         ];
 
         $ids = [];
-        $datosPivote = [];
         foreach ($oficiales as $datos) {
             $descripcion = $datos['tipo'] === 'SEMESTRAL'
                 ? 'Carrera semestralizada - Ingreso Libre Planificado I/2027'
@@ -128,31 +109,17 @@ class FichRealDataSeeder extends Seeder
             }
 
             $ids[] = $carrera->id_carrera;
-            $datosPivote[$carrera->id_carrera] = [
-                'activa' => true,
-                'cupo_maximo' => self::CUPOS_OFICIALES[$datos['nombre']] ?? null,
-            ];
         }
 
         // Limpiar o desactivar cualquier carrera ajena a las 13 oficiales sin perder expedientes
         $sobrantes = Carrera::whereNotIn('id_carrera', $ids)->get();
         foreach ($sobrantes as $sobrante) {
             if (! $sobrante->expedientes()->exists()) {
-                DB::table('carrera_gestion')->where('id_carrera', $sobrante->id_carrera)->delete();
                 $sobrante->delete();
             } else {
                 $sobrante->update(['activo' => false]);
-                DB::table('carrera_gestion')
-                    ->where('id_carrera', $sobrante->id_carrera)
-                    ->update(['activa' => false]);
             }
         }
-
-        $gestion->carreras()->syncWithoutDetaching($datosPivote);
-        DB::table('carrera_gestion')
-            ->where('id_gestion', $gestion->id_gestion)
-            ->whereIn('id_carrera', $ids)
-            ->update(['activa' => true]);
 
         return $ids;
     }
@@ -211,22 +178,6 @@ class FichRealDataSeeder extends Seeder
             'generales' => $idsGenerales,
             'medicina' => $idsMedicina,
         ];
-    }
-
-    private function sincronizarTipoTramite(array $idsRequisitos): void
-    {
-        TipoTramite::where('nombre', '!=', 'Ingreso Libre Planificado')->update(['activo' => false]);
-
-        $tipo = TipoTramite::firstOrNew(['nombre' => 'Ingreso Libre Planificado']);
-        $tipo->descripcion = 'Trámite oficial de Ingreso Libre Planificado - FICH UAGRM.';
-        $tipo->activo = true;
-
-        if (! $tipo->exists) {
-            $tipo->created_at = now();
-        }
-
-        $tipo->save();
-        $tipo->requisitos()->sync($idsRequisitos);
     }
 
     private function sincronizarCarreraRequisitos(array $idsCarreras, array $idsGenerales, array $idsMedicina): void

@@ -12,19 +12,6 @@ function mensajeBackend(error, porDefecto) {
   return porDefecto;
 }
 
-function cupoAgotado(carrera) {
-  return carrera.cupos_disponibles !== null
-    && carrera.cupos_disponibles !== undefined
-    && carrera.cupos_disponibles <= 0;
-}
-
-function etiquetaCupo(carrera) {
-  if (carrera.cupos_disponibles === null || carrera.cupos_disponibles === undefined) return null;
-  return cupoAgotado(carrera)
-    ? 'Cupo Lleno'
-    : `Cupos disponibles: ${carrera.cupos_disponibles}`;
-}
-
 export default function OfertaAcademica() {
   const navigate = useNavigate();
   const [carreras, setCarreras] = useState([]);
@@ -70,17 +57,6 @@ export default function OfertaAcademica() {
             <span className="w-fit rounded-full bg-blue-50 px-2 py-1 text-xs font-medium text-blue-700">
               {carrera.plan ? `${carrera.codigo}-${carrera.plan}` : carrera.codigo}
             </span>
-            {etiquetaCupo(carrera) && (
-              <span
-                className={`mt-2 w-fit rounded-full px-2 py-1 text-xs font-medium ${
-                  cupoAgotado(carrera)
-                    ? 'bg-red-100 text-red-700'
-                    : 'bg-green-100 text-green-700'
-                }`}
-              >
-                {etiquetaCupo(carrera)}
-              </span>
-            )}
             <h3 className="mt-3 text-lg font-semibold text-slate-800">{carrera.nombre}</h3>
             <p className="mt-2 flex-1 text-sm text-slate-600">
               {carrera.descripcion || 'Descripción no disponible.'}
@@ -96,9 +72,7 @@ export default function OfertaAcademica() {
               <button
                 type="button"
                 onClick={() => preRegistrarme(carrera)}
-                disabled={cupoAgotado(carrera)}
-                title={cupoAgotado(carrera) ? 'Cupo Lleno' : undefined}
-                className="w-full min-h-11 rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600 md:w-auto"
+                className="w-full min-h-11 rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 md:w-auto"
               >
                 Pre-Registrarme
               </button>
@@ -161,17 +135,6 @@ export default function OfertaAcademica() {
                 <span className="rounded-full bg-blue-50 px-2 py-1 text-xs font-medium text-blue-700">
                   {seleccionada.plan ? `${seleccionada.codigo}-${seleccionada.plan}` : seleccionada.codigo}
                 </span>
-                {etiquetaCupo(seleccionada) && (
-                  <span
-                    className={`mt-2 block w-fit rounded-full px-2 py-1 text-xs font-medium ${
-                      cupoAgotado(seleccionada)
-                        ? 'bg-red-100 text-red-700'
-                        : 'bg-green-100 text-green-700'
-                    }`}
-                  >
-                    {etiquetaCupo(seleccionada)}
-                  </span>
-                )}
                 <h2 className="mt-2 text-xl font-bold text-slate-800 sm:text-2xl">{seleccionada.nombre}</h2>
               </div>
               <button
@@ -197,9 +160,9 @@ export default function OfertaAcademica() {
               <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
                 Requisitos exigidos
               </h3>
-              {requisitos.length ? (
+              {(seleccionada.requisitos?.length ? seleccionada.requisitos : requisitos).length ? (
                 <ul className="mt-3 space-y-2">
-                  {requisitos.map((requisito) => (
+                  {(seleccionada.requisitos?.length ? seleccionada.requisitos : requisitos).map((requisito) => (
                     <li key={requisito.id_requisito} className="rounded-lg border border-slate-200 p-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-sm font-medium text-slate-800">{requisito.nombre}</span>
@@ -237,9 +200,7 @@ export default function OfertaAcademica() {
               <button
                 type="button"
                 onClick={() => preRegistrarme(seleccionada)}
-                disabled={cupoAgotado(seleccionada)}
-                title={cupoAgotado(seleccionada) ? 'Cupo Lleno' : undefined}
-                className="w-full min-h-11 rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600 md:w-auto"
+                className="w-full min-h-11 rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 md:w-auto"
               >
                 Pre-Registrarme en esta carrera
               </button>
