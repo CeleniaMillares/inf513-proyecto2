@@ -19,7 +19,6 @@ use App\Support\RequisitosSnapshot;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use RuntimeException;
 
 class DemoExpedientesSeeder extends Seeder
@@ -227,7 +226,6 @@ class DemoExpedientesSeeder extends Seeder
         $pivotConceptos = [];
         foreach ([$conceptos[0], $conceptos[1]] as $concepto) {
             $pivotConceptos[$concepto->id_concepto] = [
-                'id_detalle' => (string) Str::uuid(),
                 'monto' => $concepto->monto,
             ];
         }

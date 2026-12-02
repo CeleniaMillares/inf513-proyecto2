@@ -221,7 +221,7 @@ function TarjetaGrafico({ titulo, children }) {
 }
 
 export default function Reportes() {
-  const { hasPermiso } = useAuth();
+  const { authLoading, hasPermiso } = useAuth();
   const puedeOperativos = hasPermiso('ver_reportes_operativos');
   const puedeFinancieros = hasPermiso('ver_reportes_financieros');
   const puedeAccesos = hasPermiso('ver_reportes_accesos');
@@ -230,7 +230,9 @@ export default function Reportes() {
     [hasPermiso]
   );
   const soloAccesos = pestanasDisponibles.length === 1 && pestanasDisponibles[0].clave === 'accesos';
-  const [pestana, setPestana] = useState('operativos');
+  const [pestana, setPestana] = useState(
+    () => PESTANAS.find((pestanaActual) => hasPermiso(pestanaActual.permiso))?.clave ?? ''
+  );
   const mostrarFiltrosAcademicos = pestana !== 'accesos' && (puedeOperativos || puedeFinancieros);
   const [datos, setDatos] = useState({});
   const [gestiones, setGestiones] = useState([]);
@@ -244,6 +246,10 @@ export default function Reportes() {
   const [mensajeExportacion, setMensajeExportacion] = useState('');
 
   useEffect(() => {
+    if (authLoading) {
+      return undefined;
+    }
+
     let activo = true;
 
     const cargar = async () => {
@@ -257,6 +263,15 @@ export default function Reportes() {
       if (puedeOperativos) solicitudes.push(['operativos', () => getReporteOperativos(paramsGenerales)]);
       if (puedeFinancieros) solicitudes.push(['financieros', () => getReporteFinancieros(paramsGenerales)]);
       if (puedeAccesos) solicitudes.push(['accesos', () => getReporteAccesos(paramsAccesos)]);
+
+      if (solicitudes.length === 0) {
+        if (activo) {
+          setDatos({});
+          setError('');
+        }
+        return;
+      }
+
       const resultados = await Promise.allSettled(solicitudes.map(([, solicitar]) => solicitar()));
       const cargados = {};
       const errores = [];
@@ -267,13 +282,16 @@ export default function Reportes() {
           cargados[clave] = resultado.value ?? {};
         } else {
           const reason = resultado.reason;
+          const status = reason?.response?.status;
           console.error('[Reportes] Error al cargar', {
             reporte: clave,
-            status: reason?.response?.status,
+            status,
             data: reason?.response?.data,
             message: reason?.message,
           });
-          errores.push(`${clave}: ${mensajeError(reason, 'No se pudo cargar el reporte.')}`);
+          if (status !== 403) {
+            errores.push(`${clave}: ${mensajeError(reason, 'No se pudo cargar el reporte.')}`);
+          }
         }
       });
 
@@ -295,7 +313,7 @@ export default function Reportes() {
     return () => {
       activo = false;
     };
-  }, [puedeOperativos, puedeFinancieros, puedeAccesos, filtrosAplicados]);
+  }, [authLoading, puedeOperativos, puedeFinancieros, puedeAccesos, filtrosAplicados]);
 
   useEffect(() => {
     if (!puedeOperativos && !puedeFinancieros) {

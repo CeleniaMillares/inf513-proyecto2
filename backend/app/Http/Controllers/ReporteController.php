@@ -12,6 +12,7 @@ use App\Models\OrdenPago;
 use App\Models\Recibo;
 use App\Models\Visita;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -124,7 +125,7 @@ class ReporteController extends Controller
             ->join('conceptos_pago as cp', 'cp.id_concepto', '=', 'detalle_orden_pago.id_concepto')
             ->where('op.estado', 'PAGADA')
             ->select('cp.id_concepto', 'cp.nombre as concepto')
-            ->selectRaw('COUNT(detalle_orden_pago.id_detalle) as cantidad, COALESCE(SUM(detalle_orden_pago.monto), 0) as monto');
+            ->selectRaw('COUNT(*) as cantidad, COALESCE(SUM(detalle_orden_pago.monto), 0) as monto');
         $this->aplicarFiltrosExpedienteJoin($consultaConceptos, $filtros, 'e', false);
         if (! empty($filtros['fecha_inicio'])) {
             $consultaConceptos->whereDate('op.created_at', '>=', $filtros['fecha_inicio']);
@@ -464,7 +465,7 @@ class ReporteController extends Controller
     }
 
     private function aplicarFiltrosExpedienteJoin(
-        Builder $query,
+        Builder|QueryBuilder $query,
         array $filtros,
         string $tabla,
         bool $filtrarFechas = true

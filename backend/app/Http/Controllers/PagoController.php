@@ -19,7 +19,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Throwable;
 
@@ -125,7 +124,6 @@ class PagoController extends Controller
 
             foreach ($conceptos as $concepto) {
                 $orden->conceptos()->attach($concepto->id_concepto, [
-                    'id_detalle' => (string) Str::uuid(),
                     'monto' => $concepto->monto,
                 ]);
             }
@@ -264,7 +262,6 @@ class PagoController extends Controller
                 );
 
                 $orden->conceptos()->attach($concepto->id_concepto, [
-                    'id_detalle' => (string) Str::uuid(),
                     'monto' => $item['monto'],
                 ]);
             }

@@ -74,7 +74,7 @@ export default function OrdenPagoTicket({ orden }) {
         </thead>
         <tbody>
           {(orden?.conceptos ?? []).map((concepto) => (
-            <tr key={concepto.pivot?.id_detalle ?? concepto.id_concepto}>
+            <tr key={concepto.id_concepto}>
               <td className="border border-slate-300 px-3 py-2">
                 {concepto.nombre ?? '—'}
               </td>

@@ -58,6 +58,6 @@ class OrdenPago extends Model
             'id_concepto',
             'id_orden_pago',
             'id_concepto'
-        )->withPivot(['id_detalle', 'monto']);
+        )->withPivot(['monto']);
     }
 }

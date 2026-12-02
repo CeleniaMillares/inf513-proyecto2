@@ -37,7 +37,7 @@ class Requisito extends Model
             'id_requisito',
             'id_carrera'
         )
-            ->withPivot('id', 'obligatorio', 'orden')
+            ->withPivot('obligatorio', 'orden')
             ->withTimestamps();
     }
 }

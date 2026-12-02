@@ -38,7 +38,7 @@ class Carrera extends Model
             'id_carrera',
             'id_requisito'
         )
-            ->withPivot('id', 'obligatorio', 'orden')
+            ->withPivot('obligatorio', 'orden')
             ->withTimestamps()
             ->orderBy('carrera_requisito.orden')
             ->orderBy('requisitos.nombre');
