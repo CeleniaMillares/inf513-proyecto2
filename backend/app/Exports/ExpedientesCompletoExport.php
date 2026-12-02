@@ -82,7 +82,7 @@ class ExpedientesCompletoExport implements FromArray, ShouldAutoSize, WithEvents
                 'gestion',
                 'formulario',
                 'ordenesPago.recibo',
-                'ordenesPago.detalles.concepto',
+                'ordenesPago.conceptos',
                 'ubicacion',
             ])
             ->when($idGestion, fn (Builder $q, string $id) => $q->where('id_gestion', $id))

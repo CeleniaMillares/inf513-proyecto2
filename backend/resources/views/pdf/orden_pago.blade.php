@@ -97,10 +97,10 @@
             </tr>
         </thead>
         <tbody>
-            @foreach ($orden->detalles as $detalle)
+            @foreach ($orden->conceptos as $concepto)
                 <tr>
-                    <td>{{ $detalle->concepto?->nombre ?? '—' }}</td>
-                    <td class="derecha">{{ number_format((float) $detalle->monto, 2, '.', ',') }}</td>
+                    <td>{{ $concepto->nombre ?? '—' }}</td>
+                    <td class="derecha">{{ number_format((float) ($concepto->pivot?->monto ?? $concepto->monto), 2, '.', ',') }}</td>
                 </tr>
             @endforeach
         </tbody>

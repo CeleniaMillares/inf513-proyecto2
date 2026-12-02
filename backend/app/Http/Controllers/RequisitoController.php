@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Auditoria;
 use App\Models\Carrera;
 use App\Models\Requisito;
+use App\Support\CatalogoCache;
 use App\Support\RequisitosSnapshot;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -27,18 +28,25 @@ class RequisitoController extends Controller
         $carreraId = trim((string) $request->query('carrera_id', ''));
 
         if ($carreraId !== '') {
-            $carrera = Carrera::find($carreraId);
+            $datos = CatalogoCache::remember("catalogo:requisitos:public:{$carreraId}", function () use ($carreraId): array {
+                $carrera = Carrera::with(['requisitos' => fn ($q) => $q->where('requisitos.activo', true)])
+                    ->find($carreraId);
 
-            return response()->json([
-                'aviso_fisico' => RequisitosSnapshot::AVISO_FOLDER_AMARILLO,
-                'requisitos' => RequisitosSnapshot::paraCarrera($carrera),
-            ]);
+                return [
+                    'aviso_fisico' => RequisitosSnapshot::AVISO_FOLDER_AMARILLO,
+                    'requisitos' => RequisitosSnapshot::paraCarrera($carrera),
+                ];
+            });
+
+            return response()->json($datos);
         }
 
-        return response()->json([
+        $datos = CatalogoCache::remember('catalogo:requisitos:public:general', fn (): array => [
             'aviso_fisico' => RequisitosSnapshot::AVISO_FOLDER_AMARILLO,
             'requisitos' => RequisitosSnapshot::paraCarrera(null),
         ]);
+
+        return response()->json($datos);
     }
 
     public function store(Request $request): JsonResponse
@@ -60,6 +68,8 @@ class RequisitoController extends Controller
             'activo' => $validated['activo'] ?? true,
             'created_at' => now(),
         ]);
+
+        CatalogoCache::limpiarCarreras();
 
         Auditoria::registrar(
             'CREAR_REQUISITO',
@@ -90,6 +100,7 @@ class RequisitoController extends Controller
         ]);
 
         $requisito->update($validated);
+        CatalogoCache::limpiarCarreras();
 
         Auditoria::registrar(
             'ACTUALIZAR_REQUISITO',
@@ -105,6 +116,7 @@ class RequisitoController extends Controller
     public function destroy(Request $request, Requisito $requisito): JsonResponse
     {
         $requisito->update(['activo' => false]);
+        CatalogoCache::limpiarCarreras();
 
         Auditoria::registrar(
             'DESACTIVAR_REQUISITO',

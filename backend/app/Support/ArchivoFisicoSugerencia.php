@@ -35,13 +35,18 @@ class ArchivoFisicoSugerencia
 
     public static function inicialApellido(Expediente $expediente): string
     {
-        $expediente->loadMissing(['postulante', 'formulario']);
+        $expediente->loadMissing('postulante');
 
-        $apellidoPaterno = trim((string) data_get($expediente->formulario?->datos_json, 'datos_personales.apellido_paterno', ''));
+        $apellidoPaterno = trim((string) ($expediente->postulante?->apellido_paterno ?? ''));
         if ($apellidoPaterno === '') {
             $apellidos = trim((string) ($expediente->postulante?->apellidos ?? ''));
             $partes = preg_split('/\s+/u', $apellidos, -1, PREG_SPLIT_NO_EMPTY) ?: [];
             $apellidoPaterno = $partes[0] ?? '';
+        }
+
+        if ($apellidoPaterno === '') {
+            $expediente->loadMissing('formulario');
+            $apellidoPaterno = trim((string) data_get($expediente->formulario?->datos_json, 'datos_personales.apellido_paterno', ''));
         }
 
         if ($apellidoPaterno === '') {
@@ -86,7 +91,10 @@ class ArchivoFisicoSugerencia
      */
     public static function paraExpediente(Expediente $expediente): array
     {
-        $expediente->loadMissing(['carrera', 'postulante', 'formulario']);
+        $expediente->loadMissing([
+            'carrera:id_carrera,codigo,plan,nombre',
+            'postulante:id_postulante,nombres,apellidos,apellido_paterno',
+        ]);
 
         $carrera = $expediente->carrera;
         $postulante = $expediente->postulante;

@@ -5,7 +5,6 @@ namespace Database\Seeders;
 use App\Models\Alerta;
 use App\Models\Carrera;
 use App\Models\ConceptoPago;
-use App\Models\DetalleOrdenPago;
 use App\Models\DocumentoRecibido;
 use App\Models\Expediente;
 use App\Models\Formulario;
@@ -20,6 +19,7 @@ use App\Support\RequisitosSnapshot;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use RuntimeException;
 
 class DemoExpedientesSeeder extends Seeder
@@ -224,15 +224,14 @@ class DemoExpedientesSeeder extends Seeder
         ]);
         $orden->save();
 
+        $pivotConceptos = [];
         foreach ([$conceptos[0], $conceptos[1]] as $concepto) {
-            DetalleOrdenPago::updateOrCreate(
-                [
-                    'id_orden_pago' => $orden->id_orden_pago,
-                    'id_concepto' => $concepto->id_concepto,
-                ],
-                ['monto' => $concepto->monto]
-            );
+            $pivotConceptos[$concepto->id_concepto] = [
+                'id_detalle' => (string) Str::uuid(),
+                'monto' => $concepto->monto,
+            ];
         }
+        $orden->conceptos()->sync($pivotConceptos);
 
         $numeroRecibo = 'REC-DEMO-2027-900'.($indice + 1);
         $recibo = Recibo::firstOrNew(['numero_recibo' => $numeroRecibo]);

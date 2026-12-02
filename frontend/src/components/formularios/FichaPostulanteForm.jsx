@@ -145,9 +145,7 @@ export default function FichaPostulanteForm({
   disabled = false,
   section = null,
   carreras = [],
-  gestiones = [],
   idCarrera = '',
-  idGestion = '',
   onCareerChange,
   carreraPreseleccionada = false,
 }) {

@@ -51,15 +51,15 @@ export default function Footer() {
   }, [pathname]);
 
   return (
-    <footer className="theme-surface flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3.5 text-center text-xs sm:px-6 sm:text-left">
+    <footer className="theme-surface flex flex-col items-center justify-between gap-3 border-t px-4 py-4 text-center text-xs sm:flex-row sm:px-6 sm:text-left">
       <Link
         to="/"
-        className="flex items-center gap-2.5 transition hover:opacity-80"
+        className="flex flex-col items-center gap-2 transition hover:opacity-80 sm:flex-row sm:gap-2.5"
         aria-label="Facultad Integral del Chaco (FICH - UAGRM), ir a inicio"
       >
         <LogoInstitucional className="h-8 w-8 shrink-0" />
-        <span>
-          <strong className="block text-slate-800 dark:text-slate-100">
+        <span className="min-w-0">
+          <strong className="block break-words text-slate-800 dark:text-slate-100">
             Facultad Integral del Chaco (FICH - UAGRM) — Sistema de Admisión y Registro
           </strong>
           <span className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -68,7 +68,7 @@ export default function Footer() {
         </span>
       </Link>
 
-      <div aria-live="polite" className="flex flex-wrap items-center justify-center gap-2 font-medium sm:justify-end">
+      <div aria-live="polite" className="flex w-full flex-wrap items-center justify-center gap-2 font-medium sm:w-auto sm:justify-end">
         {error ? (
           <span className="text-slate-500">Contador de visitas no disponible</span>
         ) : datosVisita.total === null ? (

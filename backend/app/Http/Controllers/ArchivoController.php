@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Auditoria;
 use App\Models\Expediente;
 use App\Models\PrestamoExpediente;
 use App\Models\UbicacionArchivo;
 use App\Support\ArchivoFisicoSugerencia;
 use Barryvdh\DomPDF\Facade\Pdf as PDF;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;

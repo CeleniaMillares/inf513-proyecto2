@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Sidebar from '../../components/layout/Sidebar';
 import { useAuth } from '../../context/AuthContext';
@@ -81,6 +81,7 @@ export default function Expedientes() {
     estado: '',
   });
   const [form, setForm] = useState(formularioVacio);
+  const montajeInicialRef = useRef(true);
 
   const cargar = useCallback(async (q = '') => {
     setCargando(true);
@@ -118,6 +119,25 @@ export default function Expedientes() {
       });
     }
   }, [cargar, cargarCatalogo, puedeVerCatalogo]);
+
+  useEffect(() => {
+    if (montajeInicialRef.current) {
+      montajeInicialRef.current = false;
+      return undefined;
+    }
+
+    const valor = busqueda.trim();
+    if (valor === terminoAplicado) {
+      return undefined;
+    }
+
+    const timer = setTimeout(() => {
+      setTerminoAplicado(valor);
+      cargar(valor);
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [busqueda, terminoAplicado, cargar]);
 
   const handleBuscar = (evento) => {
     evento.preventDefault();
@@ -220,9 +240,9 @@ export default function Expedientes() {
     <div className="flex-1 bg-slate-100 flex">
       <Sidebar />
       <main className="min-w-0 flex-1 space-y-6 p-4 md:p-8">
-        <div className="rounded-xl bg-white p-6 shadow-sm">
+        <div className="rounded-xl bg-white p-4 shadow-sm sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
+            <div className="min-w-0">
               <h1 className="text-2xl font-bold text-slate-800">Expedientes / Postulantes</h1>
               <p className="mt-2 text-sm text-slate-600">
                 Consulte los expedientes recientes, realice búsquedas específicas y acceda de forma directa a su revisión, pagos, archivo físico o seguimiento.
@@ -254,7 +274,7 @@ export default function Expedientes() {
         </div>
 
         {mensaje && (
-          <div className="rounded-xl bg-green-100 p-4 text-sm text-green-700">{mensaje}</div>
+          <div className="break-words rounded-xl bg-green-100 p-4 text-sm text-green-700">{mensaje}</div>
         )}
 
         {codigoGenerado && (
@@ -262,17 +282,17 @@ export default function Expedientes() {
             <span className="block text-xs font-semibold uppercase tracking-wide">
               Código de expediente generado
             </span>
-            <strong translate="no" className="notranslate mt-1 block font-mono text-xl">
+            <strong translate="no" className="notranslate mt-1 block break-all font-mono text-xl">
               {codigoGenerado}
             </strong>
           </div>
         )}
 
         {error && (
-          <div className="rounded-xl bg-red-100 p-4 text-sm text-red-700">{error}</div>
+          <div className="break-words rounded-xl bg-red-100 p-4 text-sm text-red-700">{error}</div>
         )}
 
-        <section className="rounded-xl bg-white p-6 shadow-sm">
+        <section className="rounded-xl bg-white p-4 shadow-sm sm:p-6">
           <form onSubmit={handleBuscar} className="flex flex-col gap-3 sm:flex-row">
             <input
               type="search"
@@ -280,11 +300,11 @@ export default function Expedientes() {
               onChange={(evento) => setBusqueda(evento.target.value)}
               placeholder="Buscar por C.I., código EXP-..., código PRE-... o nombre del postulante..."
               aria-label="Buscar expedientes"
-              className="w-full min-w-0 flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm"
+              className="min-h-11 w-full min-w-0 flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm"
             />
             <button
               type="submit"
-              className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 sm:w-auto"
+              className="min-h-11 w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 sm:w-auto"
             >
               Buscar
             </button>
@@ -292,7 +312,7 @@ export default function Expedientes() {
               <button
                 type="button"
                 onClick={handleLimpiar}
-                className="w-full rounded-md border-2 border-slate-400 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-100 dark:border-slate-500 dark:text-slate-100 dark:hover:bg-slate-800 sm:w-auto"
+                className="min-h-11 w-full rounded-md border-2 border-slate-400 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-100 dark:border-slate-500 dark:text-slate-100 dark:hover:bg-slate-800 sm:w-auto"
               >
                 Limpiar / Ver últimos 10
               </button>
@@ -301,8 +321,8 @@ export default function Expedientes() {
         </section>
 
         <section className="overflow-hidden rounded-xl bg-white shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-6 py-4">
-            <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-4 sm:px-6">
+            <div className="flex min-w-0 flex-wrap items-center gap-2.5">
               <h2 className="text-base font-semibold text-slate-800">
                 {modoLista === 'busqueda' ? 'Resultados de búsqueda' : 'Últimos 10 Expedientes Registrados'}
               </h2>
@@ -310,8 +330,8 @@ export default function Expedientes() {
                 {expedientes.length}
               </span>
               {modoLista === 'busqueda' && terminoAplicado && (
-                <span className="text-xs text-slate-500">
-                  para «<span translate="no" className="notranslate font-medium text-slate-700">{terminoAplicado}</span>»
+                <span className="break-words text-xs text-slate-500">
+                  para «<span translate="no" className="notranslate break-all font-medium text-slate-700">{terminoAplicado}</span>»
                 </span>
               )}
             </div>
@@ -326,16 +346,157 @@ export default function Expedientes() {
             )}
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[960px] text-left text-sm">
+          <div className="space-y-3 p-4 md:hidden">
+            {cargando ? (
+              <p className="py-6 text-center text-sm text-slate-500">Cargando expedientes…</p>
+            ) : !expedientes.length ? (
+              <p className="py-6 text-center text-sm text-slate-500">
+                {modoLista === 'busqueda'
+                  ? 'No se encontraron expedientes que coincidan con la búsqueda.'
+                  : 'Aún no hay expedientes registrados.'}
+              </p>
+            ) : (
+              expedientes.map((exp) => (
+                <article
+                  key={exp.id_expediente}
+                  className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-sm shadow-xs"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-200 pb-2.5">
+                    <div className="min-w-0">
+                      <span
+                        translate="no"
+                        className="notranslate inline-block rounded-md border border-slate-200 bg-white px-2 py-0.5 font-mono text-xs font-bold text-slate-800"
+                      >
+                        {exp.codigo_expediente || '—'}
+                      </span>
+                      {exp.codigo_preregistro && (
+                        <span
+                          translate="no"
+                          className="notranslate mt-1 block font-mono text-[11px] text-slate-500"
+                        >
+                          {exp.codigo_preregistro}
+                        </span>
+                      )}
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${classEstadoExpediente(exp.estado)}`}
+                    >
+                      {exp.estado_legible || exp.estado}
+                    </span>
+                  </div>
+
+                  <dl className="mt-2.5 space-y-1.5 text-xs">
+                    <div>
+                      <dt className="font-semibold uppercase tracking-wide text-slate-500">Postulante</dt>
+                      <dd className="break-words text-sm font-semibold text-slate-800">
+                        {exp.nombre_completo || '—'}
+                      </dd>
+                    </div>
+                    <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                      <div>
+                        <dt className="font-semibold uppercase tracking-wide text-slate-500">C.I.</dt>
+                        <dd translate="no" className="notranslate font-mono text-slate-800">
+                          {exp.ci || '—'}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="font-semibold uppercase tracking-wide text-slate-500">Archivo Físico</dt>
+                        <dd className="mt-0.5">
+                          {exp.ubicacion_archivo ? (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span
+                                translate="no"
+                                className="notranslate rounded bg-white px-2 py-0.5 font-semibold text-slate-800"
+                              >
+                                {exp.ubicacion_archivo.etiqueta_compacta || exp.ubicacion_archivo.etiqueta}
+                              </span>
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${classEstadoArchivo(exp.ubicacion_archivo.estado)}`}
+                              >
+                                {etiquetaEstadoArchivo(exp.ubicacion_archivo.estado)}
+                              </span>
+                            </div>
+                          ) : (
+                            <span className="italic text-slate-400">Sin ubicar</span>
+                          )}
+                        </dd>
+                      </div>
+                    </div>
+                    <div>
+                      <dt className="font-semibold uppercase tracking-wide text-slate-500">Carrera</dt>
+                      <dd className="break-words text-slate-700">
+                        {exp.carrera?.codigo_plan ? (
+                          <>
+                            <span
+                              translate="no"
+                              className="notranslate mr-1.5 inline-block rounded bg-white px-1.5 py-0.5 font-mono font-semibold text-slate-700"
+                            >
+                              {exp.carrera.codigo_plan}
+                            </span>
+                            <span>{exp.carrera.nombre}</span>
+                          </>
+                        ) : (
+                          <span>{exp.carrera?.etiqueta || 'Sin carrera'}</span>
+                        )}
+                      </dd>
+                    </div>
+                  </dl>
+
+                  <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-200 pt-3">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        navigate(`/admin/revision-documentos?expediente=${encodeURIComponent(exp.id_expediente)}`)
+                      }
+                      className="min-h-10 w-full rounded-md bg-blue-600 px-2.5 py-2 text-center text-xs font-medium text-white hover:bg-blue-700"
+                    >
+                      Editar
+                    </button>
+                    {puedePagos && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          navigate(`/admin/ordenes-pago?expediente=${encodeURIComponent(exp.id_expediente)}`)
+                        }
+                        className="min-h-10 w-full rounded-md bg-emerald-600 px-2.5 py-2 text-center text-xs font-medium text-white hover:bg-emerald-700"
+                      >
+                        Orden de Pago
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        navigate(`/admin/archivo-fisico?expediente=${encodeURIComponent(exp.id_expediente)}`)
+                      }
+                      className="min-h-10 w-full rounded-md border-2 border-slate-400 bg-white px-2.5 py-2 text-center text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:border-slate-500 dark:text-slate-100 dark:hover:bg-slate-800"
+                    >
+                      Archivo Físico
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        navigate(`/admin/seguimiento?expediente=${encodeURIComponent(exp.id_expediente)}`)
+                      }
+                      className="min-h-10 w-full rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-2 text-center text-xs font-medium text-indigo-700 hover:bg-indigo-100"
+                    >
+                      Seguimiento
+                    </button>
+                  </div>
+                </article>
+              ))
+            )}
+          </div>
+
+          <div className="hidden w-full overflow-x-auto rounded-xl md:block">
+            <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                 <tr>
-                  <th className="px-4 py-3">Código de Expediente</th>
-                  <th className="px-4 py-3">C.I.</th>
+                  <th className="whitespace-nowrap px-4 py-3">Código de Expediente</th>
+                  <th className="whitespace-nowrap px-4 py-3">C.I.</th>
                   <th className="px-4 py-3">Postulante</th>
                   <th className="px-4 py-3">Carrera</th>
-                  <th className="px-4 py-3">Estado del Trámite</th>
-                  <th className="px-4 py-3">Archivo Físico</th>
+                  <th className="whitespace-nowrap px-4 py-3">Estado del Trámite</th>
+                  <th className="whitespace-nowrap px-4 py-3">Archivo Físico</th>
                   <th className="px-4 py-3">Acciones</th>
                 </tr>
               </thead>
@@ -361,7 +522,7 @@ export default function Expedientes() {
                 {!cargando &&
                   expedientes.map((exp) => (
                     <tr key={exp.id_expediente} className="hover:bg-slate-50/70">
-                      <td className="px-4 py-3 align-top">
+                      <td className="whitespace-nowrap px-4 py-3 align-top">
                         <span
                           translate="no"
                           className="notranslate inline-block rounded-md border border-slate-200 bg-slate-100 px-2.5 py-1 font-mono text-xs font-bold text-slate-800"
@@ -377,15 +538,15 @@ export default function Expedientes() {
                           </span>
                         )}
                       </td>
-                      <td className="px-4 py-3 align-top font-medium text-slate-800">
+                      <td className="whitespace-nowrap px-4 py-3 align-top font-medium text-slate-800">
                         <span translate="no" className="notranslate font-mono text-xs sm:text-sm">
                           {exp.ci || '—'}
                         </span>
                       </td>
-                      <td className="px-4 py-3 align-top font-medium text-slate-800">
+                      <td className="break-words px-4 py-3 align-top font-medium text-slate-800">
                         {exp.nombre_completo || '—'}
                       </td>
-                      <td className="px-4 py-3 align-top text-slate-700">
+                      <td className="break-words px-4 py-3 align-top text-slate-700">
                         {exp.carrera?.codigo_plan ? (
                           <div>
                             <span
@@ -400,14 +561,14 @@ export default function Expedientes() {
                           <span>{exp.carrera?.etiqueta || 'Sin carrera'}</span>
                         )}
                       </td>
-                      <td className="px-4 py-3 align-top">
+                      <td className="whitespace-nowrap px-4 py-3 align-top">
                         <span
                           className={`inline-block rounded-full px-2.5 py-1 text-xs font-semibold ${classEstadoExpediente(exp.estado)}`}
                         >
                           {exp.estado_legible || exp.estado}
                         </span>
                       </td>
-                      <td className="px-4 py-3 align-top">
+                      <td className="whitespace-nowrap px-4 py-3 align-top">
                         {exp.ubicacion_archivo ? (
                           <div className="space-y-1">
                             <span
@@ -435,7 +596,7 @@ export default function Expedientes() {
                               navigate(`/admin/revision-documentos?expediente=${encodeURIComponent(exp.id_expediente)}`)
                             }
                             title="Revisar y editar ficha y documentos del expediente"
-                            className="rounded-md bg-blue-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
+                            className="min-h-9 whitespace-nowrap rounded-md bg-blue-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
                           >
                             Editar
                           </button>
@@ -446,7 +607,7 @@ export default function Expedientes() {
                                 navigate(`/admin/ordenes-pago?expediente=${encodeURIComponent(exp.id_expediente)}`)
                               }
                               title="Ir a Órdenes de Pago y Recibos para este expediente"
-                              className="rounded-md bg-emerald-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-emerald-700"
+                              className="min-h-9 whitespace-nowrap rounded-md bg-emerald-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-emerald-700"
                             >
                               Generar Orden de Pago
                             </button>
@@ -457,7 +618,7 @@ export default function Expedientes() {
                               navigate(`/admin/archivo-fisico?expediente=${encodeURIComponent(exp.id_expediente)}`)
                             }
                             title="Gestionar ubicación y préstamos en Archivo Físico"
-                            className="rounded-md border-2 border-slate-400 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:border-slate-500 dark:text-slate-100 dark:hover:bg-slate-800"
+                            className="min-h-9 whitespace-nowrap rounded-md border-2 border-slate-400 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:border-slate-500 dark:text-slate-100 dark:hover:bg-slate-800"
                           >
                             Archivo Físico
                           </button>
@@ -467,7 +628,7 @@ export default function Expedientes() {
                               navigate(`/admin/seguimiento?expediente=${encodeURIComponent(exp.id_expediente)}`)
                             }
                             title="Ver línea de tiempo, historial y checklist de cierre"
-                            className="rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100"
+                            className="min-h-9 whitespace-nowrap rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100"
                           >
                             Seguimiento
                           </button>
@@ -482,8 +643,8 @@ export default function Expedientes() {
       </main>
 
       {modalAbierto && (
-        <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/40 p-4">
-          <div className="my-auto w-full max-w-lg rounded-xl bg-white p-4 shadow-xl sm:p-6">
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-black/40 p-3 sm:p-4">
+          <div className="w-[95vw] max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl bg-white p-4 shadow-xl sm:p-6">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h2 className="text-xl font-bold text-slate-800">Nuevo Postulante</h2>
@@ -613,8 +774,8 @@ export default function Expedientes() {
         </div>
       )}
       {modalExportAbierto && (
-        <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/40 p-4">
-          <div className="my-auto w-full max-w-lg rounded-xl bg-white p-4 shadow-xl sm:p-6">
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-black/40 p-3 sm:p-4">
+          <div className="w-[95vw] max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl bg-white p-4 shadow-xl sm:p-6">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h2 className="text-xl font-bold text-slate-800">

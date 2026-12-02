@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Auditoria;
 use App\Models\ConceptoPago;
+use App\Support\CatalogoCache;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -12,19 +13,29 @@ class ConceptoPagoController extends Controller
 {
     public function index(): JsonResponse
     {
-        return response()->json([
-            'conceptos_pago' => ConceptoPago::where('activo', true)
+        $conceptos = CatalogoCache::remember('catalogo:conceptos:activos', function () {
+            return ConceptoPago::where('activo', true)
                 ->orderBy('nombre')
-                ->get(),
+                ->get()
+                ->toArray();
+        });
+
+        return response()->json([
+            'conceptos_pago' => $conceptos,
         ]);
     }
 
     public function adminIndex(): JsonResponse
     {
-        return response()->json([
-            'conceptos_pago' => ConceptoPago::orderBy('activo', 'desc')
+        $conceptos = CatalogoCache::remember('catalogo:conceptos:admin', function () {
+            return ConceptoPago::orderBy('activo', 'desc')
                 ->orderBy('nombre')
-                ->get(),
+                ->get()
+                ->toArray();
+        });
+
+        return response()->json([
+            'conceptos_pago' => $conceptos,
         ]);
     }
 
@@ -50,6 +61,8 @@ class ConceptoPagoController extends Controller
             'monto' => $validated['monto'],
             'activo' => $validated['activo'] ?? true,
         ]);
+
+        CatalogoCache::limpiarConceptos();
 
         Auditoria::registrar(
             'crear_concepto_pago',
@@ -95,6 +108,8 @@ class ConceptoPagoController extends Controller
             'activo' => array_key_exists('activo', $validated) ? $validated['activo'] : $concepto->activo,
         ]);
 
+        CatalogoCache::limpiarConceptos();
+
         Auditoria::registrar(
             'actualizar_concepto_pago',
             'conceptos_pago',
@@ -114,6 +129,8 @@ class ConceptoPagoController extends Controller
         $concepto = ConceptoPago::findOrFail($id);
         $concepto->activo = false;
         $concepto->save();
+
+        CatalogoCache::limpiarConceptos();
 
         Auditoria::registrar(
             'desactivar_concepto_pago',

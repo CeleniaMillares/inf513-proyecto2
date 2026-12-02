@@ -6,7 +6,6 @@ use App\Exports\ExpedientesCompletoExport;
 use App\Exports\ExpedientesExport;
 use App\Models\Auditoria;
 use App\Models\Carrera;
-use App\Models\DetalleOrdenPago;
 use App\Models\Expediente;
 use App\Models\Gestion;
 use App\Models\OrdenPago;
@@ -16,6 +15,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Barryvdh\DomPDF\Facade\Pdf as PDF;
 use Maatwebsite\Excel\Facades\Excel;
@@ -118,7 +118,7 @@ class ReporteController extends Controller
             ];
         }
 
-        $consultaConceptos = DetalleOrdenPago::query()
+        $consultaConceptos = DB::table('detalle_orden_pago')
             ->join('ordenes_pago as op', 'op.id_orden_pago', '=', 'detalle_orden_pago.id_orden_pago')
             ->join('expedientes as e', 'e.id_expediente', '=', 'op.id_expediente')
             ->join('conceptos_pago as cp', 'cp.id_concepto', '=', 'detalle_orden_pago.id_concepto')
@@ -537,7 +537,7 @@ class ReporteController extends Controller
             'expediente.postulante',
             'expediente.carrera',
             'expediente.gestion',
-            'detalles.concepto',
+            'conceptos',
             'recibo',
         ])->orderByDesc('created_at')->get()->map(fn (OrdenPago $orden): array => [
             'orden' => $orden->numero_orden,
@@ -553,8 +553,8 @@ class ReporteController extends Controller
             'recibo' => $orden->recibo?->numero_recibo ?? '—',
             'fecha_recibo' => $orden->recibo?->fecha_recibo?->format('Y-m-d') ?? '—',
             'estado_recibo' => $orden->recibo?->estado ?? 'SIN_RECIBO',
-            'conceptos' => $orden->detalles
-                ->map(fn ($detalle): string => $detalle->concepto?->nombre ?? '—')
+            'conceptos' => $orden->conceptos
+                ->map(fn ($concepto): string => $concepto->nombre ?? '—')
                 ->implode(', '),
         ]);
     }

@@ -4,9 +4,9 @@ import Footer from './Footer';
 
 export default function PublicLayout() {
   return (
-    <div className="theme-page min-h-screen flex flex-col">
+    <div className="theme-page flex min-h-screen flex-col overflow-x-clip">
       <PublicHeader />
-      <main className="flex flex-1 flex-col">
+      <main className="flex min-w-0 flex-1 flex-col">
         <Outlet />
       </main>
       <Footer />

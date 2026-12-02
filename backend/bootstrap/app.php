@@ -2,7 +2,6 @@
 
 use App\Http\Middleware\ContadorVisitasMiddleware;
 use App\Http\Middleware\PermisoMiddleware;
-use App\Http\Middleware\RoleMiddleware;
 use App\Http\Middleware\TokenQueryMiddleware;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -19,7 +18,6 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->api(append: [ContadorVisitasMiddleware::class]);
         $middleware->alias([
-            'role' => RoleMiddleware::class,
             'permiso' => PermisoMiddleware::class,
             'token.query' => TokenQueryMiddleware::class,
         ]);

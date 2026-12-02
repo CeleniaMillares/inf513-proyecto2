@@ -10,18 +10,8 @@ export async function getOrdenesPago() {
   return data.ordenes_pago ?? [];
 }
 
-export async function getOrdenPago(idOrden) {
-  const { data } = await api.get(`/ordenes-pago/${idOrden}`);
-  return data.orden_pago;
-}
-
 export async function generarOrden(payload) {
   const { data } = await api.post('/ordenes-pago', payload);
-  return data;
-}
-
-export async function registrarRecibo(idOrden, payload) {
-  const { data } = await api.post(`/ordenes-pago/${idOrden}/recibo`, payload);
   return data;
 }
 

@@ -81,7 +81,7 @@ export default function OfertaAcademica() {
         ))}
 
         {!lista.length && (
-          <div className="col-span-1 rounded-xl bg-white p-6 text-center text-slate-500 shadow-sm sm:p-8 md:col-span-2 lg:col-span-3">
+          <div className="col-span-1 rounded-xl bg-white p-6 text-center text-slate-500 shadow-sm sm:col-span-2 sm:p-8 lg:col-span-3">
             No hay carreras activas en esta modalidad.
           </div>
         )}
@@ -128,8 +128,8 @@ export default function OfertaAcademica() {
       )}
 
       {seleccionada && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4">
-          <div className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-white p-5 shadow-xl sm:p-6">
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-black/40 p-3 sm:p-4">
+          <div className="w-[95vw] max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl bg-white p-4 shadow-xl sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
                 <span className="rounded-full bg-blue-50 px-2 py-1 text-xs font-medium text-blue-700">

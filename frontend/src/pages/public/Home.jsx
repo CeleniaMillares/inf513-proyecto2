@@ -14,10 +14,10 @@ function mensajeBackend(error, porDefecto) {
 
 function ColumnaCarreras({ titulo, carreras }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-      <div className="flex items-center justify-between gap-3">
+    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-lg font-semibold text-slate-800">{titulo}</h3>
-        <span className="rounded-full bg-blue-50 px-2 py-1 text-xs font-medium text-blue-700">
+        <span className="shrink-0 whitespace-nowrap rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700">
           Total: {carreras.length} {carreras.length === 1 ? 'carrera' : 'carreras'}
         </span>
       </div>

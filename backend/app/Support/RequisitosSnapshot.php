@@ -38,16 +38,19 @@ class RequisitosSnapshot
     public static function paraCarrera(?Carrera $carrera): array
     {
         if ($carrera) {
-            $vinculados = $carrera->requisitos()
-                ->where('requisitos.activo', true)
-                ->get([
-                    'requisitos.id_requisito',
-                    'requisitos.nombre',
-                    'requisitos.descripcion',
-                    'requisitos.obligatorio',
-                    'requisitos.activo',
-                ])
-                ->filter(fn ($requisito) => ! self::esExcluido((string) $requisito->nombre))
+            $vinculados = ($carrera->relationLoaded('requisitos')
+                ? $carrera->requisitos
+                : $carrera->requisitos()
+                    ->where('requisitos.activo', true)
+                    ->get([
+                        'requisitos.id_requisito',
+                        'requisitos.nombre',
+                        'requisitos.descripcion',
+                        'requisitos.obligatorio',
+                        'requisitos.activo',
+                    ]))
+                ->filter(fn ($requisito) => (bool) ($requisito->activo ?? true)
+                    && ! self::esExcluido((string) $requisito->nombre))
                 ->values();
 
             if ($vinculados->isNotEmpty()) {

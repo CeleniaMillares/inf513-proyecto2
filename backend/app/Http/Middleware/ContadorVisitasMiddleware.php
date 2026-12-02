@@ -12,8 +12,11 @@ class ContadorVisitasMiddleware
 {
     public function handle(Request $request, Closure $next): Response
     {
-        $response = $next($request);
+        return $next($request);
+    }
 
+    public function terminate(Request $request, Response $response): void
+    {
         try {
             $ruta = ltrim($request->path(), '/');
 
@@ -24,7 +27,7 @@ class ContadorVisitasMiddleware
                 || str_starts_with($ruta, 'api/admin/auditoria')
                 || in_array($ruta, ['api/me', 'api/login', 'api/logout', 'up'], true)
             ) {
-                return $response;
+                return;
             }
 
             $rutaNormalizada = preg_replace(
@@ -50,7 +53,5 @@ class ContadorVisitasMiddleware
         } catch (Throwable) {
             // La bitácora de tráfico no debe interrumpir la respuesta HTTP.
         }
-
-        return $response;
     }
 }

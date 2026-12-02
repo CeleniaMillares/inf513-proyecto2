@@ -145,7 +145,7 @@ class PagosSecuenciales
 
     public static function metadatosDeOrden(OrdenPago $orden): array
     {
-        $orden->loadMissing(['expediente.carrera', 'expediente.formulario', 'detalles.concepto']);
+        $orden->loadMissing(['expediente.carrera', 'expediente.formulario', 'conceptos']);
         $expediente = $orden->expediente;
         $pagos = data_get($expediente?->formulario?->datos_json, 'pagos_secuenciales', []);
         $guardado = is_array($pagos) ? ($pagos[$orden->id_orden_pago] ?? null) : null;
@@ -164,7 +164,7 @@ class PagosSecuenciales
         }
 
         $modalidad = self::detectarModalidad($expediente);
-        $nombres = $orden->detalles->map(fn ($d) => (string) ($d->concepto?->nombre ?? ''))->implode(' ');
+        $nombres = $orden->conceptos->pluck('nombre')->filter()->implode(' ');
         $total = round((float) $orden->monto_total, 2);
 
         $etapa = null;
@@ -202,13 +202,17 @@ class PagosSecuenciales
             'carrera',
             'formulario',
             'ordenesPago.recibo',
-            'ordenesPago.detalles.concepto',
+            'ordenesPago.conceptos',
         ]);
 
         $ordenes = $expediente->ordenesPago
             ->sortBy('created_at')
             ->values()
-            ->map(fn (OrdenPago $orden) => self::enriquecerOrden($orden));
+            ->map(function (OrdenPago $orden) use ($expediente) {
+                $orden->setRelation('expediente', $expediente);
+
+                return self::enriquecerOrden($orden);
+            });
 
         $esAceptada = fn (?OrdenPago $orden): bool => $orden !== null
             && $orden->estado === 'PAGADA'

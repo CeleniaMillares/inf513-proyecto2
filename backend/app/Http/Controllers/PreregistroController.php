@@ -8,7 +8,6 @@ use App\Models\Carrera;
 use App\Models\DocumentoRecibido;
 use App\Models\Expediente;
 use App\Models\Formulario;
-use App\Models\Gestion;
 use App\Models\OrdenPago;
 use App\Models\Postulante;
 use App\Models\Recibo;
@@ -788,14 +787,14 @@ class PreregistroController extends Controller
     private function consultarEstadoPublico(string $ci, string $codigo): JsonResponse
     {
         $expediente = Expediente::with([
-            'postulante',
-            'carrera',
-            'gestion',
-            'formulario',
-            'documentos.requisito',
-            'ordenesPago.detalles.concepto',
+            'postulante:id_postulante,ci,nombres,apellidos',
+            'carrera:id_carrera,codigo,plan,nombre,tipo',
+            'gestion:id_gestion,nombre,tipo',
+            'formulario:id_formulario,id_expediente,datos_json,estado,observacion',
+            'documentos.requisito:id_requisito,nombre,obligatorio',
+            'ordenesPago.conceptos',
             'ordenesPago.recibo',
-            'ubicacion',
+            'ubicacion:id_ubicacion,id_expediente,estado',
         ])
             ->whereHas('postulante', fn ($q) => $q->where('ci', $ci))
             ->where(function ($q) use ($codigo): void {
@@ -884,8 +883,8 @@ class PreregistroController extends Controller
                 'estado' => $orden->estado,
                 'monto_total' => number_format((float) $orden->monto_total, 2, '.', ''),
                 'permite_simular' => $permiteSimular,
-                'conceptos' => $orden->detalles
-                    ->map(fn ($detalle) => $detalle->concepto?->nombre)
+                'conceptos' => $orden->conceptos
+                    ->pluck('nombre')
                     ->filter()
                     ->values()
                     ->all(),

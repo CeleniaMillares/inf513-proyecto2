@@ -1,4 +1,4 @@
-﻿import axios from 'axios';
+import axios from 'axios';
 
 export const API_BASE_URL = 'http://127.0.0.1:8001/api';
 
@@ -12,7 +12,7 @@ const api = axios.create({
   },
 });
 
-const MAX_PETICIONES_ACTIVAS = 2;
+const MAX_PETICIONES_ACTIVAS = 6;
 const colaPeticiones = [];
 let peticionesActivas = 0;
 
@@ -59,11 +59,6 @@ api.interceptors.request.use(
       } else {
         config.headers['X-Visit-Session'] = idSesionVisita();
       }
-      console.log(
-        `[API] → ${config.method?.toUpperCase() ?? 'GET'} ${config.url} Authorization=${
-          token ? 'Bearer ***' : 'NO'
-        }`
-      );
       resolve(config);
     });
     ejecutarSiguientePeticion();

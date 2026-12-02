@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Auditoria;
 use App\Models\Gestion;
+use App\Support\CatalogoCache;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -13,18 +14,27 @@ class GestionController extends Controller
 {
     public function index(): JsonResponse
     {
+        $gestiones = CatalogoCache::remember('catalogo:gestiones:admin', function () {
+            return Gestion::orderByDesc('fecha_inicio')->orderByDesc('created_at')->get()->toArray();
+        });
+
         return response()->json([
-            'gestiones' => Gestion::orderByDesc('fecha_inicio')->orderByDesc('created_at')->get(),
+            'gestiones' => $gestiones,
         ]);
     }
 
     public function indexPublic(): JsonResponse
     {
-        return response()->json([
-            'gestiones' => Gestion::where('activa', true)
+        $gestiones = CatalogoCache::remember('catalogo:gestiones:public', function () {
+            return Gestion::where('activa', true)
                 ->orderByDesc('fecha_inicio')
                 ->orderByDesc('created_at')
-                ->get(),
+                ->get()
+                ->toArray();
+        });
+
+        return response()->json([
+            'gestiones' => $gestiones,
         ]);
     }
 
@@ -81,6 +91,8 @@ class GestionController extends Controller
 
             return $gestion;
         });
+
+        CatalogoCache::limpiarGestiones();
 
         return response()->json(['mensaje' => 'Periodo académico creado correctamente.', 'gestion' => $gestion], 201);
     }
@@ -147,12 +159,15 @@ class GestionController extends Controller
             return $gestion->fresh();
         });
 
+        CatalogoCache::limpiarGestiones();
+
         return response()->json(['mensaje' => 'Periodo académico actualizado correctamente.', 'gestion' => $gestion]);
     }
 
     public function destroy(Request $request, Gestion $gestion): JsonResponse
     {
         $gestion->update(['activa' => false]);
+        CatalogoCache::limpiarGestiones();
 
         Auditoria::registrar(
             'DESACTIVAR_GESTION',

@@ -1,5 +1,9 @@
 import api from './api';
 
+const TTL_OPCIONES_MS = 5 * 60 * 1000;
+let cacheOpcionesVentanilla = null;
+let promesaOpcionesEnVuelo = null;
+
 export const buscarPorCi = (ci) =>
   api.get(`/expedientes/buscar/${encodeURIComponent(ci)}`).then((r) => r.data.expediente);
 
@@ -14,8 +18,23 @@ export const getPreregistrosVentanilla = (q = '') =>
 export const getExpedientes = (q = '') =>
   api.get('/expedientes', { params: q ? { q } : {} }).then((r) => r.data);
 
-export const getOpcionesVentanilla = () =>
-  api.get('/ventanilla/catalogo').then((r) => r.data);
+export const getOpcionesVentanilla = () => {
+  if (cacheOpcionesVentanilla && Date.now() - cacheOpcionesVentanilla.ts < TTL_OPCIONES_MS) {
+    return Promise.resolve(cacheOpcionesVentanilla.data);
+  }
+  if (!promesaOpcionesEnVuelo) {
+    promesaOpcionesEnVuelo = api
+      .get('/ventanilla/catalogo')
+      .then((r) => {
+        cacheOpcionesVentanilla = { ts: Date.now(), data: r.data };
+        return r.data;
+      })
+      .finally(() => {
+        promesaOpcionesEnVuelo = null;
+      });
+  }
+  return promesaOpcionesEnVuelo;
+};
 
 export const getExpediente = (id) =>
   api.get(`/expedientes/${id}`).then((r) => r.data.expediente);

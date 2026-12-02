@@ -4,13 +4,11 @@ const opcionesFormData = { headers: { 'Content-Type': undefined } };
 
 export async function getUsuarios() {
   const response = await api.get('/usuarios');
-  console.log('[usuarioService] GET /api/usuarios response.data', response.data);
   return response;
 }
 
 export async function getRoles() {
   const response = await api.get('/roles');
-  console.log('[usuarioService] GET /api/roles response.data', response.data);
   return response;
 }
 

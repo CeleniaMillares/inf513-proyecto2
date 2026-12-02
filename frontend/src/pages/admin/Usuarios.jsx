@@ -96,9 +96,7 @@ export default function Usuarios() {
     }
     try {
       const response = await getUsuarios();
-      console.log('Usuarios:', response.data);
       const lista = extraerLista(response?.data ?? response, ['usuarios']);
-      console.log('Usuarios cargados:', lista.length);
       setUsuarios(lista);
     } catch (err) {
       const detalle = detalleError(err, 'No se pudo cargar la lista de usuarios.');
@@ -121,9 +119,7 @@ export default function Usuarios() {
     }
     try {
       const response = await getRoles();
-      console.log('Roles:', response.data);
       const lista = extraerLista(response?.data ?? response, ['roles']);
-      console.log('Roles cargados:', lista.length);
       setRoles(lista);
     } catch (err) {
       const detalle = detalleError(err, 'No se pudo cargar la lista de roles.');
@@ -144,9 +140,7 @@ export default function Usuarios() {
     }
     try {
       const response = await getPermisos();
-      console.log('Permisos:', response.data);
       const lista = extraerLista(response?.data ?? response, ['permisos']);
-      console.log('Permisos cargados:', lista.length);
       setPermisos(lista);
     } catch (err) {
       const detalle = detalleError(err, 'No se pudo cargar la lista de permisos.');
@@ -389,7 +383,7 @@ export default function Usuarios() {
     <div className="flex-1 bg-slate-100 flex">
       <Sidebar />
       <main className="min-w-0 flex-1 space-y-6 p-4 md:p-8">
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white p-6 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white p-4 shadow-sm sm:p-6">
           <div>
             <h1 className="text-2xl font-bold text-slate-800">
               {vista === 'usuarios' ? 'Gestión de Usuarios' : 'Gestionar Roles'}
@@ -641,101 +635,190 @@ export default function Usuarios() {
         )}
 
         {vista === 'usuarios' && (
-        <div className="overflow-x-auto rounded-xl bg-white shadow-sm">
-          <table className="w-full min-w-[720px] text-left text-sm">
-            <thead className="bg-slate-50 text-xs uppercase text-slate-500">
-              <tr>
-                <th className="px-4 py-3">Nombres</th>
-                <th className="px-4 py-3">Apellidos</th>
-                <th className="px-4 py-3">Teléfono</th>
-                <th className="px-4 py-3">C.I.</th>
-                <th className="px-4 py-3">Email</th>
-                <th className="px-4 py-3">Rol</th>
-                <th className="px-4 py-3">Estado</th>
-                <th className="px-4 py-3">Acciones</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {cargando && (
-                <tr>
-                  <td colSpan="8" className="px-4 py-6 text-center text-slate-500">
-                    Cargando usuarios…
-                  </td>
-                </tr>
-              )}
-
-              {!cargando && !usuarios.length && (
-                <tr>
-                  <td colSpan="8" className="px-4 py-6 text-center text-slate-500">
-                    No se encontraron usuarios.
-                  </td>
-                </tr>
-              )}
-
-              {!cargando && usuarios.map((usuario) => (
-                <tr key={usuario.id_usuario}>
-                  <td className="px-4 py-3 font-medium text-slate-800">{usuario.nombres ?? '—'}</td>
-                  <td className="px-4 py-3 text-slate-600">{usuario.apellidos ?? '—'}</td>
-                  <td className="px-4 py-3 text-slate-600">{usuario.telefono || '—'}</td>
-                  <td className="px-4 py-3 text-slate-600">{usuario.ci ?? '—'}</td>
-                  <td className="px-4 py-3 text-slate-600">{usuario.email ?? '—'}</td>
-                  <td className="px-4 py-3">
-                    <div className="flex flex-wrap gap-1">
-                      {nombresRoles(usuario).map((rolNombre, idx) => (
-                        <span
-                          key={`${usuario.id_usuario}-rol-${rolNombre}`}
-                          className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                            idx === 0
-                              ? 'bg-blue-100 text-blue-700'
-                              : 'bg-indigo-50 text-indigo-700 border border-indigo-200'
-                          }`}
-                        >
-                          {rolNombre}
-                        </span>
-                      ))}
+          <div className="overflow-hidden rounded-xl bg-white shadow-sm">
+            <div className="space-y-3 p-4 md:hidden">
+              {cargando ? (
+                <p className="py-6 text-center text-sm text-slate-500">Cargando usuarios…</p>
+              ) : !usuarios.length ? (
+                <p className="py-6 text-center text-sm text-slate-500">No se encontraron usuarios.</p>
+              ) : (
+                usuarios.map((usuario) => (
+                  <article
+                    key={usuario.id_usuario}
+                    className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-sm shadow-xs"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-200 pb-2">
+                      <div className="min-w-0">
+                        <p className="break-words font-semibold text-slate-800">
+                          {usuario.nombres ?? '—'} {usuario.apellidos ?? ''}
+                        </p>
+                        <p translate="no" className="notranslate font-mono text-xs text-slate-500">
+                          C.I. {usuario.ci ?? '—'}
+                        </p>
+                      </div>
+                      <span
+                        className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                          usuario.activo !== false
+                            ? 'bg-green-100 text-green-700'
+                            : 'bg-slate-200 text-slate-600'
+                        }`}
+                      >
+                        {usuario.activo !== false ? 'Activo' : 'Inactivo'}
+                      </span>
                     </div>
-                  </td>
-                  <td className="px-4 py-3">
-                    <span
-                      className={`rounded-full px-2 py-1 text-xs font-medium ${
-                        usuario.activo !== false
-                          ? 'bg-green-100 text-green-700'
-                          : 'bg-slate-200 text-slate-600'
-                      }`}
-                    >
-                      {usuario.activo !== false ? 'Activo' : 'Inactivo'}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 space-x-2">
-                    <button
-                      type="button"
-                      onClick={() => abrirEdicion(usuario)}
-                      className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
-                    >
-                      Editar
-                    </button>
-                    {usuario.activo !== false && (
+
+                    <dl className="mt-2.5 space-y-1.5 text-xs">
+                      <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                        <div>
+                          <dt className="font-semibold uppercase tracking-wide text-slate-500">Teléfono</dt>
+                          <dd translate="no" className="notranslate text-slate-700">{usuario.telefono || '—'}</dd>
+                        </div>
+                        <div>
+                          <dt className="font-semibold uppercase tracking-wide text-slate-500">Email</dt>
+                          <dd className="break-all text-slate-700">{usuario.email ?? '—'}</dd>
+                        </div>
+                      </div>
+                      <div>
+                        <dt className="font-semibold uppercase tracking-wide text-slate-500">Rol</dt>
+                        <dd className="mt-1 flex flex-wrap gap-1">
+                          {nombresRoles(usuario).map((rolNombre, idx) => (
+                            <span
+                              key={`${usuario.id_usuario}-rol-movil-${rolNombre}`}
+                              className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                                idx === 0
+                                  ? 'bg-blue-100 text-blue-700'
+                                  : 'border border-indigo-200 bg-indigo-50 text-indigo-700'
+                              }`}
+                            >
+                              {rolNombre}
+                            </span>
+                          ))}
+                        </dd>
+                      </div>
+                    </dl>
+
+                    <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-200 pt-2.5">
                       <button
                         type="button"
-                        onClick={() => desactivar(usuario)}
-                        disabled={desactivando === usuario.id_usuario}
-                        className="rounded-md bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                        onClick={() => abrirEdicion(usuario)}
+                        className="min-h-10 w-full rounded-md bg-blue-600 px-3 py-2 text-xs font-medium text-white hover:bg-blue-700"
                       >
-                        {desactivando === usuario.id_usuario ? 'Desactivando…' : 'Desactivar'}
+                        Editar
                       </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                      {usuario.activo !== false && (
+                        <button
+                          type="button"
+                          onClick={() => desactivar(usuario)}
+                          disabled={desactivando === usuario.id_usuario}
+                          className="min-h-10 w-full rounded-md bg-red-600 px-3 py-2 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                        >
+                          {desactivando === usuario.id_usuario ? 'Desactivando…' : 'Desactivar'}
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                ))
+              )}
+            </div>
+
+            <div className="hidden w-full overflow-x-auto rounded-xl md:block">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+                  <tr>
+                    <th className="px-4 py-3">Nombres</th>
+                    <th className="px-4 py-3">Apellidos</th>
+                    <th className="whitespace-nowrap px-4 py-3">Teléfono</th>
+                    <th className="whitespace-nowrap px-4 py-3">C.I.</th>
+                    <th className="px-4 py-3">Email</th>
+                    <th className="px-4 py-3">Rol</th>
+                    <th className="whitespace-nowrap px-4 py-3">Estado</th>
+                    <th className="px-4 py-3">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {cargando && (
+                    <tr>
+                      <td colSpan="8" className="px-4 py-6 text-center text-slate-500">
+                        Cargando usuarios…
+                      </td>
+                    </tr>
+                  )}
+
+                  {!cargando && !usuarios.length && (
+                    <tr>
+                      <td colSpan="8" className="px-4 py-6 text-center text-slate-500">
+                        No se encontraron usuarios.
+                      </td>
+                    </tr>
+                  )}
+
+                  {!cargando && usuarios.map((usuario) => (
+                    <tr key={usuario.id_usuario}>
+                      <td className="break-words px-4 py-3 font-medium text-slate-800">{usuario.nombres ?? '—'}</td>
+                      <td className="break-words px-4 py-3 text-slate-600">{usuario.apellidos ?? '—'}</td>
+                      <td translate="no" className="notranslate whitespace-nowrap px-4 py-3 text-slate-600">{usuario.telefono || '—'}</td>
+                      <td translate="no" className="notranslate whitespace-nowrap px-4 py-3 text-slate-600">{usuario.ci ?? '—'}</td>
+                      <td className="break-all px-4 py-3 text-slate-600">{usuario.email ?? '—'}</td>
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap gap-1">
+                          {nombresRoles(usuario).map((rolNombre, idx) => (
+                            <span
+                              key={`${usuario.id_usuario}-rol-${rolNombre}`}
+                              className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${
+                                idx === 0
+                                  ? 'bg-blue-100 text-blue-700'
+                                  : 'bg-indigo-50 text-indigo-700 border border-indigo-200'
+                              }`}
+                            >
+                              {rolNombre}
+                            </span>
+                          ))}
+                        </div>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3">
+                        <span
+                          className={`rounded-full px-2 py-1 text-xs font-medium ${
+                            usuario.activo !== false
+                              ? 'bg-green-100 text-green-700'
+                              : 'bg-slate-200 text-slate-600'
+                          }`}
+                        >
+                          {usuario.activo !== false ? 'Activo' : 'Inactivo'}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() => abrirEdicion(usuario)}
+                            className="min-h-9 whitespace-nowrap rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
+                          >
+                            Editar
+                          </button>
+                          {usuario.activo !== false && (
+                            <button
+                              type="button"
+                              onClick={() => desactivar(usuario)}
+                              disabled={desactivando === usuario.id_usuario}
+                              className="min-h-9 whitespace-nowrap rounded-md bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                            >
+                              {desactivando === usuario.id_usuario ? 'Desactivando…' : 'Desactivar'}
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
         )}
       </main>
 
       {modal.open && (
-        <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/40 p-4">
-          <div className="my-auto w-full max-w-xl rounded-xl bg-white p-4 shadow-xl sm:p-6">
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-black/40 p-3 sm:p-4">
+          <div className="w-[95vw] max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl bg-white p-4 shadow-xl sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="min-w-0">
                 <h2 className="text-xl font-bold text-slate-800">
@@ -877,14 +960,14 @@ export default function Usuarios() {
                 <button
                   type="button"
                   onClick={cerrarModal}
-                  className="w-full rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-100 sm:w-auto"
+                  className="min-h-11 w-full rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-100 sm:w-auto"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={guardando}
-                  className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
+                  className="min-h-11 w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
                 >
                   {guardando ? 'Guardando…' : 'Guardar'}
                 </button>

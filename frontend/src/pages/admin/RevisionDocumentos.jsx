@@ -139,25 +139,25 @@ function SelectorExpedienteRevision() {
     <div className="flex-1 bg-slate-100 flex">
       <Sidebar />
       <main className="min-w-0 flex-1 space-y-6 overflow-y-auto p-4 md:p-8">
-        <div className="rounded-xl bg-white p-6 shadow-sm">
+        <div className="rounded-xl bg-white p-4 shadow-sm sm:p-6">
           <h1 className="text-2xl font-bold text-slate-900">Revisión de Documentos</h1>
           <p className="mt-1 text-sm text-slate-600">
             Seleccione uno de los últimos expedientes registrados o busque por C.I., código <span translate="no" className="notranslate">EXP-...</span>, código <span translate="no" className="notranslate">PRE-...</span> o nombre para revisar su ficha y requisitos.
           </p>
         </div>
 
-        <section className="rounded-xl bg-white p-6 shadow-sm">
+        <section className="rounded-xl bg-white p-4 shadow-sm sm:p-6">
           <form onSubmit={buscar} className="flex flex-col gap-3 sm:flex-row">
             <input
               type="search"
               value={busqueda}
               onChange={(evento) => setBusqueda(evento.target.value)}
               placeholder="Buscar por C.I., código EXP-..., PRE-... o nombre..."
-              className="w-full min-w-0 flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm"
+              className="min-h-11 w-full min-w-0 flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm"
             />
             <button
               type="submit"
-              className="rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+              className="min-h-11 w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 sm:w-auto"
             >
               Buscar
             </button>
@@ -165,7 +165,7 @@ function SelectorExpedienteRevision() {
               <button
                 type="button"
                 onClick={limpiar}
-                className="rounded-md border-2 border-slate-400 px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-100"
+                className="min-h-11 w-full rounded-md border-2 border-slate-400 px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-100 sm:w-auto"
               >
                 Limpiar / Ver últimos 10
               </button>
@@ -180,21 +180,73 @@ function SelectorExpedienteRevision() {
         )}
 
         <section className="overflow-hidden rounded-xl bg-white shadow-sm">
-          <div className="border-b border-slate-100 px-6 py-4">
+          <div className="border-b border-slate-100 px-4 py-4 sm:px-6">
             <h2 className="text-base font-semibold text-slate-800">
               {terminoAplicado ? 'Resultados de búsqueda' : 'Últimos 10 Expedientes Registrados'}
             </h2>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left text-sm">
+
+          <div className="space-y-3 p-4 md:hidden">
+            {cargando ? (
+              <p className="py-6 text-center text-sm text-slate-500">Cargando expedientes…</p>
+            ) : !expedientes.length ? (
+              <p className="py-6 text-center text-sm text-slate-500">No se encontraron expedientes.</p>
+            ) : (
+              expedientes.map((exp) => (
+                <article
+                  key={exp.id_expediente}
+                  className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-sm shadow-xs"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+                    <span translate="no" className="notranslate rounded bg-white px-2 py-0.5 font-mono text-xs font-bold text-slate-800">
+                      {exp.codigo_expediente || exp.codigo_preregistro || '—'}
+                    </span>
+                    <span className="inline-block rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-semibold text-blue-800">
+                      {exp.estado_legible || exp.estado}
+                    </span>
+                  </div>
+                  <dl className="mt-2.5 space-y-1.5 text-xs">
+                    <div>
+                      <dt className="font-semibold uppercase tracking-wide text-slate-500">Postulante</dt>
+                      <dd className="break-words text-sm font-semibold text-slate-800">{exp.nombre_completo}</dd>
+                    </div>
+                    <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                      <div>
+                        <dt className="font-semibold uppercase tracking-wide text-slate-500">C.I.</dt>
+                        <dd translate="no" className="notranslate font-mono text-slate-700">{exp.ci}</dd>
+                      </div>
+                      <div>
+                        <dt className="font-semibold uppercase tracking-wide text-slate-500">Carrera</dt>
+                        <dd className="break-words text-slate-600">{exp.carrera?.etiqueta}</dd>
+                      </div>
+                    </div>
+                  </dl>
+                  <div className="mt-3 border-t border-slate-200 pt-2.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        navigate(`/admin/revision-documentos?expediente=${encodeURIComponent(exp.id_expediente)}`)
+                      }
+                      className="min-h-10 w-full rounded-md bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+                    >
+                      Revisar Documentos
+                    </button>
+                  </div>
+                </article>
+              ))
+            )}
+          </div>
+
+          <div className="hidden w-full overflow-x-auto rounded-xl md:block">
+            <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                 <tr>
-                  <th className="px-4 py-3">Código de Expediente</th>
-                  <th className="px-4 py-3">C.I.</th>
+                  <th className="whitespace-nowrap px-4 py-3">Código de Expediente</th>
+                  <th className="whitespace-nowrap px-4 py-3">C.I.</th>
                   <th className="px-4 py-3">Postulante</th>
                   <th className="px-4 py-3">Carrera</th>
-                  <th className="px-4 py-3">Estado del Trámite</th>
-                  <th className="px-4 py-3">Acción</th>
+                  <th className="whitespace-nowrap px-4 py-3">Estado del Trámite</th>
+                  <th className="whitespace-nowrap px-4 py-3">Acción</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -215,30 +267,30 @@ function SelectorExpedienteRevision() {
                 {!cargando &&
                   expedientes.map((exp) => (
                     <tr key={exp.id_expediente} className="hover:bg-slate-50">
-                      <td className="px-4 py-3">
+                      <td className="whitespace-nowrap px-4 py-3">
                         <span translate="no" className="notranslate inline-block rounded bg-slate-100 px-2 py-0.5 font-mono text-xs font-bold text-slate-800">
                           {exp.codigo_expediente || exp.codigo_preregistro || '—'}
                         </span>
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="whitespace-nowrap px-4 py-3">
                         <span translate="no" className="notranslate font-mono text-xs font-medium">
                           {exp.ci}
                         </span>
                       </td>
-                      <td className="px-4 py-3 font-medium text-slate-800">{exp.nombre_completo}</td>
-                      <td className="px-4 py-3 text-slate-600">{exp.carrera?.etiqueta}</td>
-                      <td className="px-4 py-3">
+                      <td className="break-words px-4 py-3 font-medium text-slate-800">{exp.nombre_completo}</td>
+                      <td className="break-words px-4 py-3 text-slate-600">{exp.carrera?.etiqueta}</td>
+                      <td className="whitespace-nowrap px-4 py-3">
                         <span className="inline-block rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-semibold text-blue-800">
                           {exp.estado_legible || exp.estado}
                         </span>
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="whitespace-nowrap px-4 py-3">
                         <button
                           type="button"
                           onClick={() =>
                             navigate(`/admin/revision-documentos?expediente=${encodeURIComponent(exp.id_expediente)}`)
                           }
-                          className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
+                          className="min-h-10 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
                         >
                           Revisar Documentos
                         </button>
@@ -580,9 +632,9 @@ export default function RevisionDocumentos() {
   return (
     <div className="flex-1 bg-slate-100 flex">
       <Sidebar />
-      <main className="min-w-0 flex-1 overflow-y-auto p-6">
+      <main className="min-w-0 flex-1 overflow-y-auto p-4 md:p-8">
         <div className="space-y-5">
-          <div className="flex flex-col gap-3 rounded-xl bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-3 rounded-xl bg-white p-4 shadow-sm sm:p-5 lg:flex-row lg:items-center lg:justify-between">
             <div>
               <h1 className="text-2xl font-bold text-slate-900">Revisión de Documentos</h1>
               <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-600">
@@ -622,13 +674,13 @@ export default function RevisionDocumentos() {
                 )}
               </div>
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
               {expediente?.id_expediente && (
                 <a
                   href={urlConToken(`/expedientes/${expediente.id_expediente}/ficha-pdf`)}
                   target="_blank"
                   rel="noreferrer"
-                  className="rounded-lg border border-blue-600 bg-white px-4 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-50"
+                  className="inline-flex min-h-10 w-full items-center justify-center rounded-lg border border-blue-600 bg-white px-4 py-2 text-center text-sm font-semibold text-blue-700 hover:bg-blue-50 sm:w-auto"
                 >
                   Descargar Ficha Oficial UAGRM (PDF)
                 </a>
@@ -637,7 +689,7 @@ export default function RevisionDocumentos() {
                 <button
                   type="button"
                   onClick={abrirExtra}
-                  className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800"
+                  className="min-h-10 w-full rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800 sm:w-auto"
                 >
                   + Agregar Documento Extra
                 </button>
@@ -796,32 +848,21 @@ export default function RevisionDocumentos() {
             {cargando ? (
               <p className="p-6 text-sm text-slate-500">Cargando documentos…</p>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[1120px] text-left text-sm">
-                  <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                    <tr>
-                      <th className="px-4 py-3">Requisito</th>
-                      <th className="px-4 py-3">Carpeta física</th>
-                      <th className="px-4 py-3">Archivo digital</th>
-                      <th className="px-4 py-3">Estado</th>
-                      <th className="px-4 py-3">Observación</th>
-                      <th className="px-4 py-3">Revisado por</th>
-                      <th className="px-4 py-3">Fecha</th>
-                      <th className="px-4 py-3">Acciones</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {documentos.length === 0 ? (
-                      <tr>
-                        <td colSpan={8} className="px-4 py-6 text-center text-slate-500">
-                          No hay documentos registrados para este expediente.
-                        </td>
-                      </tr>
-                    ) : (
-                      documentos.map((documento) => (
-                        <tr key={documento.id_documento} className="align-top">
-                          <td className="px-4 py-3">
-                            <p className="font-medium text-slate-900">
+              <>
+                <div className="space-y-3 p-4 md:hidden">
+                  {documentos.length === 0 ? (
+                    <p className="py-6 text-center text-sm text-slate-500">
+                      No hay documentos registrados para este expediente.
+                    </p>
+                  ) : (
+                    documentos.map((documento) => (
+                      <article
+                        key={documento.id_documento}
+                        className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-sm shadow-xs"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-200 pb-2">
+                          <div className="min-w-0 flex-1">
+                            <p className="break-words font-semibold text-slate-900">
                               {documento.nombre_requisito ?? 'Documento'}
                             </p>
                             <p className="mt-0.5 text-xs text-slate-500">
@@ -831,102 +872,242 @@ export default function RevisionDocumentos() {
                                   ? 'Obligatorio'
                                   : 'Opcional'}
                             </p>
-                          </td>
-                          <td className="px-4 py-3">
-                            <label className="inline-flex items-center gap-2 text-xs text-slate-700">
-                              <input
-                                type="checkbox"
-                                checked={documento.recibido_fisico}
-                                onChange={() => marcarRecibido(documento)}
-                                disabled={cerrado || procesando === documento.id_documento}
-                                className="h-4 w-4 rounded border-slate-300"
-                              />
-                              {documento.recibido_fisico ? 'Recibido' : 'Pendiente'}
-                            </label>
-                          </td>
-                          <td className="px-4 py-3">
-                            {documento.archivo_digital ? (
-                              <a
-                                href={`${STORAGE_BASE_URL}${documento.archivo_digital}`}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="break-all text-blue-700 underline decoration-blue-300"
-                              >
-                                {nombreArchivo(documento.archivo_digital)}
-                              </a>
-                            ) : (
-                              <span className="text-xs text-slate-400">Sin archivo</span>
-                            )}
-                          </td>
-                          <td className="px-4 py-3">
-                            <span
-                              className={`inline-flex rounded-full px-2 py-1 text-[11px] font-semibold ${estadoClase[documento.estado] ?? 'bg-slate-100 text-slate-700'}`}
-                            >
-                              {etiquetaEstadoDoc[documento.estado] ?? documento.estado}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3 text-xs text-slate-700">
-                            {documento.observacion ?? '—'}
-                          </td>
-                          <td className="px-4 py-3 text-xs text-slate-700">
-                            {nombreValidador(documento)}
-                          </td>
-                          <td className="px-4 py-3 text-xs text-slate-700">
-                            {formatearFecha(documento.fecha_validacion)}
-                          </td>
-                          <td className="px-4 py-3">
-                            <div className="flex flex-wrap gap-2">
-                              <button
-                                type="button"
-                                onClick={() => abrirArchivo(documento)}
-                                disabled={cerrado || procesando === documento.id_documento}
-                                className="rounded-md border border-slate-300 px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-                              >
-                                Adjuntar
-                              </button>
-                              {puedeValidar && documento.estado === 'OBSERVADO' && (
-                                <button
-                                  type="button"
-                                  onClick={() => validar(documento, { recibir_fisico: true })}
+                          </div>
+                          <span
+                            className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${estadoClase[documento.estado] ?? 'bg-slate-100 text-slate-700'}`}
+                          >
+                            {etiquetaEstadoDoc[documento.estado] ?? documento.estado}
+                          </span>
+                        </div>
+
+                        <dl className="mt-2.5 space-y-2 text-xs">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <dt className="font-semibold uppercase tracking-wide text-slate-500">Carpeta física</dt>
+                            <dd>
+                              <label className="inline-flex min-h-8 items-center gap-2 text-xs font-medium text-slate-700">
+                                <input
+                                  type="checkbox"
+                                  checked={documento.recibido_fisico}
+                                  onChange={() => marcarRecibido(documento)}
                                   disabled={cerrado || procesando === documento.id_documento}
-                                  className="rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+                                  className="h-4 w-4 rounded border-slate-300"
+                                />
+                                {documento.recibido_fisico ? 'Recibido' : 'Pendiente'}
+                              </label>
+                            </dd>
+                          </div>
+                          <div>
+                            <dt className="font-semibold uppercase tracking-wide text-slate-500">Archivo digital</dt>
+                            <dd className="mt-0.5">
+                              {documento.archivo_digital ? (
+                                <a
+                                  href={`${STORAGE_BASE_URL}${documento.archivo_digital}`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="break-all font-medium text-blue-700 underline decoration-blue-300"
                                 >
-                                  Recibir documento físico y Aprobar
-                                </button>
+                                  {nombreArchivo(documento.archivo_digital)}
+                                </a>
+                              ) : (
+                                <span className="text-slate-400">Sin archivo</span>
                               )}
-                              {puedeValidar && documento.estado !== 'OBSERVADO' && documento.estado !== 'VALIDADO' && (
-                                <button
-                                  type="button"
-                                  onClick={() => validar(documento)}
-                                  disabled={cerrado || procesando === documento.id_documento}
-                                  className="rounded-md bg-emerald-600 px-2 py-1 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
-                                >
-                                  Aprobar
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => abrirObservacion(documento)}
-                                disabled={cerrado || procesando === documento.id_documento}
-                                className="rounded-md bg-rose-600 px-2 py-1 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
-                              >
-                                Observar
-                              </button>
+                            </dd>
+                          </div>
+                          {documento.observacion && (
+                            <div>
+                              <dt className="font-semibold uppercase tracking-wide text-slate-500">Observación</dt>
+                              <dd className="break-words text-slate-700">{documento.observacion}</dd>
                             </div>
+                          )}
+                          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                            <div>
+                              <dt className="font-semibold uppercase tracking-wide text-slate-500">Revisado por</dt>
+                              <dd className="break-words text-slate-700">{nombreValidador(documento)}</dd>
+                            </div>
+                            <div>
+                              <dt className="font-semibold uppercase tracking-wide text-slate-500">Fecha</dt>
+                              <dd translate="no" className="notranslate text-slate-700">
+                                {formatearFecha(documento.fecha_validacion)}
+                              </dd>
+                            </div>
+                          </div>
+                        </dl>
+
+                        <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-200 pt-2.5">
+                          <button
+                            type="button"
+                            onClick={() => abrirArchivo(documento)}
+                            disabled={cerrado || procesando === documento.id_documento}
+                            className="min-h-10 w-full rounded-md border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                          >
+                            Adjuntar
+                          </button>
+                          {puedeValidar && documento.estado === 'OBSERVADO' && (
+                            <button
+                              type="button"
+                              onClick={() => validar(documento, { recibir_fisico: true })}
+                              disabled={cerrado || procesando === documento.id_documento}
+                              className="col-span-2 min-h-10 w-full rounded-md bg-emerald-600 px-2.5 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+                            >
+                              Recibir documento físico y Aprobar
+                            </button>
+                          )}
+                          {puedeValidar && documento.estado !== 'OBSERVADO' && documento.estado !== 'VALIDADO' && (
+                            <button
+                              type="button"
+                              onClick={() => validar(documento)}
+                              disabled={cerrado || procesando === documento.id_documento}
+                              className="min-h-10 w-full rounded-md bg-emerald-600 px-2.5 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+                            >
+                              Aprobar
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => abrirObservacion(documento)}
+                            disabled={cerrado || procesando === documento.id_documento}
+                            className="min-h-10 w-full rounded-md bg-rose-600 px-2.5 py-2 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
+                          >
+                            Observar
+                          </button>
+                        </div>
+                      </article>
+                    ))
+                  )}
+                </div>
+
+                <div className="hidden w-full overflow-x-auto rounded-xl md:block">
+                  <table className="w-full text-left text-sm">
+                    <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                      <tr>
+                        <th className="px-4 py-3">Requisito</th>
+                        <th className="whitespace-nowrap px-4 py-3">Carpeta física</th>
+                        <th className="px-4 py-3">Archivo digital</th>
+                        <th className="whitespace-nowrap px-4 py-3">Estado</th>
+                        <th className="px-4 py-3">Observación</th>
+                        <th className="px-4 py-3">Revisado por</th>
+                        <th className="whitespace-nowrap px-4 py-3">Fecha</th>
+                        <th className="px-4 py-3">Acciones</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {documentos.length === 0 ? (
+                        <tr>
+                          <td colSpan={8} className="px-4 py-6 text-center text-slate-500">
+                            No hay documentos registrados para este expediente.
                           </td>
                         </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
+                      ) : (
+                        documentos.map((documento) => (
+                          <tr key={documento.id_documento} className="align-top">
+                            <td className="break-words px-4 py-3">
+                              <p className="font-medium text-slate-900">
+                                {documento.nombre_requisito ?? 'Documento'}
+                              </p>
+                              <p className="mt-0.5 text-xs text-slate-500">
+                                {documento.es_adicional
+                                  ? 'Adicional'
+                                  : documento.obligatorio_requisito
+                                    ? 'Obligatorio'
+                                    : 'Opcional'}
+                              </p>
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-3">
+                              <label className="inline-flex items-center gap-2 text-xs text-slate-700">
+                                <input
+                                  type="checkbox"
+                                  checked={documento.recibido_fisico}
+                                  onChange={() => marcarRecibido(documento)}
+                                  disabled={cerrado || procesando === documento.id_documento}
+                                  className="h-4 w-4 rounded border-slate-300"
+                                />
+                                {documento.recibido_fisico ? 'Recibido' : 'Pendiente'}
+                              </label>
+                            </td>
+                            <td className="max-w-xs px-4 py-3">
+                              {documento.archivo_digital ? (
+                                <a
+                                  href={`${STORAGE_BASE_URL}${documento.archivo_digital}`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="break-all text-blue-700 underline decoration-blue-300"
+                                >
+                                  {nombreArchivo(documento.archivo_digital)}
+                                </a>
+                              ) : (
+                                <span className="text-xs text-slate-400">Sin archivo</span>
+                              )}
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-3">
+                              <span
+                                className={`inline-flex rounded-full px-2 py-1 text-[11px] font-semibold ${estadoClase[documento.estado] ?? 'bg-slate-100 text-slate-700'}`}
+                              >
+                                {etiquetaEstadoDoc[documento.estado] ?? documento.estado}
+                              </span>
+                            </td>
+                            <td className="max-w-xs break-words px-4 py-3 text-xs text-slate-700">
+                              {documento.observacion ?? '—'}
+                            </td>
+                            <td className="break-words px-4 py-3 text-xs text-slate-700">
+                              {nombreValidador(documento)}
+                            </td>
+                            <td translate="no" className="notranslate whitespace-nowrap px-4 py-3 text-xs text-slate-700">
+                              {formatearFecha(documento.fecha_validacion)}
+                            </td>
+                            <td className="px-4 py-3">
+                              <div className="flex flex-wrap gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => abrirArchivo(documento)}
+                                  disabled={cerrado || procesando === documento.id_documento}
+                                  className="min-h-9 whitespace-nowrap rounded-md border border-slate-300 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                                >
+                                  Adjuntar
+                                </button>
+                                {puedeValidar && documento.estado === 'OBSERVADO' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => validar(documento, { recibir_fisico: true })}
+                                    disabled={cerrado || procesando === documento.id_documento}
+                                    className="min-h-9 whitespace-nowrap rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+                                  >
+                                    Recibir documento físico y Aprobar
+                                  </button>
+                                )}
+                                {puedeValidar && documento.estado !== 'OBSERVADO' && documento.estado !== 'VALIDADO' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => validar(documento)}
+                                    disabled={cerrado || procesando === documento.id_documento}
+                                    className="min-h-9 whitespace-nowrap rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+                                  >
+                                    Aprobar
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => abrirObservacion(documento)}
+                                  disabled={cerrado || procesando === documento.id_documento}
+                                  className="min-h-9 whitespace-nowrap rounded-md bg-rose-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
+                                >
+                                  Observar
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         </div>
 
         {modalObservarFicha.abierto && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-            <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
+          <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-slate-900/50 p-3 sm:p-4">
+            <div className="w-[95vw] max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-4 shadow-xl sm:p-6">
               <h3 className="text-lg font-semibold text-slate-900">Observar formulario</h3>
               <p className="mt-1 text-xs text-slate-500">
                 Anota qué dato de la ficha debe corregirse o confirmarse.
@@ -950,11 +1131,11 @@ export default function RevisionDocumentos() {
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 placeholder="Ej. Verificar fecha de nacimiento o corregir número de celular"
               />
-              <div className="mt-4 flex justify-end gap-2">
+              <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                 <button
                   type="button"
                   onClick={cerrarObservarFicha}
-                  className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700"
+                  className="min-h-10 w-full rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 sm:w-auto"
                 >
                   Cancelar
                 </button>
@@ -962,7 +1143,7 @@ export default function RevisionDocumentos() {
                   type="button"
                   onClick={confirmarObservarFicha}
                   disabled={procesando === 'observar_ficha'}
-                  className="rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
+                  className="min-h-10 w-full rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700 disabled:opacity-50 sm:w-auto"
                 >
                   {procesando === 'observar_ficha' ? 'Guardando…' : 'Guardar observación'}
                 </button>
@@ -972,10 +1153,10 @@ export default function RevisionDocumentos() {
         )}
 
         {modalObservacion.abierto && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-            <div className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl">
+          <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-slate-900/50 p-3 sm:p-4">
+            <div className="w-[95vw] max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-4 shadow-xl sm:p-6">
               <h3 className="text-lg font-semibold text-slate-900">Observar documento</h3>
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mt-1 break-words text-xs text-slate-500">
                 {modalObservacion.documento?.nombre_requisito ?? 'Documento'}
               </p>
               {errorModal && (
@@ -1021,11 +1202,11 @@ export default function RevisionDocumentos() {
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 placeholder="Indique qué falta o qué debe corregirse"
               />
-              <div className="mt-4 flex justify-end gap-2">
+              <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                 <button
                   type="button"
                   onClick={cerrarObservacion}
-                  className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700"
+                  className="min-h-10 w-full rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 sm:w-auto"
                 >
                   Cancelar
                 </button>
@@ -1033,7 +1214,7 @@ export default function RevisionDocumentos() {
                   type="button"
                   onClick={confirmarObservacion}
                   disabled={procesando === modalObservacion.documento?.id_documento}
-                  className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                  className="min-h-10 w-full rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 sm:w-auto"
                 >
                   Guardar observación
                 </button>
@@ -1043,10 +1224,10 @@ export default function RevisionDocumentos() {
         )}
 
         {modalArchivo.abierto && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-            <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
+          <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-slate-900/50 p-3 sm:p-4">
+            <div className="w-[95vw] max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-4 shadow-xl sm:p-6">
               <h3 className="text-lg font-semibold text-slate-900">Adjuntar archivo</h3>
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mt-1 break-words text-xs text-slate-500">
                 {modalArchivo.documento?.nombre_requisito ?? 'Documento'}
               </p>
               {errorModal && (
@@ -1066,11 +1247,11 @@ export default function RevisionDocumentos() {
                   void seleccionarArchivoModal(file);
                 }}
               />
-              <div className="mt-4 flex justify-end gap-2">
+              <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                 <button
                   type="button"
                   onClick={cerrarArchivo}
-                  className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700"
+                  className="min-h-10 w-full rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 sm:w-auto"
                 >
                   Cancelar
                 </button>
@@ -1078,7 +1259,7 @@ export default function RevisionDocumentos() {
                   type="button"
                   onClick={confirmarArchivo}
                   disabled={optimizandoArchivo || procesando === modalArchivo.documento?.id_documento}
-                  className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                  className="min-h-10 w-full rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 sm:w-auto"
                 >
                   Adjuntar
                 </button>
@@ -1088,8 +1269,8 @@ export default function RevisionDocumentos() {
         )}
 
         {modalExtra.abierto && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-            <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
+          <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-slate-900/50 p-3 sm:p-4">
+            <div className="w-[95vw] max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-4 shadow-xl sm:p-6">
               <h3 className="text-lg font-semibold text-slate-900">Agregar documento extra</h3>
               {errorModal && (
                 <div className="mt-3 rounded-lg border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-800">
@@ -1122,11 +1303,11 @@ export default function RevisionDocumentos() {
                   void seleccionarArchivoExtra(file);
                 }}
               />
-              <div className="mt-4 flex justify-end gap-2">
+              <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                 <button
                   type="button"
                   onClick={cerrarExtra}
-                  className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700"
+                  className="min-h-10 w-full rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 sm:w-auto"
                 >
                   Cancelar
                 </button>
@@ -1134,7 +1315,7 @@ export default function RevisionDocumentos() {
                   type="button"
                   onClick={confirmarExtra}
                   disabled={optimizandoArchivo || procesando === 'extra'}
-                  className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                  className="min-h-10 w-full rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 sm:w-auto"
                 >
                   Agregar
                 </button>

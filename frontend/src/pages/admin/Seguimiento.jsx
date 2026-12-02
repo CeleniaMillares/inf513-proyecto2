@@ -325,7 +325,7 @@ export default function Seguimiento() {
           </div>
         )}
 
-        <section className="rounded-xl bg-white p-6 shadow-sm">
+        <section className="rounded-xl bg-white p-4 shadow-sm sm:p-6">
           <h2 className="text-lg font-semibold text-slate-800">Buscar expediente</h2>
           <form onSubmit={handleBuscar} className="mt-4 flex flex-col gap-3 sm:flex-row">
             <input
@@ -333,12 +333,12 @@ export default function Seguimiento() {
               value={termino}
               onChange={(evento) => setTermino(evento.target.value)}
               placeholder="C.I., código EXP- o PRE-"
-              className="w-full min-w-0 flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm"
+              className="min-h-11 w-full min-w-0 flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm"
             />
             <button
               type="submit"
               disabled={buscando}
-              className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
+              className="min-h-11 w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
             >
               {buscando ? 'Buscando…' : 'Buscar'}
             </button>
@@ -421,7 +421,7 @@ export default function Seguimiento() {
               })}
             </section>
 
-            <section className="rounded-xl bg-white p-6 shadow-sm">
+            <section className="rounded-xl bg-white p-4 shadow-sm sm:p-6">
               <h2 className="text-lg font-semibold text-slate-800">Alertas administrativas</h2>
               <p className="mt-1 text-sm text-slate-600">
                 Alertas abiertas y resueltas asociadas a este expediente, incluidas las órdenes
@@ -472,7 +472,7 @@ export default function Seguimiento() {
               )}
             </section>
 
-            <section className="rounded-xl bg-white p-6 shadow-sm">
+            <section className="rounded-xl bg-white p-4 shadow-sm sm:p-6">
               <h2 className="text-lg font-semibold text-slate-800">Historial real del expediente</h2>
               <p className="mt-1 text-sm text-slate-600">
                 Eventos registrados en la bitácora: quién realizó cada acción y cuándo.
@@ -527,13 +527,13 @@ export default function Seguimiento() {
             )}
 
             {!cerrado && (
-              <div className="rounded-xl bg-white p-6 shadow-sm">
+              <div className="rounded-xl bg-white p-4 shadow-sm sm:p-6">
                 {puedeCerrar ? (
                   <button
                     type="button"
                     disabled={cerrando || !todoEnVerde}
                     onClick={handleCerrar}
-                    className="w-full min-h-11 rounded-md bg-blue-600 px-4 py-2 text-left text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto sm:text-center"
+                    className="min-h-11 w-full rounded-md bg-blue-600 px-4 py-2 text-center text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
                   >
                     {cerrando
                       ? 'Cerrando…'
@@ -552,7 +552,7 @@ export default function Seguimiento() {
 
         {modalReapertura && (
           <div
-            className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/50 p-4"
+            className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto overscroll-contain bg-slate-950/50 p-3 sm:p-4"
             role="presentation"
             onMouseDown={(evento) => {
               if (evento.target === evento.currentTarget && !reabriendo) setModalReapertura(false);
@@ -562,7 +562,7 @@ export default function Seguimiento() {
               role="dialog"
               aria-modal="true"
               aria-labelledby="modal-reapertura-titulo"
-              className="w-full max-w-lg rounded-xl bg-white p-6 shadow-xl"
+              className="w-[95vw] max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl bg-white p-4 shadow-xl sm:p-6"
             >
               <h2 id="modal-reapertura-titulo" className="text-lg font-semibold text-slate-800">
                 Reabrir expediente

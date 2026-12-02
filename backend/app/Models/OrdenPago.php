@@ -5,7 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class OrdenPago extends Model
@@ -49,8 +49,15 @@ class OrdenPago extends Model
         return $this->hasOne(Recibo::class, 'id_orden_pago', 'id_orden_pago');
     }
 
-    public function detalles(): HasMany
+    public function conceptos(): BelongsToMany
     {
-        return $this->hasMany(DetalleOrdenPago::class, 'id_orden_pago', 'id_orden_pago');
+        return $this->belongsToMany(
+            ConceptoPago::class,
+            'detalle_orden_pago',
+            'id_orden_pago',
+            'id_concepto',
+            'id_orden_pago',
+            'id_concepto'
+        )->withPivot(['id_detalle', 'monto']);
     }
 }

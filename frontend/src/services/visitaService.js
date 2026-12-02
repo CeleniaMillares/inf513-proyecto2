@@ -2,6 +2,9 @@ import api from './api';
 
 const CLAVE_SESION_VISITA = 'fich:visit-session';
 const promesasPorRuta = new Map();
+const promesasTotalPorRuta = new Map();
+const cacheTotalPorRuta = new Map();
+const TTL_TOTAL_MS = 15 * 1000;
 
 function normalizarRuta(ruta = '/') {
   const limpia = String(ruta || '/').split('?')[0].trim() || '/';
@@ -25,18 +28,37 @@ function obtenerIdSesionVisita() {
   return id;
 }
 
-export async function getTotalVisitas(pagina = '/') {
+async function getTotalVisitas(pagina = '/') {
   const ruta = normalizarRuta(pagina);
-  const { data } = await api.get('/visitas/total', { params: { pagina: ruta } });
-  return {
-    total: Number(data?.total ?? 0),
-    visitasPagina: Number(data?.visitas_pagina ?? 0),
-    pagina: data?.pagina ?? ruta,
-    tituloPagina: data?.titulo_pagina ?? '',
-  };
+  const guardado = cacheTotalPorRuta.get(ruta);
+  if (guardado && Date.now() - guardado.ts < TTL_TOTAL_MS) {
+    return guardado.valor;
+  }
+
+  if (!promesasTotalPorRuta.has(ruta)) {
+    const promesa = api
+      .get('/visitas/total', { params: { pagina: ruta } })
+      .then(({ data }) => {
+        const valor = {
+          total: Number(data?.total ?? 0),
+          visitasPagina: Number(data?.visitas_pagina ?? 0),
+          pagina: data?.pagina ?? ruta,
+          tituloPagina: data?.titulo_pagina ?? '',
+        };
+        cacheTotalPorRuta.set(ruta, { ts: Date.now(), valor });
+        return valor;
+      })
+      .finally(() => {
+        promesasTotalPorRuta.delete(ruta);
+      });
+
+    promesasTotalPorRuta.set(ruta, promesa);
+  }
+
+  return promesasTotalPorRuta.get(ruta);
 }
 
-export async function registrarVisitaUnica(pagina = '/') {
+async function registrarVisitaUnica(pagina = '/') {
   const ruta = normalizarRuta(pagina);
   const claveRuta = `fich:visita-ruta:${ruta}`;
 

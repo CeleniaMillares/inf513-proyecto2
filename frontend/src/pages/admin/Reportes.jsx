@@ -86,39 +86,125 @@ function mensajeError(error, porDefecto) {
   return porDefecto;
 }
 
+const COLUMNAS_NOTRANSLATE = new Set(['Código', 'C.I.', 'Fecha', 'Orden', 'Expediente', 'Recibo', 'IP']);
+const COLUMNAS_CORTAS = new Set([
+  'Código',
+  'C.I.',
+  'Fecha',
+  'Orden',
+  'Expediente',
+  'Recibo',
+  'IP',
+  'Estado',
+  'Estado recibo',
+  'Total',
+  'Cantidad',
+  'Monto',
+  'Recaudación',
+  'Visitas',
+  'Resultado',
+  'Origen',
+]);
+const COLUMNAS_BREAK_ALL = new Set(['User-Agent', 'Recurso', 'Conceptos']);
+
 function Tabla({ titulo, columnas, filas }) {
   return (
     <section className="min-w-0 rounded-xl bg-white p-4 shadow-sm md:p-6">
       <h3 className="mb-4 text-base font-semibold text-slate-800">{titulo}</h3>
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[640px] text-left text-sm">
-        <thead className="bg-slate-50 text-xs uppercase text-slate-500">
-          <tr>
-            {columnas.map((columna) => (
-              <th key={columna} className="px-3 py-2">
-                {columna}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-slate-100">
-          {filas.length === 0 && (
+
+      <div className="space-y-3 md:hidden">
+        {filas.length === 0 ? (
+          <p className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-6 text-center text-sm text-slate-500">
+            Sin datos disponibles.
+          </p>
+        ) : (
+          filas.map((fila, indice) => (
+            <article
+              key={fila.id ?? indice}
+              className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-sm shadow-xs"
+            >
+              <dl className="space-y-2">
+                {columnas.map((columna) => {
+                  const valor = fila[columna] ?? '—';
+                  const noTraducir = COLUMNAS_NOTRANSLATE.has(columna);
+                  const cortarTodo = COLUMNAS_BREAK_ALL.has(columna);
+                  const esResultado = columna === 'Resultado' && (valor === 'EXITO' || valor === 'FALLO');
+
+                  return (
+                    <div
+                      key={columna}
+                      className="flex flex-col gap-0.5 border-b border-slate-200/70 pb-1.5 last:border-b-0 last:pb-0 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3"
+                    >
+                      <dt className="shrink-0 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        {columna}
+                      </dt>
+                      <dd
+                        translate={noTraducir ? 'no' : undefined}
+                        className={`text-slate-800 ${noTraducir ? 'notranslate font-mono text-xs' : ''} ${
+                          cortarTodo ? 'break-all text-xs' : 'break-words'
+                        }`}
+                      >
+                        {esResultado ? (
+                          <span
+                            className={`inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${
+                              valor === 'EXITO' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
+                            }`}
+                          >
+                            {valor}
+                          </span>
+                        ) : (
+                          valor
+                        )}
+                      </dd>
+                    </div>
+                  );
+                })}
+              </dl>
+            </article>
+          ))
+        )}
+      </div>
+
+      <div className="hidden w-full overflow-x-auto rounded-xl border border-slate-100 md:block">
+        <table className="w-full text-left text-sm">
+          <thead className="bg-slate-50 text-xs uppercase text-slate-500">
             <tr>
-              <td colSpan={columnas.length} className="px-3 py-4 text-center text-slate-500">
-                Sin datos disponibles.
-              </td>
-            </tr>
-          )}
-          {filas.map((fila, indice) => (
-            <tr key={fila.id ?? indice}>
               {columnas.map((columna) => (
-                <td key={columna} className="px-3 py-2 text-slate-700">
-                  {fila[columna] ?? '—'}
-                </td>
+                <th key={columna} className="whitespace-nowrap px-3 py-2.5">
+                  {columna}
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {filas.length === 0 && (
+              <tr>
+                <td colSpan={columnas.length} className="px-3 py-4 text-center text-slate-500">
+                  Sin datos disponibles.
+                </td>
+              </tr>
+            )}
+            {filas.map((fila, indice) => (
+              <tr key={fila.id ?? indice} className="hover:bg-slate-50/60">
+                {columnas.map((columna) => {
+                  const noTraducir = COLUMNAS_NOTRANSLATE.has(columna);
+                  const esCorta = COLUMNAS_CORTAS.has(columna);
+                  const cortarTodo = COLUMNAS_BREAK_ALL.has(columna);
+                  return (
+                    <td
+                      key={columna}
+                      translate={noTraducir ? 'no' : undefined}
+                      className={`px-3 py-2 align-top text-slate-700 ${noTraducir ? 'notranslate' : ''} ${
+                        esCorta ? 'whitespace-nowrap' : cortarTodo ? 'max-w-xs break-all text-xs' : 'break-words'
+                      }`}
+                    >
+                      {fila[columna] ?? '—'}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
         </table>
       </div>
     </section>
@@ -143,7 +229,9 @@ export default function Reportes() {
     () => PESTANAS.filter((pestanaActual) => hasPermiso(pestanaActual.permiso)),
     [hasPermiso]
   );
+  const soloAccesos = pestanasDisponibles.length === 1 && pestanasDisponibles[0].clave === 'accesos';
   const [pestana, setPestana] = useState('operativos');
+  const mostrarFiltrosAcademicos = pestana !== 'accesos' && (puedeOperativos || puedeFinancieros);
   const [datos, setDatos] = useState({});
   const [gestiones, setGestiones] = useState([]);
   const [carreras, setCarreras] = useState([]);
@@ -161,9 +249,14 @@ export default function Reportes() {
     const cargar = async () => {
       setCargando(true);
       const solicitudes = [];
-      if (puedeOperativos) solicitudes.push(['operativos', () => getReporteOperativos(paramsLimpios(filtrosAplicados))]);
-      if (puedeFinancieros) solicitudes.push(['financieros', () => getReporteFinancieros(paramsLimpios(filtrosAplicados))]);
-      if (puedeAccesos) solicitudes.push(['accesos', () => getReporteAccesos(paramsLimpios(filtrosAplicados))]);
+      const paramsGenerales = paramsLimpios(filtrosAplicados);
+      const paramsAccesos = paramsLimpios({
+        fecha_inicio: filtrosAplicados.fecha_inicio,
+        fecha_fin: filtrosAplicados.fecha_fin,
+      });
+      if (puedeOperativos) solicitudes.push(['operativos', () => getReporteOperativos(paramsGenerales)]);
+      if (puedeFinancieros) solicitudes.push(['financieros', () => getReporteFinancieros(paramsGenerales)]);
+      if (puedeAccesos) solicitudes.push(['accesos', () => getReporteAccesos(paramsAccesos)]);
       const resultados = await Promise.allSettled(solicitudes.map(([, solicitar]) => solicitar()));
       const cargados = {};
       const errores = [];
@@ -205,6 +298,10 @@ export default function Reportes() {
   }, [puedeOperativos, puedeFinancieros, puedeAccesos, filtrosAplicados]);
 
   useEffect(() => {
+    if (!puedeOperativos && !puedeFinancieros) {
+      return undefined;
+    }
+
     let activo = true;
     const puedeCatalogo = hasPermiso('ver_catalogo');
     Promise.allSettled([
@@ -220,7 +317,7 @@ export default function Reportes() {
     return () => {
       activo = false;
     };
-  }, [hasPermiso]);
+  }, [hasPermiso, puedeOperativos, puedeFinancieros]);
 
   useEffect(() => {
     if (!pestanasDisponibles.some((item) => item.clave === pestana)) {
@@ -357,14 +454,14 @@ export default function Reportes() {
               Indicadores operativos, financieros y de accesos al sistema.
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
             {puedeOperativos && ['pdf', 'excel'].map((formato) => (
               <button
                 key={`operativos-${formato}`}
                 type="button"
                 disabled={Boolean(exportando)}
                 onClick={() => handleExportar('operativos', formato)}
-                className="min-h-11 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                className="min-h-11 w-full rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto sm:px-4"
               >
                 {exportando === `operativos-${formato}`
                   ? `Generando ${formato.toUpperCase()}…`
@@ -377,7 +474,7 @@ export default function Reportes() {
                 type="button"
                 disabled={Boolean(exportando)}
                 onClick={() => handleExportar('financieros', formato)}
-                className="min-h-11 rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50"
+                className="min-h-11 w-full rounded-md bg-green-600 px-3 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50 sm:w-auto sm:px-4"
               >
                 {exportando === `financieros-${formato}`
                   ? `Generando ${formato.toUpperCase()}…`
@@ -389,56 +486,62 @@ export default function Reportes() {
 
         <form
           onSubmit={handleAplicarFiltros}
-          className="grid grid-cols-1 gap-3 rounded-xl bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-6"
+          className={`grid grid-cols-1 gap-3 rounded-xl bg-white p-4 shadow-sm sm:grid-cols-2 ${
+            mostrarFiltrosAcademicos ? 'lg:grid-cols-5' : 'lg:grid-cols-3'
+          }`}
         >
-          <label className="text-sm">
-            <span className="block text-slate-600">Gestión</span>
-            <select
-              value={filtros.id_gestion}
-              onChange={(evento) => setFiltros((actual) => ({ ...actual, id_gestion: evento.target.value }))}
-              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2"
-            >
-              <option value="">Todas</option>
-              {gestiones.map((gestion) => (
-                <option key={gestion.id_gestion} value={gestion.id_gestion}>
-                  {gestion.nombre}{gestion.tipo ? ` (${gestion.tipo === 'ANUAL' ? 'Anual' : 'Semestral'})` : ''}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="text-sm">
-            <span className="block text-slate-600">Carrera</span>
-            <select
-              value={filtros.id_carrera}
-              onChange={(evento) => setFiltros((actual) => ({ ...actual, id_carrera: evento.target.value }))}
-              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2"
-            >
-              <option value="">Todas</option>
-              {carreras.map((carrera) => (
-                <option key={carrera.id_carrera} value={carrera.id_carrera}>{carrera.nombre}</option>
-              ))}
-            </select>
-          </label>
-          <label className="text-sm">
-            <span className="block text-slate-600">Estado</span>
-            <select
-              value={filtros.estado}
-              onChange={(evento) => setFiltros((actual) => ({ ...actual, estado: evento.target.value }))}
-              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2"
-            >
-              <option value="">Todos</option>
-              {ESTADOS_EXPEDIENTE.map((estado) => (
-                <option key={estado} value={estado}>{estado.replace(/_/g, ' ')}</option>
-              ))}
-            </select>
-          </label>
+          {mostrarFiltrosAcademicos && (
+            <>
+              <label className="text-sm">
+                <span className="block text-slate-600">Gestión</span>
+                <select
+                  value={filtros.id_gestion}
+                  onChange={(evento) => setFiltros((actual) => ({ ...actual, id_gestion: evento.target.value }))}
+                  className="mt-1 min-h-10 w-full rounded-md border border-slate-300 px-3 py-2"
+                >
+                  <option value="">Todas</option>
+                  {gestiones.map((gestion) => (
+                    <option key={gestion.id_gestion} value={gestion.id_gestion}>
+                      {gestion.nombre}{gestion.tipo ? ` (${gestion.tipo === 'ANUAL' ? 'Anual' : 'Semestral'})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-sm">
+                <span className="block text-slate-600">Carrera</span>
+                <select
+                  value={filtros.id_carrera}
+                  onChange={(evento) => setFiltros((actual) => ({ ...actual, id_carrera: evento.target.value }))}
+                  className="mt-1 min-h-10 w-full rounded-md border border-slate-300 px-3 py-2"
+                >
+                  <option value="">Todas</option>
+                  {carreras.map((carrera) => (
+                    <option key={carrera.id_carrera} value={carrera.id_carrera}>{carrera.nombre}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-sm">
+                <span className="block text-slate-600">Estado</span>
+                <select
+                  value={filtros.estado}
+                  onChange={(evento) => setFiltros((actual) => ({ ...actual, estado: evento.target.value }))}
+                  className="mt-1 min-h-10 w-full rounded-md border border-slate-300 px-3 py-2"
+                >
+                  <option value="">Todos</option>
+                  {ESTADOS_EXPEDIENTE.map((estado) => (
+                    <option key={estado} value={estado}>{estado.replace(/_/g, ' ')}</option>
+                  ))}
+                </select>
+              </label>
+            </>
+          )}
           <label className="text-sm">
             <span className="block text-slate-600">Fecha inicio</span>
             <input
               type="date"
               value={filtros.fecha_inicio}
               onChange={(evento) => setFiltros((actual) => ({ ...actual, fecha_inicio: evento.target.value }))}
-              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2"
+              className="mt-1 min-h-10 w-full rounded-md border border-slate-300 px-3 py-2"
             />
           </label>
           <label className="text-sm">
@@ -447,17 +550,19 @@ export default function Reportes() {
               type="date"
               value={filtros.fecha_fin}
               onChange={(evento) => setFiltros((actual) => ({ ...actual, fecha_fin: evento.target.value }))}
-              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2"
+              className="mt-1 min-h-10 w-full rounded-md border border-slate-300 px-3 py-2"
             />
           </label>
-          <div className="flex items-end gap-2">
-            <button type="submit" className="min-h-10 rounded-md bg-slate-800 px-3 text-sm text-white">
+          <div className={`flex flex-col gap-2 sm:flex-row sm:items-end ${
+            mostrarFiltrosAcademicos ? 'sm:col-span-2 lg:col-span-5' : ''
+          }`}>
+            <button type="submit" className="min-h-10 w-full rounded-md bg-slate-800 px-4 text-sm font-medium text-white sm:w-auto">
               Aplicar
             </button>
             <button
               type="button"
               onClick={handleLimpiarFiltros}
-              className="min-h-10 rounded-md border border-slate-300 px-3 text-sm text-slate-700"
+              className="min-h-10 w-full rounded-md border border-slate-300 px-4 text-sm text-slate-700 sm:w-auto"
             >
               Limpiar
             </button>
@@ -471,7 +576,7 @@ export default function Reportes() {
         )}
 
         {puedeOperativos && (
-          <section className="rounded-xl border border-emerald-200 bg-white p-5 shadow-sm">
+          <section className="rounded-xl border border-emerald-200 bg-white p-4 shadow-sm sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
               <div>
                 <h2 className="text-lg font-bold text-slate-800">
@@ -485,7 +590,7 @@ export default function Reportes() {
 
             <form
               onSubmit={handleExportarExpedientesCompleto}
-              className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6"
+              className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5"
             >
               <label className="text-sm">
                 <span className="block font-medium text-slate-700">Gestión Académica</span>
@@ -566,11 +671,11 @@ export default function Reportes() {
                 </select>
               </label>
 
-              <div className="flex items-end">
+              <div className="flex items-end sm:col-span-2 lg:col-span-5">
                 <button
                   type="submit"
                   disabled={Boolean(exportando)}
-                  className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-md bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-50"
+                  className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-50 sm:w-auto"
                 >
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4 shrink-0" aria-hidden="true">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
@@ -599,23 +704,35 @@ export default function Reportes() {
 
         {datos && !cargando && Object.keys(datos).length > 0 && (
           <>
-            <div className="flex flex-wrap gap-2 rounded-xl bg-white p-2 shadow-sm">
-              {pestanasDisponibles.map((pestanaActual) => (
-                <button
-                  key={pestanaActual.clave}
-                  type="button"
-                  onClick={() => setPestana(pestanaActual.clave)}
-                  aria-pressed={pestana === pestanaActual.clave}
-                  className={`min-h-11 rounded-md px-4 py-2 text-sm font-medium transition ${
-                    pestana === pestanaActual.clave
-                      ? 'bg-blue-600 text-white'
-                      : 'text-slate-700 hover:bg-slate-100'
-                  }`}
-                >
-                  {pestanaActual.etiqueta}
-                </button>
-              ))}
-            </div>
+            {soloAccesos ? (
+              <div className="flex items-center justify-between rounded-xl bg-white px-4 py-3 shadow-sm">
+                <span className="inline-flex items-center gap-2 rounded-full bg-[#1E3A5F]/10 px-3 py-1 text-xs font-semibold text-[#1E3A5F]">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4" aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 3l7 3v6c0 5-3.5 8-7 9-3.5-1-7-4-7-9V6l7-3Z" />
+                  </svg>
+                  Reporte de Accesos y Tráfico Web
+                </span>
+                <span className="text-xs text-slate-500">Bitácora de seguridad y visitas del período</span>
+              </div>
+            ) : (
+              <div className="flex flex-wrap gap-2 rounded-xl bg-white p-2 shadow-sm">
+                {pestanasDisponibles.map((pestanaActual) => (
+                  <button
+                    key={pestanaActual.clave}
+                    type="button"
+                    onClick={() => setPestana(pestanaActual.clave)}
+                    aria-pressed={pestana === pestanaActual.clave}
+                    className={`min-h-11 rounded-md px-4 py-2 text-sm font-medium transition ${
+                      pestana === pestanaActual.clave
+                        ? 'bg-blue-600 text-white'
+                        : 'text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    {pestanaActual.etiqueta}
+                  </button>
+                ))}
+              </div>
+            )}
 
             {pestana === 'operativos' && (
               <div className="space-y-6">

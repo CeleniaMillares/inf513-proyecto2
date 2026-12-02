@@ -645,7 +645,7 @@ export default function VentanillaRapida() {
                 setExpediente(null);
                 cargarOpcionesDirectas(ci.trim());
               }}
-              className="min-h-11 rounded-md border border-blue-600 px-4 py-2 text-sm font-medium text-blue-600 hover:bg-blue-50"
+              className="min-h-11 w-full rounded-md border border-blue-600 px-4 py-2 text-sm font-medium text-blue-600 hover:bg-blue-50 sm:w-auto"
             >
               Registro Directo en Ventanilla
             </button>
@@ -729,77 +729,144 @@ export default function VentanillaRapida() {
                     No hay pre-registros registrados todavía.
                   </p>
                 ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full min-w-[780px] text-left text-sm">
-                      <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                        <tr>
-                          <th className="px-4 py-3">Código</th>
-                          <th className="px-4 py-3">C.I.</th>
-                          <th className="px-4 py-3">Postulante</th>
-                          <th className="px-4 py-3">Carrera</th>
-                          <th className="px-4 py-3">Origen</th>
-                          <th className="px-4 py-3">Fecha / Hora</th>
-                          <th className="px-4 py-3">Acción</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {listaTabla.map((item) => {
-                          const esVentanilla = item.origen === 'VENTANILLA' || item.canal === 'VENTANILLA';
-                          return (
-                            <tr key={item.id_expediente} className="hover:bg-slate-50">
-                              <td className="px-4 py-3 font-mono text-xs font-semibold text-blue-700">
-                                <span translate="no" className="notranslate">
-                                  {item.codigo_visible || '—'}
-                                </span>
-                              </td>
-                              <td className="px-4 py-3 text-slate-700">
-                                <span translate="no" className="notranslate">{item.ci}</span>
-                              </td>
-                              <td className="px-4 py-3 font-medium text-slate-800">
-                                {item.nombre_completo}
-                              </td>
-                              <td className="px-4 py-3 text-xs text-slate-600">
-                                {item.carrera?.etiqueta || item.carrera?.nombre || '—'}
-                              </td>
-                              <td className="px-4 py-3">
-                                <span
-                                  className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                                    esVentanilla
-                                      ? 'bg-indigo-100 text-indigo-800'
-                                      : 'bg-emerald-100 text-emerald-800'
-                                  }`}
-                                >
-                                  {esVentanilla ? 'Ventanilla' : 'Web'}
-                                </span>
-                              </td>
-                              <td className="px-4 py-3 text-xs text-slate-600">
-                                {item.fecha_registro}
-                              </td>
-                              <td className="px-4 py-3">
-                                <button
-                                  type="button"
-                                  disabled={cargando || atendiendoId === item.id_expediente}
-                                  onClick={() => atenderPreregistro(item)}
-                                  className="min-h-9 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
-                                >
-                                  {atendiendoId === item.id_expediente
-                                    ? 'Abriendo…'
-                                    : 'Atender / Recibir Carpeta'}
-                                </button>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
+                  <>
+                    <div className="space-y-3 p-3.5 md:hidden">
+                      {listaTabla.map((item) => {
+                        const esVentanilla = item.origen === 'VENTANILLA' || item.canal === 'VENTANILLA';
+                        return (
+                          <article
+                            key={item.id_expediente}
+                            className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-sm shadow-xs"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+                              <span translate="no" className="notranslate font-mono text-xs font-bold text-blue-700">
+                                {item.codigo_visible || '—'}
+                              </span>
+                              <span
+                                className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                                  esVentanilla
+                                    ? 'bg-indigo-100 text-indigo-800'
+                                    : 'bg-emerald-100 text-emerald-800'
+                                }`}
+                              >
+                                {esVentanilla ? 'Ventanilla' : 'Web'}
+                              </span>
+                            </div>
+
+                            <dl className="mt-2.5 space-y-1.5 text-xs">
+                              <div>
+                                <dt className="font-semibold uppercase tracking-wide text-slate-500">Postulante</dt>
+                                <dd className="break-words text-sm font-semibold text-slate-800">
+                                  {item.nombre_completo}
+                                </dd>
+                              </div>
+                              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                                <div>
+                                  <dt className="font-semibold uppercase tracking-wide text-slate-500">C.I.</dt>
+                                  <dd translate="no" className="notranslate font-mono text-slate-700">{item.ci}</dd>
+                                </div>
+                                <div>
+                                  <dt className="font-semibold uppercase tracking-wide text-slate-500">Fecha / Hora</dt>
+                                  <dd translate="no" className="notranslate text-slate-600">{item.fecha_registro}</dd>
+                                </div>
+                              </div>
+                              <div>
+                                <dt className="font-semibold uppercase tracking-wide text-slate-500">Carrera</dt>
+                                <dd className="break-words text-slate-600">
+                                  {item.carrera?.etiqueta || item.carrera?.nombre || '—'}
+                                </dd>
+                              </div>
+                            </dl>
+
+                            <div className="mt-3 border-t border-slate-200 pt-2.5">
+                              <button
+                                type="button"
+                                disabled={cargando || atendiendoId === item.id_expediente}
+                                onClick={() => atenderPreregistro(item)}
+                                className="min-h-10 w-full rounded-md bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                              >
+                                {atendiendoId === item.id_expediente
+                                  ? 'Abriendo…'
+                                  : 'Atender / Recibir Carpeta'}
+                              </button>
+                            </div>
+                          </article>
+                        );
+                      })}
+                    </div>
+
+                    <div className="hidden w-full overflow-x-auto rounded-xl md:block">
+                      <table className="w-full text-left text-sm">
+                        <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                          <tr>
+                            <th className="whitespace-nowrap px-4 py-3">Código</th>
+                            <th className="whitespace-nowrap px-4 py-3">C.I.</th>
+                            <th className="px-4 py-3">Postulante</th>
+                            <th className="px-4 py-3">Carrera</th>
+                            <th className="whitespace-nowrap px-4 py-3">Origen</th>
+                            <th className="whitespace-nowrap px-4 py-3">Fecha / Hora</th>
+                            <th className="whitespace-nowrap px-4 py-3">Acción</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {listaTabla.map((item) => {
+                            const esVentanilla = item.origen === 'VENTANILLA' || item.canal === 'VENTANILLA';
+                            return (
+                              <tr key={item.id_expediente} className="hover:bg-slate-50">
+                                <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-semibold text-blue-700">
+                                  <span translate="no" className="notranslate">
+                                    {item.codigo_visible || '—'}
+                                  </span>
+                                </td>
+                                <td className="whitespace-nowrap px-4 py-3 text-slate-700">
+                                  <span translate="no" className="notranslate">{item.ci}</span>
+                                </td>
+                                <td className="break-words px-4 py-3 font-medium text-slate-800">
+                                  {item.nombre_completo}
+                                </td>
+                                <td className="break-words px-4 py-3 text-xs text-slate-600">
+                                  {item.carrera?.etiqueta || item.carrera?.nombre || '—'}
+                                </td>
+                                <td className="whitespace-nowrap px-4 py-3">
+                                  <span
+                                    className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                                      esVentanilla
+                                        ? 'bg-indigo-100 text-indigo-800'
+                                        : 'bg-emerald-100 text-emerald-800'
+                                    }`}
+                                  >
+                                    {esVentanilla ? 'Ventanilla' : 'Web'}
+                                  </span>
+                                </td>
+                                <td translate="no" className="notranslate whitespace-nowrap px-4 py-3 text-xs text-slate-600">
+                                  {item.fecha_registro}
+                                </td>
+                                <td className="whitespace-nowrap px-4 py-3">
+                                  <button
+                                    type="button"
+                                    disabled={cargando || atendiendoId === item.id_expediente}
+                                    onClick={() => atenderPreregistro(item)}
+                                    className="min-h-10 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                                  >
+                                    {atendiendoId === item.id_expediente
+                                      ? 'Abriendo…'
+                                      : 'Atender / Recibir Carpeta'}
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
                 )}
               </section>
             );
           })()}
 
           {mostrarRegistroDirecto && (
-            <section className="mb-6 rounded-xl border border-blue-200 bg-slate-50 p-5">
+            <section className="mb-6 rounded-xl border border-blue-200 bg-slate-50 p-3.5 sm:p-5">
               <div className="mb-4 flex items-start justify-between gap-3">
                 <div>
                   <h2 className="text-lg font-bold text-slate-800">
@@ -1023,15 +1090,15 @@ export default function VentanillaRapida() {
           )}
 
           {expediente && (
-            <div className="space-y-5 rounded-lg border bg-slate-50 p-5">
+            <div className="space-y-5 rounded-lg border bg-slate-50 p-3.5 sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-lg font-semibold text-slate-800">Datos del postulante y expediente</h2>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
                   <a
                     href={urlConToken(`/expedientes/${expediente.id_expediente}/pdf`)}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex min-h-10 items-center rounded-md bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                    className="inline-flex min-h-10 w-full items-center justify-center rounded-md bg-emerald-600 px-3 py-2 text-center text-xs font-semibold text-white hover:bg-emerald-700 sm:w-auto"
                   >
                     Imprimir / Descargar Resumen QR (PDF)
                   </a>
@@ -1040,7 +1107,7 @@ export default function VentanillaRapida() {
                       href={urlComprobanteQr}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex min-h-10 items-center rounded-md border border-emerald-600 bg-white px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50"
+                      className="inline-flex min-h-10 w-full items-center justify-center rounded-md border border-emerald-600 bg-white px-3 py-2 text-center text-xs font-semibold text-emerald-700 hover:bg-emerald-50 sm:w-auto"
                     >
                       Comprobante Pre-Registro QR
                     </a>
@@ -1049,7 +1116,7 @@ export default function VentanillaRapida() {
                     href={urlConToken(`/expedientes/${expediente.id_expediente}/ficha-pdf`)}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex min-h-10 items-center rounded-md border border-blue-600 bg-white px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50"
+                    className="inline-flex min-h-10 w-full items-center justify-center rounded-md border border-blue-600 bg-white px-3 py-2 text-center text-xs font-semibold text-blue-700 hover:bg-blue-50 sm:w-auto"
                   >
                     Descargar Ficha Oficial UAGRM (PDF para Folder)
                   </a>
@@ -1154,13 +1221,13 @@ export default function VentanillaRapida() {
                   <span className="text-xs font-semibold uppercase tracking-wide text-green-700">
                     Código de expediente
                   </span>
-                  <p translate="no" className="notranslate mt-1 font-mono text-xl font-bold text-green-800">
+                  <p translate="no" className="notranslate mt-1 break-all font-mono text-xl font-bold text-green-800">
                     {expediente.codigo_expediente}
                   </p>
                   {expediente.ubicacion_archivo && (
-                    <p className="mt-1.5 inline-flex flex-wrap items-center gap-1.5 rounded bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-900">
+                    <p className="mt-1.5 inline-flex flex-wrap items-center gap-1.5 break-words rounded bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-900">
                       <span>Archivo Físico asignado:</span>
-                      <span translate="no" className="notranslate">
+                      <span translate="no" className="notranslate break-words">
                         {expediente.ubicacion_archivo.etiqueta} ({expediente.ubicacion_archivo.posicion})
                       </span>
                     </p>
@@ -1211,7 +1278,7 @@ export default function VentanillaRapida() {
                           className="flex flex-wrap items-center justify-between gap-3 py-2.5"
                         >
                           <div className="min-w-0 flex-1">
-                            <span className="font-medium text-slate-800">{nombreReq}</span>
+                            <span className="break-words font-medium text-slate-800">{nombreReq}</span>
                             <span
                               className={`ml-2 rounded px-1.5 py-0.5 text-[11px] ${
                                 obligatorio

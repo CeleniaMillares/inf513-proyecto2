@@ -7,7 +7,6 @@ use App\Mail\AvisoOrdenPago;
 use App\Models\Alerta;
 use App\Models\Auditoria;
 use App\Models\ConceptoPago;
-use App\Models\DetalleOrdenPago;
 use App\Models\Expediente;
 use App\Models\OrdenPago;
 use App\Models\Recibo;
@@ -20,19 +19,21 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Throwable;
 
 class PagoController extends Controller
 {
     private const RELACIONES_ORDEN = [
-        'detalles.concepto',
-        'expediente.postulante',
-        'expediente.carrera',
-        'expediente.gestion',
-        'expediente.formulario',
-        'recibo.usuarioRegistra',
-        'recibo.validador',
+        'conceptos',
+        'expediente:id_expediente,id_postulante,id_carrera,id_gestion,codigo_expediente,codigo_preregistro,estado',
+        'expediente.postulante:id_postulante,ci,nombres,apellidos,email',
+        'expediente.carrera:id_carrera,codigo,plan,nombre,tipo',
+        'expediente.gestion:id_gestion,nombre,tipo',
+        'expediente.formulario:id_formulario,id_expediente,datos_json',
+        'recibo.usuarioRegistra:id_usuario,nombres,apellidos',
+        'recibo.validador:id_usuario,nombres,apellidos',
     ];
 
     public function index(): JsonResponse
@@ -123,9 +124,8 @@ class PagoController extends Controller
             ]);
 
             foreach ($conceptos as $concepto) {
-                DetalleOrdenPago::create([
-                    'id_orden_pago' => $orden->id_orden_pago,
-                    'id_concepto' => $concepto->id_concepto,
+                $orden->conceptos()->attach($concepto->id_concepto, [
+                    'id_detalle' => (string) Str::uuid(),
                     'monto' => $concepto->monto,
                 ]);
             }
@@ -182,7 +182,7 @@ class PagoController extends Controller
         $idUsuario = $request->user()?->id_usuario;
 
         $resultado = DB::transaction(function () use ($validated, $etapa, $request) {
-            $expediente = Expediente::with(['carrera', 'formulario', 'ordenesPago.recibo', 'ordenesPago.detalles.concepto'])
+            $expediente = Expediente::with(['carrera', 'formulario', 'ordenesPago.recibo', 'ordenesPago.conceptos'])
                 ->lockForUpdate()
                 ->findOrFail($validated['id_expediente']);
             $expediente->verificarNoCerrado();
@@ -263,9 +263,8 @@ class PagoController extends Controller
                     ['activo' => true]
                 );
 
-                DetalleOrdenPago::create([
-                    'id_orden_pago' => $orden->id_orden_pago,
-                    'id_concepto' => $concepto->id_concepto,
+                $orden->conceptos()->attach($concepto->id_concepto, [
+                    'id_detalle' => (string) Str::uuid(),
                     'monto' => $item['monto'],
                 ]);
             }

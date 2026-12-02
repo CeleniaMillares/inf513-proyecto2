@@ -10,6 +10,7 @@ use App\Models\Formulario;
 use App\Models\Gestion;
 use App\Models\Postulante;
 use App\Support\ArchivoFisicoSugerencia;
+use App\Support\CatalogoCache;
 use App\Support\CodigoGenerador;
 use App\Support\EstadoExpediente;
 use App\Support\FichaUagrmData;
@@ -83,7 +84,21 @@ class ExpedienteController extends Controller
     public function listarPreregistrosVentanilla(Request $request): JsonResponse
     {
         $q = trim((string) $request->query('q', ''));
-        $query = Expediente::with(['postulante', 'carrera', 'gestion']);
+        $query = Expediente::query()
+            ->select([
+                'id_expediente',
+                'id_postulante',
+                'id_carrera',
+                'codigo_preregistro',
+                'codigo_expediente',
+                'origen',
+                'estado',
+                'fecha_registro',
+            ])
+            ->with([
+                'postulante:id_postulante,ci,nombres,apellidos',
+                'carrera:id_carrera,codigo,plan,nombre',
+            ]);
 
         if ($q !== '') {
             $escapado = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q);
@@ -148,7 +163,21 @@ class ExpedienteController extends Controller
     public function index(Request $request): JsonResponse
     {
         $q = trim((string) $request->query('q', ''));
-        $query = Expediente::with(['postulante', 'carrera', 'gestion', 'ubicacion', 'formulario']);
+        $query = Expediente::query()
+            ->select([
+                'id_expediente',
+                'id_postulante',
+                'id_carrera',
+                'codigo_expediente',
+                'codigo_preregistro',
+                'estado',
+                'fecha_registro',
+            ])
+            ->with([
+                'postulante:id_postulante,ci,nombres,apellidos,apellido_paterno',
+                'carrera:id_carrera,codigo,plan,nombre',
+                'ubicacion:id_ubicacion,id_expediente,gabinete,cajon,posicion,estado',
+            ]);
 
         if ($q !== '') {
             $escapado = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q);
@@ -227,13 +256,19 @@ class ExpedienteController extends Controller
 
     public function opcionesVentanilla(): JsonResponse
     {
-        return response()->json([
-            'carreras' => Carrera::where('activo', true)->orderBy('nombre')->get(['id_carrera', 'codigo', 'plan', 'nombre', 'tipo']),
+        $opciones = CatalogoCache::remember('catalogo:ventanilla:opciones', fn (): array => [
+            'carreras' => Carrera::where('activo', true)
+                ->orderBy('nombre')
+                ->get(['id_carrera', 'codigo', 'plan', 'nombre', 'tipo'])
+                ->toArray(),
             'gestiones' => Gestion::where('activa', true)
                 ->orderByDesc('fecha_inicio')
                 ->orderByDesc('created_at')
-                ->get(['id_gestion', 'nombre', 'tipo', 'fecha_inicio', 'fecha_fin']),
+                ->get(['id_gestion', 'nombre', 'tipo', 'fecha_inicio', 'fecha_fin'])
+                ->toArray(),
         ]);
+
+        return response()->json($opciones);
     }
 
     public function confirmar(Request $request): JsonResponse
@@ -503,7 +538,7 @@ class ExpedienteController extends Controller
             'gestion',
             'formulario',
             'documentos.validador',
-            'ordenesPago.detalles.concepto',
+            'ordenesPago.conceptos',
             'ordenesPago.recibo',
         ])->findOrFail($id);
 

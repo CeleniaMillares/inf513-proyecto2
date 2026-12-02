@@ -15,12 +15,7 @@ import {
   urlFichaPublica,
 } from '../../services/preregistroService';
 import SelectorArchivoDoble from '../../components/formularios/SelectorArchivoDoble';
-import {
-  optimizarArchivoSubida,
-  prepararArchivoSubida,
-} from '../../utils/archivoSubida';
-
-export { optimizarArchivoSubida };
+import { prepararArchivoSubida } from '../../utils/archivoSubida';
 
 const TAMANO_MAXIMO = 2 * 1024 * 1024;
 const TITULO_REQUISITOS = 'Subida de Requisitos Digitales y Confirmación Final';
@@ -578,9 +573,7 @@ export default function PreRegistro() {
                   onChange={cambiarFicha}
                   section={paso}
                   carreras={carreras}
-                  gestiones={gestiones}
                   idCarrera={form.id_carrera}
-                  idGestion={form.id_gestion}
                   onCareerChange={cambiarCarrera}
                   carreraPreseleccionada={carreraPreseleccionada}
                 />
@@ -590,7 +583,7 @@ export default function PreRegistro() {
                 <div className="space-y-5">
                   <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm">
                     <h2 className="mb-3 font-semibold text-slate-800">Resumen de inscripción</h2>
-                    <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-2 break-words md:grid-cols-2">
                       <p><span className="font-medium">Postulante:</span> {form.nombres} {form.apellidos}</p>
                       <p><span className="font-medium">C.I. / Pasaporte:</span> <span translate="no" className="notranslate">{form.ci}</span></p>
                       <p><span className="font-medium">Carrera:</span> {carreraActual?.nombre ?? '—'}</p>
@@ -603,7 +596,7 @@ export default function PreRegistro() {
                     <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
                       <h2 className="text-lg font-bold text-slate-800">Requisitos del trámite</h2>
                       {esMedicina && (
-                        <span className="rounded-full bg-blue-100 px-3 py-0.5 text-xs font-semibold text-blue-800">
+                        <span className="rounded-lg bg-blue-100 px-3 py-1 text-xs font-semibold text-blue-800 sm:rounded-full sm:py-0.5">
                           Requisitos exclusivos para Medicina (<span translate="no" className="notranslate">129-1</span>)
                         </span>
                       )}

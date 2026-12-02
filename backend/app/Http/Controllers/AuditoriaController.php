@@ -16,22 +16,19 @@ class AuditoriaController extends Controller
         $query = $this->construirConsulta($filtros);
         $registros = $query->orderByDesc('a.created_at')->paginate(50)->withQueryString();
 
-        $loginsExitosos = DB::table('auditoria')
-            ->where('accion', 'login')
-            ->where('resultado', 'EXITO')
-            ->count();
+        $resumenAuditoria = DB::table('auditoria')
+            ->selectRaw("
+                COUNT(*) as total_eventos,
+                COUNT(DISTINCT ip) FILTER (WHERE ip IS NOT NULL) as ips_unicas,
+                COUNT(*) FILTER (WHERE accion = 'login' AND resultado = 'EXITO') as logins_exitosos,
+                COUNT(*) FILTER (WHERE accion = 'login_fallido' OR (accion = 'login' AND resultado = 'FALLO')) as logins_fallidos
+            ")
+            ->first();
 
-        $loginsFallidos = DB::table('auditoria')
-            ->where(function ($q): void {
-                $q->where('accion', 'login_fallido')
-                    ->orWhere(fn ($sub) => $sub->where('accion', 'login')->where('resultado', 'FALLO'));
-            })
-            ->count();
-
-        $ipsUnicas = (int) (DB::table('auditoria')
-            ->whereNotNull('ip')
-            ->selectRaw('COUNT(DISTINCT ip) as total')
-            ->value('total') ?? 0);
+        $loginsExitosos = (int) ($resumenAuditoria?->logins_exitosos ?? 0);
+        $loginsFallidos = (int) ($resumenAuditoria?->logins_fallidos ?? 0);
+        $ipsUnicas = (int) ($resumenAuditoria?->ips_unicas ?? 0);
+        $totalEventos = (int) ($resumenAuditoria?->total_eventos ?? 0);
 
         $recursosMasAccedidos = DB::table('auditoria')
             ->whereNotNull('recurso')
@@ -65,7 +62,7 @@ class AuditoriaController extends Controller
         return response()->json([
             'auditoria' => $registros->items(),
             'resumen' => [
-                'total_eventos' => DB::table('auditoria')->count(),
+                'total_eventos' => $totalEventos,
                 'logins_exitosos' => $loginsExitosos,
                 'logins_fallidos' => $loginsFallidos,
                 'ips_unicas' => $ipsUnicas,
@@ -136,15 +133,6 @@ class AuditoriaController extends Controller
 
         $query = DB::table('auditoria as a')
             ->leftJoin('usuarios as u', 'a.id_usuario', '=', 'u.id_usuario')
-            ->leftJoin('expedientes as e', function ($join): void {
-                $join->on(DB::raw('e.id_expediente::text'), '=', DB::raw("split_part(a.recurso, '/', 2)"))
-                    ->where('a.recurso', 'like', 'expedientes/%');
-            })
-            ->leftJoin('postulantes as p', function ($join): void {
-                $join->on(DB::raw('p.id_postulante::text'), '=', DB::raw("split_part(a.recurso, '/', 2)"))
-                    ->where('a.recurso', 'like', 'postulantes/%');
-            })
-            ->leftJoin('expedientes as ep', 'ep.id_postulante', '=', 'p.id_postulante')
             ->select([
                 'a.id_auditoria',
                 'a.id_usuario',
@@ -156,8 +144,25 @@ class AuditoriaController extends Controller
                 'a.detalle',
                 'a.created_at',
                 DB::raw("CONCAT_WS(' ', u.nombres, u.apellidos) AS usuario_nombre"),
-            ])
-            ->distinct();
+            ]);
+
+        if (! empty($filtros['id_gestion'])) {
+            $idGestion = $filtros['id_gestion'];
+            $query->leftJoin('expedientes as e', function ($join): void {
+                $join->on(DB::raw('e.id_expediente::text'), '=', DB::raw("split_part(a.recurso, '/', 2)"))
+                    ->where('a.recurso', 'like', 'expedientes/%');
+            })
+                ->leftJoin('postulantes as p', function ($join): void {
+                    $join->on(DB::raw('p.id_postulante::text'), '=', DB::raw("split_part(a.recurso, '/', 2)"))
+                        ->where('a.recurso', 'like', 'postulantes/%');
+                })
+                ->leftJoin('expedientes as ep', 'ep.id_postulante', '=', 'p.id_postulante')
+                ->where(function ($builder) use ($idGestion): void {
+                    $builder->where('e.id_gestion', $idGestion)
+                        ->orWhere('ep.id_gestion', $idGestion);
+                })
+                ->distinct();
+        }
 
         if ($q !== '') {
             $query->where(function ($builder) use ($q): void {
@@ -195,14 +200,6 @@ class AuditoriaController extends Controller
             $query->where('a.created_at', '>=', $inicio.' 00:00:00');
         } elseif ($fin) {
             $query->where('a.created_at', '<=', $fin.' 23:59:59');
-        }
-
-        if (! empty($filtros['id_gestion'])) {
-            $idGestion = $filtros['id_gestion'];
-            $query->where(function ($builder) use ($idGestion): void {
-                $builder->where('e.id_gestion', $idGestion)
-                    ->orWhere('ep.id_gestion', $idGestion);
-            });
         }
 
         return $query;

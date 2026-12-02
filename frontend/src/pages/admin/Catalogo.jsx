@@ -26,8 +26,8 @@ function mensajeBackend(error, porDefecto) {
 function Modal({ open, title, onClose, children }) {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/40 p-4">
-      <div className="my-auto w-full max-w-lg rounded-xl bg-white p-4 shadow-xl sm:p-6">
+    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-black/40 p-3 sm:p-4">
+      <div className="w-[95vw] max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl bg-white p-4 shadow-xl sm:p-6">
         <div className="mb-4 flex items-start justify-between gap-3">
           <h3 className="min-w-0 text-lg font-semibold">{title}</h3>
           <button
@@ -318,7 +318,7 @@ export default function Catalogo() {
     <div className="flex-1 bg-slate-100 flex">
       <Sidebar />
       <main className="min-w-0 flex-1 p-4 md:p-8">
-        <div className="bg-white rounded-xl shadow-sm p-6">
+        <div className="rounded-xl bg-white p-4 shadow-sm sm:p-6">
           <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h1 className="text-2xl font-bold text-slate-800">Catálogo Académico</h1>
@@ -329,14 +329,14 @@ export default function Catalogo() {
             {puedeGestionar && (
               <button
                 onClick={openNew}
-                className="w-full bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 sm:w-auto"
+                className="min-h-11 w-full rounded-md bg-blue-600 px-4 py-2 text-white hover:bg-blue-700 sm:w-auto"
               >
                 {tab === 'Requisitos por Carrera' ? '+ Nuevo requisito' : 'Nuevo'}
               </button>
             )}
           </div>
 
-          <div className="mb-4 flex flex-wrap gap-2 border-b">
+          <div className="mb-4 flex gap-2 overflow-x-auto border-b">
             {tabs.map((t) => (
               <button
                 key={t}
@@ -345,7 +345,7 @@ export default function Catalogo() {
                   setMensaje('');
                   setTab(t);
                 }}
-                className={`min-h-11 px-4 py-2 -mb-px ${tab === t ? 'border-b-2 border-blue-600 text-blue-600 font-medium' : 'text-slate-600'}`}
+                className={`min-h-11 shrink-0 whitespace-nowrap px-4 py-2 -mb-px ${tab === t ? 'border-b-2 border-blue-600 text-blue-600 font-medium' : 'text-slate-600'}`}
               >
                 {t}
               </button>
@@ -450,7 +450,7 @@ export default function Catalogo() {
                       return (
                         <div
                           key={req.id_requisito}
-                          className={`flex items-start justify-between gap-3 rounded-lg border p-3 transition ${
+                          className={`flex flex-wrap items-start justify-between gap-3 rounded-lg border p-3 transition ${
                             marcado
                               ? 'border-blue-300 bg-white shadow-2xs'
                               : 'border-slate-200 bg-white/70 opacity-85'
@@ -499,31 +499,89 @@ export default function Catalogo() {
                     </p>
                   </div>
                 </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[640px] text-sm">
+                <div className="space-y-3 md:hidden">
+                  {!itemsVisibles.length ? (
+                    <p className="rounded-lg border border-slate-200 p-4 text-center text-sm text-slate-500">
+                      No hay requisitos registrados.
+                    </p>
+                  ) : (
+                    itemsVisibles.map((it) => (
+                      <article
+                        key={it.id_requisito}
+                        className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-sm shadow-xs"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-200 pb-2">
+                          <p className="min-w-0 flex-1 break-words font-semibold text-slate-800">
+                            {it.nombre}
+                          </p>
+                          <span
+                            className={`shrink-0 rounded px-2 py-0.5 text-xs font-medium ${
+                              isActive(it) ? 'bg-green-100 text-green-700' : 'bg-slate-200 text-slate-600'
+                            }`}
+                          >
+                            {isActive(it) ? 'Activo' : 'Inactivo'}
+                          </span>
+                        </div>
+                        <dl className="mt-2 space-y-1.5 text-xs">
+                          <div>
+                            <dt className="font-semibold uppercase tracking-wide text-slate-500">Descripción</dt>
+                            <dd className="break-words text-slate-600">{it.descripcion || '—'}</dd>
+                          </div>
+                          <div>
+                            <dt className="font-semibold uppercase tracking-wide text-slate-500">Obligatorio por defecto</dt>
+                            <dd className="font-medium text-slate-800">{it.obligatorio ? 'Sí' : 'No'}</dd>
+                          </div>
+                        </dl>
+                        {puedeGestionar && (
+                          <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-200 pt-2.5">
+                            <button
+                              type="button"
+                              onClick={() => openEdit(it)}
+                              className="min-h-10 w-full rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100"
+                            >
+                              Editar
+                            </button>
+                            {isActive(it) && (
+                              <button
+                                type="button"
+                                onClick={() => deactivate(it)}
+                                className="min-h-10 w-full rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100"
+                              >
+                                Desactivar
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </article>
+                    ))
+                  )}
+                </div>
+
+                <div className="hidden w-full overflow-x-auto rounded-xl md:block">
+                  <table className="w-full text-sm">
                     <thead>
                       <tr className="text-left border-b bg-slate-50">
                         <th className="p-3">Nombre</th>
                         <th className="p-3">Descripción</th>
-                        <th className="p-3">Obligatorio por defecto</th>
-                        <th className="p-3">Estado</th>
-                        <th className="p-3">Acciones</th>
+                        <th className="whitespace-nowrap p-3">Obligatorio por defecto</th>
+                        <th className="whitespace-nowrap p-3">Estado</th>
+                        <th className="whitespace-nowrap p-3">Acciones</th>
                       </tr>
                     </thead>
                     <tbody>
                       {itemsVisibles.map((it) => (
                         <tr key={it.id_requisito} className="border-b">
-                          <td className="p-3 font-medium text-slate-800">{it.nombre}</td>
-                          <td className="p-3 text-slate-600">{it.descripcion || '—'}</td>
-                          <td className="p-3">{it.obligatorio ? 'Sí' : 'No'}</td>
-                          <td className="p-3">
+                          <td className="break-words p-3 font-medium text-slate-800">{it.nombre}</td>
+                          <td className="break-words p-3 text-slate-600">{it.descripcion || '—'}</td>
+                          <td className="whitespace-nowrap p-3">{it.obligatorio ? 'Sí' : 'No'}</td>
+                          <td className="whitespace-nowrap p-3">
                             <span
                               className={`px-2 py-1 rounded text-xs ${isActive(it) ? 'bg-green-100 text-green-700' : 'bg-slate-200 text-slate-600'}`}
                             >
                               {isActive(it) ? 'Activo' : 'Inactivo'}
                             </span>
                           </td>
-                          <td className="p-3">
+                          <td className="whitespace-nowrap p-3">
                             <div className="flex flex-wrap gap-2">
                               {puedeGestionar && (
                                 <>
@@ -562,106 +620,204 @@ export default function Catalogo() {
               </section>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[640px] text-sm">
-                <thead>
-                  <tr className="text-left border-b bg-slate-50">
-                    <th className="p-3">Nombre</th>
-                    {tab === 'Carreras' && <th className="p-3">Código</th>}
-                    {tab === 'Carreras' && <th className="p-3">Plan</th>}
-                    {tab === 'Periodos Académicos' && (
-                      <>
-                        <th className="p-3">Régimen / Modalidad</th>
-                        <th className="p-3">Inicio</th>
-                        <th className="p-3">Fin</th>
-                      </>
-                    )}
-                    <th className="p-3">Estado</th>
-                    <th className="p-3">Acciones</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {itemsVisibles.map((it) => (
-                    <tr key={it.id_carrera || it.id_gestion} className="border-b">
-                      <td className="p-3">
-                        {tab === 'Periodos Académicos' ? (
-                          <span translate="no" className="notranslate font-semibold">{it.nombre}</span>
-                        ) : (
-                          it.nombre
-                        )}
-                      </td>
-                      {tab === 'Carreras' && (
-                        <td className="p-3">
-                          <span translate="no" className="notranslate">{it.codigo}</span>
-                        </td>
-                      )}
-                      {tab === 'Carreras' && (
-                        <td className="p-3">
-                          <span translate="no" className="notranslate">{it.plan || '—'}</span>
-                        </td>
-                      )}
-                      {tab === 'Periodos Académicos' && (
-                        <>
-                          <td className="p-3">
-                            <span
-                              className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                                String(it.tipo || 'SEMESTRAL').toUpperCase() === 'ANUAL'
-                                  ? 'bg-purple-100 text-purple-800 dark:bg-purple-900/50 dark:text-purple-200'
-                                  : 'bg-sky-100 text-sky-800 dark:bg-sky-900/50 dark:text-sky-200'
-                              }`}
-                            >
-                              {String(it.tipo || 'SEMESTRAL').toUpperCase() === 'ANUAL'
-                                ? 'Anualizada'
-                                : 'Semestralizada'}
-                            </span>
-                          </td>
-                          <td className="p-3">{formatearFecha(it.fecha_inicio)}</td>
-                          <td className="p-3">{formatearFecha(it.fecha_fin)}</td>
-                        </>
-                      )}
-                      <td className="p-3">
+            <>
+              <div className="space-y-3 md:hidden">
+                {!itemsVisibles.length ? (
+                  <p className="rounded-lg border border-slate-200 p-4 text-center text-sm text-slate-500">
+                    No hay registros.
+                  </p>
+                ) : (
+                  itemsVisibles.map((it) => (
+                    <article
+                      key={it.id_carrera || it.id_gestion}
+                      className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-sm shadow-xs"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-200 pb-2">
+                        <div className="min-w-0 flex-1">
+                          {tab === 'Periodos Académicos' ? (
+                            <span translate="no" className="notranslate font-semibold text-slate-800">{it.nombre}</span>
+                          ) : (
+                            <span className="break-words font-semibold text-slate-800">{it.nombre}</span>
+                          )}
+                        </div>
                         <span
-                          className={`px-2 py-1 rounded text-xs ${isActive(it) ? 'bg-green-100 text-green-700' : 'bg-slate-200 text-slate-600'}`}
+                          className={`shrink-0 rounded px-2 py-0.5 text-xs font-medium ${
+                            isActive(it) ? 'bg-green-100 text-green-700' : 'bg-slate-200 text-slate-600'
+                          }`}
                         >
                           {isActive(it) ? 'Activo' : 'Inactivo'}
                         </span>
-                      </td>
-                      <td className="p-3">
-                        <div className="flex flex-wrap gap-2">
-                          {puedeGestionar && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => openEdit(it)}
-                                className="inline-flex min-h-10 items-center px-2 text-blue-600 hover:underline"
-                              >
-                                Editar
-                              </button>
-                              {isActive(it) && (
-                                <button
-                                  type="button"
-                                  onClick={() => deactivate(it)}
-                                  className="inline-flex min-h-10 items-center px-2 text-red-600 hover:underline"
+                      </div>
+
+                      <dl className="mt-2 grid grid-cols-2 gap-2 text-xs">
+                        {tab === 'Carreras' && (
+                          <>
+                            <div>
+                              <dt className="font-semibold uppercase tracking-wide text-slate-500">Código</dt>
+                              <dd translate="no" className="notranslate font-mono text-slate-800">{it.codigo}</dd>
+                            </div>
+                            <div>
+                              <dt className="font-semibold uppercase tracking-wide text-slate-500">Plan</dt>
+                              <dd translate="no" className="notranslate font-mono text-slate-800">{it.plan || '—'}</dd>
+                            </div>
+                          </>
+                        )}
+                        {tab === 'Periodos Académicos' && (
+                          <>
+                            <div className="col-span-2">
+                              <dt className="font-semibold uppercase tracking-wide text-slate-500">Régimen / Modalidad</dt>
+                              <dd className="mt-0.5">
+                                <span
+                                  className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                                    String(it.tipo || 'SEMESTRAL').toUpperCase() === 'ANUAL'
+                                      ? 'bg-purple-100 text-purple-800 dark:bg-purple-900/50 dark:text-purple-200'
+                                      : 'bg-sky-100 text-sky-800 dark:bg-sky-900/50 dark:text-sky-200'
+                                  }`}
                                 >
-                                  Desactivar
-                                </button>
-                              )}
-                            </>
+                                  {String(it.tipo || 'SEMESTRAL').toUpperCase() === 'ANUAL'
+                                    ? 'Anualizada'
+                                    : 'Semestralizada'}
+                                </span>
+                              </dd>
+                            </div>
+                            <div>
+                              <dt className="font-semibold uppercase tracking-wide text-slate-500">Inicio</dt>
+                              <dd translate="no" className="notranslate text-slate-700">{formatearFecha(it.fecha_inicio)}</dd>
+                            </div>
+                            <div>
+                              <dt className="font-semibold uppercase tracking-wide text-slate-500">Fin</dt>
+                              <dd translate="no" className="notranslate text-slate-700">{formatearFecha(it.fecha_fin)}</dd>
+                            </div>
+                          </>
+                        )}
+                      </dl>
+
+                      {puedeGestionar && (
+                        <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-200 pt-2.5">
+                          <button
+                            type="button"
+                            onClick={() => openEdit(it)}
+                            className="min-h-10 w-full rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100"
+                          >
+                            Editar
+                          </button>
+                          {isActive(it) && (
+                            <button
+                              type="button"
+                              onClick={() => deactivate(it)}
+                              className="min-h-10 w-full rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100"
+                            >
+                              Desactivar
+                            </button>
                           )}
                         </div>
-                      </td>
+                      )}
+                    </article>
+                  ))
+                )}
+              </div>
+
+              <div className="hidden w-full overflow-x-auto rounded-xl md:block">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left border-b bg-slate-50">
+                      <th className="p-3">Nombre</th>
+                      {tab === 'Carreras' && <th className="whitespace-nowrap p-3">Código</th>}
+                      {tab === 'Carreras' && <th className="whitespace-nowrap p-3">Plan</th>}
+                      {tab === 'Periodos Académicos' && (
+                        <>
+                          <th className="whitespace-nowrap p-3">Régimen / Modalidad</th>
+                          <th className="whitespace-nowrap p-3">Inicio</th>
+                          <th className="whitespace-nowrap p-3">Fin</th>
+                        </>
+                      )}
+                      <th className="whitespace-nowrap p-3">Estado</th>
+                      <th className="whitespace-nowrap p-3">Acciones</th>
                     </tr>
-                  ))}
-                  {!itemsVisibles.length && (
-                    <tr>
-                      <td className="p-4 text-slate-500" colSpan={tab === 'Carreras' ? 7 : 6}>
-                        No hay registros.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {itemsVisibles.map((it) => (
+                      <tr key={it.id_carrera || it.id_gestion} className="border-b">
+                        <td className="break-words p-3">
+                          {tab === 'Periodos Académicos' ? (
+                            <span translate="no" className="notranslate font-semibold">{it.nombre}</span>
+                          ) : (
+                            it.nombre
+                          )}
+                        </td>
+                        {tab === 'Carreras' && (
+                          <td className="whitespace-nowrap p-3">
+                            <span translate="no" className="notranslate">{it.codigo}</span>
+                          </td>
+                        )}
+                        {tab === 'Carreras' && (
+                          <td className="whitespace-nowrap p-3">
+                            <span translate="no" className="notranslate">{it.plan || '—'}</span>
+                          </td>
+                        )}
+                        {tab === 'Periodos Académicos' && (
+                          <>
+                            <td className="whitespace-nowrap p-3">
+                              <span
+                                className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                                  String(it.tipo || 'SEMESTRAL').toUpperCase() === 'ANUAL'
+                                    ? 'bg-purple-100 text-purple-800 dark:bg-purple-900/50 dark:text-purple-200'
+                                    : 'bg-sky-100 text-sky-800 dark:bg-sky-900/50 dark:text-sky-200'
+                                }`}
+                              >
+                                {String(it.tipo || 'SEMESTRAL').toUpperCase() === 'ANUAL'
+                                  ? 'Anualizada'
+                                  : 'Semestralizada'}
+                              </span>
+                            </td>
+                            <td translate="no" className="notranslate whitespace-nowrap p-3">{formatearFecha(it.fecha_inicio)}</td>
+                            <td translate="no" className="notranslate whitespace-nowrap p-3">{formatearFecha(it.fecha_fin)}</td>
+                          </>
+                        )}
+                        <td className="whitespace-nowrap p-3">
+                          <span
+                            className={`px-2 py-1 rounded text-xs ${isActive(it) ? 'bg-green-100 text-green-700' : 'bg-slate-200 text-slate-600'}`}
+                          >
+                            {isActive(it) ? 'Activo' : 'Inactivo'}
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap p-3">
+                          <div className="flex flex-wrap gap-2">
+                            {puedeGestionar && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => openEdit(it)}
+                                  className="inline-flex min-h-10 items-center px-2 text-blue-600 hover:underline"
+                                >
+                                  Editar
+                                </button>
+                                {isActive(it) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => deactivate(it)}
+                                    className="inline-flex min-h-10 items-center px-2 text-red-600 hover:underline"
+                                  >
+                                    Desactivar
+                                  </button>
+                                )}
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                    {!itemsVisibles.length && (
+                      <tr>
+                        <td className="p-4 text-slate-500" colSpan={tab === 'Carreras' ? 5 : 6}>
+                          No hay registros.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </div>
 

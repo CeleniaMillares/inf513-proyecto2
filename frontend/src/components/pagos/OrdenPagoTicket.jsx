@@ -24,7 +24,7 @@ export default function OrdenPagoTicket({ orden }) {
             Facultad de Ingeniería en Ciencias de la Computación y Telecomunicaciones
           </p>
         </div>
-        <div className="shrink-0 text-right">
+        <div className="w-full text-left sm:w-auto sm:shrink-0 sm:text-right">
           <p className="text-sm font-semibold">
             ORDEN DE PAGO{orden?.etapa_orden ? ` #${orden.etapa_orden}` : ''}
           </p>
@@ -34,23 +34,23 @@ export default function OrdenPagoTicket({ orden }) {
       </header>
 
       <div className="mt-6 grid gap-4 sm:grid-cols-2">
-        <div>
+        <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
             Datos del postulante
           </p>
-          <p className="mt-2 text-sm">
+          <p className="mt-2 break-words text-sm">
             Nombre: {postulante ? `${postulante.nombres} ${postulante.apellidos}` : '—'}
           </p>
           <p className="text-sm">C.I.: <span translate="no" className="notranslate">{postulante?.ci ?? '—'}</span></p>
-          <p className="text-sm">Expediente: <span translate="no" className="notranslate">{orden?.expediente?.codigo_expediente ?? '—'}</span></p>
-          <p className="text-sm">Carrera: {orden?.expediente?.carrera?.nombre ?? '—'}</p>
+          <p className="text-sm">Expediente: <span translate="no" className="notranslate break-all">{orden?.expediente?.codigo_expediente ?? '—'}</span></p>
+          <p className="break-words text-sm">Carrera: {orden?.expediente?.carrera?.nombre ?? '—'}</p>
         </div>
-        <div>
+        <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
             Datos de la orden
           </p>
-          <p className="mt-2 text-sm">Número: <span translate="no" className="notranslate">{orden?.numero_orden ?? '—'}</span></p>
-          <p className="text-sm">Modalidad: {orden?.modalidad_label ?? 'Semestralizada'}</p>
+          <p className="mt-2 text-sm">Número: <span translate="no" className="notranslate break-all">{orden?.numero_orden ?? '—'}</span></p>
+          <p className="break-words text-sm">Modalidad: {orden?.modalidad_label ?? 'Semestralizada'}</p>
           {orden?.numero_registro && (
             <p className="text-sm">
               N° de Registro: <span translate="no" className="notranslate font-medium">{orden.numero_registro}</span>
@@ -64,8 +64,8 @@ export default function OrdenPagoTicket({ orden }) {
       <h3 className="mt-6 text-xs font-semibold uppercase tracking-wide text-slate-500">
         Detalle de conceptos
       </h3>
-      <div className="mt-2 overflow-x-auto">
-        <table className="w-full min-w-[420px] border-collapse text-left text-sm">
+      <div className="mt-2 w-full overflow-x-auto">
+        <table className="w-full border-collapse text-left text-sm">
         <thead>
           <tr className="border border-slate-300 bg-slate-100">
             <th className="border border-slate-300 px-3 py-2">Concepto</th>
@@ -73,13 +73,13 @@ export default function OrdenPagoTicket({ orden }) {
           </tr>
         </thead>
         <tbody>
-          {(orden?.detalles ?? []).map((detalle) => (
-            <tr key={detalle.id_detalle}>
+          {(orden?.conceptos ?? []).map((concepto) => (
+            <tr key={concepto.pivot?.id_detalle ?? concepto.id_concepto}>
               <td className="border border-slate-300 px-3 py-2">
-                {detalle.concepto?.nombre ?? '—'}
+                {concepto.nombre ?? '—'}
               </td>
               <td className="border border-slate-300 px-3 py-2 text-right">
-                {formatearMonto(detalle.monto)}
+                {formatearMonto(concepto.pivot?.monto ?? concepto.monto)}
               </td>
             </tr>
           ))}

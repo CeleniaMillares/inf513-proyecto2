@@ -160,7 +160,7 @@ export default function GestionConceptos() {
       <Sidebar />
 
       <main className="min-w-0 flex-1 space-y-6 p-4 md:p-8">
-        <header className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white p-6 shadow-sm">
+        <header className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white p-4 shadow-sm sm:p-6">
           <div>
             <h1 className="text-2xl font-bold text-slate-800">Conceptos de Pago</h1>
             <p className="mt-1 text-sm text-slate-600">
@@ -171,7 +171,7 @@ export default function GestionConceptos() {
             <button
               type="button"
               onClick={abrirNuevo}
-              className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 sm:w-auto"
+              className="min-h-11 w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 sm:w-auto"
             >
               Nuevo concepto
             </button>
@@ -184,15 +184,78 @@ export default function GestionConceptos() {
 
         {error && <div className="rounded-xl bg-red-100 p-4 text-sm text-red-700">{error}</div>}
 
-        <section className="rounded-xl bg-white shadow-sm">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[560px] text-left text-sm">
+        <section className="overflow-hidden rounded-xl bg-white shadow-sm">
+          <div className="space-y-3 p-4 md:hidden">
+            {cargando ? (
+              <p className="py-6 text-center text-sm text-slate-500">Cargando conceptos de pago…</p>
+            ) : conceptos.length === 0 ? (
+              <p className="py-6 text-center text-sm text-slate-500">No hay conceptos de pago registrados.</p>
+            ) : (
+              conceptos.map((concepto) => (
+                <article
+                  key={concepto.id_concepto}
+                  className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-sm shadow-xs"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-200 pb-2">
+                    <p className="min-w-0 flex-1 break-words font-semibold text-slate-800">
+                      {concepto.nombre}
+                    </p>
+                    <span
+                      className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${
+                        concepto.activo
+                          ? 'bg-green-100 text-green-700'
+                          : 'bg-slate-200 text-slate-600'
+                      }`}
+                    >
+                      {concepto.activo ? 'ACTIVO' : 'INACTIVO'}
+                    </span>
+                  </div>
+                  <p className="mt-2 text-xs font-semibold text-slate-700">
+                    Monto: <span className="text-sm text-slate-900">{formatearMonto(concepto.monto)} Bs</span>
+                  </p>
+                  {puedeGestionar && (
+                    <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-200 pt-2.5">
+                      <button
+                        type="button"
+                        onClick={() => abrirEditar(concepto)}
+                        className="min-h-10 w-full rounded-md bg-blue-600 px-3 py-2 text-xs font-medium text-white hover:bg-blue-700"
+                      >
+                        Editar
+                      </button>
+                      {concepto.activo ? (
+                        <button
+                          type="button"
+                          disabled={procesandoId === concepto.id_concepto}
+                          onClick={() => handleDesactivar(concepto)}
+                          className="min-h-10 w-full rounded-md bg-slate-800 px-3 py-2 text-xs font-medium text-white hover:bg-slate-900 disabled:opacity-50"
+                        >
+                          Desactivar
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={procesandoId === concepto.id_concepto}
+                          onClick={() => handleReactivar(concepto)}
+                          className="min-h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                        >
+                          Reactivar
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </article>
+              ))
+            )}
+          </div>
+
+          <div className="hidden w-full overflow-x-auto rounded-xl md:block">
+            <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase text-slate-500">
               <tr>
                 <th className="px-4 py-3">Concepto</th>
-                <th className="px-4 py-3">Monto</th>
-                <th className="px-4 py-3">Estado</th>
-                {puedeGestionar && <th className="px-4 py-3">Acciones</th>}
+                <th className="whitespace-nowrap px-4 py-3">Monto</th>
+                <th className="whitespace-nowrap px-4 py-3">Estado</th>
+                {puedeGestionar && <th className="whitespace-nowrap px-4 py-3">Acciones</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -215,11 +278,11 @@ export default function GestionConceptos() {
               {!cargando &&
                 conceptos.map((concepto) => (
                   <tr key={concepto.id_concepto}>
-                    <td className="px-4 py-3 font-medium text-slate-800">{concepto.nombre}</td>
-                    <td className="px-4 py-3 text-slate-700">
+                    <td className="break-words px-4 py-3 font-medium text-slate-800">{concepto.nombre}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-slate-700">
                       {formatearMonto(concepto.monto)} Bs
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="whitespace-nowrap px-4 py-3">
                       <span
                         className={`rounded-full px-2 py-1 text-xs font-medium ${
                           concepto.activo
@@ -231,12 +294,12 @@ export default function GestionConceptos() {
                       </span>
                     </td>
                     {puedeGestionar && (
-                      <td className="px-4 py-3">
+                      <td className="whitespace-nowrap px-4 py-3">
                         <div className="flex flex-wrap gap-2">
                           <button
                             type="button"
                             onClick={() => abrirEditar(concepto)}
-                            className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
+                            className="min-h-9 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
                           >
                             Editar
                           </button>
@@ -245,7 +308,7 @@ export default function GestionConceptos() {
                               type="button"
                               disabled={procesandoId === concepto.id_concepto}
                               onClick={() => handleDesactivar(concepto)}
-                              className="rounded-md bg-slate-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-900 disabled:opacity-50"
+                              className="min-h-9 rounded-md bg-slate-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-900 disabled:opacity-50"
                             >
                               Desactivar
                             </button>
@@ -254,7 +317,7 @@ export default function GestionConceptos() {
                               type="button"
                               disabled={procesandoId === concepto.id_concepto}
                               onClick={() => handleReactivar(concepto)}
-                              className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                              className="min-h-9 rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
                             >
                               Reactivar
                             </button>
@@ -271,10 +334,10 @@ export default function GestionConceptos() {
       </main>
 
       {modalAbierto && (
-        <div className="fixed inset-0 z-30 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/40 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-black/40 p-3 sm:p-4">
           <form
             onSubmit={handleSubmit}
-            className="my-auto w-full max-w-lg rounded-xl bg-white p-4 shadow-xl sm:p-6"
+            className="w-[95vw] max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl bg-white p-4 shadow-xl sm:p-6"
           >
             <h2 className="text-xl font-bold text-slate-800">
               {editando ? 'Editar concepto de pago' : 'Nuevo concepto de pago'}

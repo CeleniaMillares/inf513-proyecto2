@@ -433,7 +433,7 @@ export default function ArchivoFisico() {
           </div>
         )}
 
-        <section className="rounded-xl bg-white p-6 shadow-sm">
+        <section className="rounded-xl bg-white p-4 shadow-sm sm:p-6">
           <h2 className="text-lg font-semibold text-slate-800">Buscar expediente</h2>
           <form onSubmit={handleBuscar} className="mt-4 flex flex-col gap-3 sm:flex-row">
             <input
@@ -441,12 +441,12 @@ export default function ArchivoFisico() {
               value={termino}
               onChange={(evento) => setTermino(evento.target.value)}
               placeholder="C.I. o código EXP-..."
-              className="w-full min-w-0 flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm"
+              className="min-h-11 w-full min-w-0 flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm"
             />
             <button
               type="submit"
               disabled={buscando}
-              className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
+              className="min-h-11 w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
             >
               {buscando ? 'Buscando…' : 'Buscar'}
             </button>
@@ -492,7 +492,7 @@ export default function ArchivoFisico() {
 
         {expediente && (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <section className="min-w-0 rounded-xl bg-white p-6 shadow-sm">
+            <section className="min-w-0 rounded-xl bg-white p-4 shadow-sm sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-lg font-semibold text-slate-800">
                   Guardar en Gabinete
@@ -608,7 +608,7 @@ export default function ArchivoFisico() {
               )}
             </section>
 
-            <section className="min-w-0 rounded-xl bg-white p-6 shadow-sm">
+            <section className="min-w-0 rounded-xl bg-white p-4 shadow-sm sm:p-6">
               <h2 className="text-lg font-semibold text-slate-800">Ubicación en Gabinete</h2>
 
               {cargandoUbicacion && <p className="mt-4 text-sm text-slate-500">Cargando…</p>}
@@ -740,16 +740,80 @@ export default function ArchivoFisico() {
               </button>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[720px] text-left text-sm">
+            <div className="space-y-3 p-4 md:hidden">
+              {cargandoUbicacion ? (
+                <p className="py-6 text-center text-sm text-slate-500">Cargando historial…</p>
+              ) : historial.length === 0 ? (
+                <p className="py-6 text-center text-sm text-slate-500">
+                  No hay movimientos de préstamo registrados.
+                </p>
+              ) : (
+                historial.map((prestamo) => (
+                  <article
+                    key={prestamo.id_prestamo}
+                    className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-sm shadow-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+                      <span className="break-words font-semibold text-slate-800">
+                        {prestamo.prestado_a}
+                      </span>
+                      <span
+                        className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${classEstadoArchivo(
+                          prestamo.estado
+                        )}`}
+                      >
+                        {etiquetaEstadoArchivo(prestamo.estado)}
+                      </span>
+                    </div>
+                    <dl className="mt-2.5 space-y-1.5 text-xs">
+                      <div>
+                        <dt className="font-semibold uppercase tracking-wide text-slate-500">Motivo</dt>
+                        <dd className="break-words text-slate-700">{prestamo.motivo || '—'}</dd>
+                      </div>
+                      <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                        <div>
+                          <dt className="font-semibold uppercase tracking-wide text-slate-500">Fecha préstamo</dt>
+                          <dd translate="no" className="notranslate text-slate-700">
+                            {formatearFecha(prestamo.fecha_prestamo)}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="font-semibold uppercase tracking-wide text-slate-500">Fecha devolución</dt>
+                          <dd translate="no" className="notranslate text-slate-700">
+                            {formatearFecha(prestamo.fecha_devolucion)}
+                          </dd>
+                        </div>
+                      </div>
+                    </dl>
+                    {prestamo.estado === 'PRESTADO' && (
+                      <div className="mt-3 border-t border-slate-200 pt-2.5">
+                        <button
+                          type="button"
+                          disabled={devolviendo === prestamo.id_prestamo}
+                          onClick={() => handleRegistrarDevolucion(prestamo.id_prestamo)}
+                          className="min-h-10 w-full rounded-md bg-blue-600 px-3 py-2 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                        >
+                          {devolviendo === prestamo.id_prestamo
+                            ? 'Registrando…'
+                            : 'Registrar Devolución'}
+                        </button>
+                      </div>
+                    )}
+                  </article>
+                ))
+              )}
+            </div>
+
+            <div className="hidden w-full overflow-x-auto rounded-xl md:block">
+              <table className="w-full text-left text-sm">
                 <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                   <tr>
                     <th className="px-4 py-3">Responsable</th>
                     <th className="px-4 py-3">Motivo</th>
-                    <th className="px-4 py-3">Fecha préstamo</th>
-                    <th className="px-4 py-3">Fecha devolución</th>
-                    <th className="px-4 py-3">Estado</th>
-                    <th className="px-4 py-3">Acción</th>
+                    <th className="whitespace-nowrap px-4 py-3">Fecha préstamo</th>
+                    <th className="whitespace-nowrap px-4 py-3">Fecha devolución</th>
+                    <th className="whitespace-nowrap px-4 py-3">Estado</th>
+                    <th className="whitespace-nowrap px-4 py-3">Acción</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -772,15 +836,15 @@ export default function ArchivoFisico() {
                   {!cargandoUbicacion &&
                     historial.map((prestamo) => (
                       <tr key={prestamo.id_prestamo}>
-                        <td className="px-4 py-3 font-medium text-slate-800">{prestamo.prestado_a}</td>
-                        <td className="px-4 py-3 text-slate-600">{prestamo.motivo || '—'}</td>
-                        <td className="px-4 py-3 text-slate-600">
+                        <td className="break-words px-4 py-3 font-medium text-slate-800">{prestamo.prestado_a}</td>
+                        <td className="max-w-xs break-words px-4 py-3 text-slate-600">{prestamo.motivo || '—'}</td>
+                        <td translate="no" className="notranslate whitespace-nowrap px-4 py-3 text-slate-600">
                           {formatearFecha(prestamo.fecha_prestamo)}
                         </td>
-                        <td className="px-4 py-3 text-slate-600">
+                        <td translate="no" className="notranslate whitespace-nowrap px-4 py-3 text-slate-600">
                           {formatearFecha(prestamo.fecha_devolucion)}
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="whitespace-nowrap px-4 py-3">
                           <span
                             className={`rounded-full px-2 py-1 text-xs font-medium ${classEstadoArchivo(
                               prestamo.estado
@@ -789,13 +853,13 @@ export default function ArchivoFisico() {
                             {etiquetaEstadoArchivo(prestamo.estado)}
                           </span>
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="whitespace-nowrap px-4 py-3">
                           {prestamo.estado === 'PRESTADO' ? (
                             <button
                               type="button"
                               disabled={devolviendo === prestamo.id_prestamo}
                               onClick={() => handleRegistrarDevolucion(prestamo.id_prestamo)}
-                              className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                              className="min-h-10 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
                             >
                               {devolviendo === prestamo.id_prestamo
                                 ? 'Registrando…'
@@ -815,8 +879,8 @@ export default function ArchivoFisico() {
       </main>
 
       {modalAbierto && (
-        <div className="fixed inset-0 z-30 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/40 p-4">
-          <div className="my-auto w-full max-w-lg rounded-xl bg-white p-4 shadow-xl sm:p-6">
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-black/40 p-3 sm:p-4">
+          <div className="w-[95vw] max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl bg-white p-4 shadow-xl sm:p-6">
             <h2 className="text-xl font-bold text-slate-800">Prestar Carpeta Física</h2>
             <p className="mt-1 text-sm text-slate-600">
               Expediente:{' '}

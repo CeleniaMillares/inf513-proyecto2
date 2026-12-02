@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Auditoria;
 use App\Models\Carrera;
+use App\Support\CatalogoCache;
 use App\Support\RequisitosSnapshot;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
@@ -26,19 +27,23 @@ class CarreraController extends Controller
 
     private function listar(bool $soloActivos): JsonResponse
     {
-        $query = Carrera::query();
+        $clave = $soloActivos ? 'catalogo:carreras:public' : 'catalogo:carreras:admin';
 
-        if ($soloActivos) {
-            $query->where('activo', true);
-        }
+        $carreras = CatalogoCache::remember($clave, function () use ($soloActivos): array {
+            $query = Carrera::with(['requisitos' => fn ($q) => $q->where('requisitos.activo', true)]);
 
-        $carreras = $query->orderBy('nombre')->get()->map(function (Carrera $carrera) {
-            return array_merge(
-                $carrera->toArray(),
-                [
-                    'requisitos' => RequisitosSnapshot::paraCarrera($carrera),
-                ]
-            );
+            if ($soloActivos) {
+                $query->where('activo', true);
+            }
+
+            return $query->orderBy('nombre')->get()->map(function (Carrera $carrera) {
+                return array_merge(
+                    $carrera->toArray(),
+                    [
+                        'requisitos' => RequisitosSnapshot::paraCarrera($carrera),
+                    ]
+                );
+            })->all();
         });
 
         return response()->json(['carreras' => $carreras]);
@@ -46,18 +51,24 @@ class CarreraController extends Controller
 
     public function requisitosPublic(Carrera $carrera): JsonResponse
     {
-        return response()->json([
-            'carrera' => [
-                'id_carrera' => $carrera->id_carrera,
-                'codigo' => $carrera->codigo,
-                'plan' => $carrera->plan,
-                'nombre' => $carrera->nombre,
-                'tipo' => $carrera->tipo,
-            ],
-            'tramite' => 'Trámite Oficial de Ingreso Libre',
-            'aviso_fisico' => RequisitosSnapshot::AVISO_FOLDER_AMARILLO,
-            'requisitos' => RequisitosSnapshot::paraCarrera($carrera),
-        ]);
+        $datos = CatalogoCache::remember("catalogo:carrera:{$carrera->id_carrera}:requisitos", function () use ($carrera): array {
+            $carrera->loadMissing(['requisitos' => fn ($q) => $q->where('requisitos.activo', true)]);
+
+            return [
+                'carrera' => [
+                    'id_carrera' => $carrera->id_carrera,
+                    'codigo' => $carrera->codigo,
+                    'plan' => $carrera->plan,
+                    'nombre' => $carrera->nombre,
+                    'tipo' => $carrera->tipo,
+                ],
+                'tramite' => 'Trámite Oficial de Ingreso Libre',
+                'aviso_fisico' => RequisitosSnapshot::AVISO_FOLDER_AMARILLO,
+                'requisitos' => RequisitosSnapshot::paraCarrera($carrera),
+            ];
+        });
+
+        return response()->json($datos);
     }
 
     public function requisitosAdmin(Carrera $carrera): JsonResponse
@@ -134,6 +145,8 @@ class CarreraController extends Controller
             );
         });
 
+        CatalogoCache::limpiarCarreras((string) $carrera->id_carrera);
+
         return response()->json([
             'mensaje' => 'Requisitos de la carrera actualizados correctamente.',
             'requisitos' => RequisitosSnapshot::paraCarrera($carrera->fresh()),
@@ -185,6 +198,8 @@ class CarreraController extends Controller
 
             return $carrera;
         });
+
+        CatalogoCache::limpiarCarreras((string) $carrera->id_carrera);
 
         return response()->json([
             'mensaje' => 'Carrera creada correctamente.',
@@ -253,6 +268,8 @@ class CarreraController extends Controller
             );
         });
 
+        CatalogoCache::limpiarCarreras((string) $carrera->id_carrera);
+
         return response()->json([
             'mensaje' => 'Carrera actualizada correctamente.',
             'carrera' => $this->serializar($carrera),
@@ -262,6 +279,7 @@ class CarreraController extends Controller
     public function destroy(Request $request, Carrera $carrera): JsonResponse
     {
         $carrera->update(['activo' => false]);
+        CatalogoCache::limpiarCarreras((string) $carrera->id_carrera);
 
         Auditoria::registrar(
             'DESACTIVAR_CARRERA',

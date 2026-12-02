@@ -50,7 +50,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/me', [AuthController::class, 'me']);
     Route::get('/dashboard', [DashboardController::class, 'index'])
-        ->middleware('permiso:ver_reportes_financieros');
+        ->middleware('permiso:ver_dashboard,ver_reportes_financieros');
 
     Route::prefix('perfil')->group(function () {
         Route::get('/', [PerfilController::class, 'show']);

@@ -70,8 +70,3 @@ export async function exportarExpedientesExcel(params = {}, nombreGestion = '') 
   descargarArchivo(respuesta.data, nombreFinal);
   return nombreFinal;
 }
-
-export async function exportarExpedientesPdf(params = {}) {
-  const { data } = await api.get('/reportes/expedientes/pdf', { params, responseType: 'blob' });
-  descargarArchivo(data, 'reporte-operativo.pdf');
-}

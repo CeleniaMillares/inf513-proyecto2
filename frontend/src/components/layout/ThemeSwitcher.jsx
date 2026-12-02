@@ -142,7 +142,7 @@ export default function ThemeSwitcher({ variant = 'light' }) {
   };
 
   return (
-    <div ref={contenedor} className="flex flex-wrap items-center gap-1.5">
+    <div ref={contenedor} className="flex flex-wrap items-center gap-1 sm:gap-1.5">
       <div
         role="group"
         aria-label="Modo de iluminación: Día, Noche o Automático"
@@ -189,7 +189,7 @@ export default function ThemeSwitcher({ variant = 'light' }) {
           <Icono nombre="paleta" />
         </BotonIcono>
         {popover === 'temas' && (
-          <section className="theme-surface fixed left-4 right-4 top-20 z-50 w-auto rounded-xl border p-3 text-slate-800 shadow-xl xl:absolute xl:left-auto xl:right-0 xl:top-full xl:mt-2 xl:w-72">
+          <section className="theme-surface fixed left-3 right-3 top-20 z-50 max-h-[75vh] w-auto overflow-y-auto rounded-xl border p-3 text-slate-800 shadow-xl xl:absolute xl:left-auto xl:right-0 xl:top-full xl:mt-2 xl:max-h-none xl:w-72">
             <h2 className="px-2 pb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
               Temas por Segmento
             </h2>
@@ -246,7 +246,7 @@ export default function ThemeSwitcher({ variant = 'light' }) {
           <Icono nombre="lupa" />
         </BotonIcono>
         {popover === 'fuente' && (
-          <section className="theme-surface fixed left-4 right-4 top-20 z-50 w-auto rounded-xl border p-4 text-slate-800 shadow-xl xl:absolute xl:left-auto xl:right-0 xl:top-full xl:mt-2 xl:w-72">
+          <section className="theme-surface fixed left-3 right-3 top-20 z-50 max-h-[75vh] w-auto overflow-y-auto rounded-xl border p-4 text-slate-800 shadow-xl xl:absolute xl:left-auto xl:right-0 xl:top-full xl:mt-2 xl:max-h-none xl:w-72">
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-sm font-semibold">Escalado tipográfico (WCAG)</h2>
               <span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold dark:bg-slate-800" aria-live="polite">

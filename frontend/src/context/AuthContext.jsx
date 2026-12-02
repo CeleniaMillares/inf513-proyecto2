@@ -2,6 +2,22 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import api from '../services/api';
 
 const AuthContext = createContext(null);
+let promesaMeEnVuelo = null;
+let tokenEnVuelo = null;
+
+function consultarMeDeduplicado(tokenActual) {
+  if (promesaMeEnVuelo && tokenEnVuelo === tokenActual) {
+    return promesaMeEnVuelo;
+  }
+
+  tokenEnVuelo = tokenActual;
+  promesaMeEnVuelo = api.get('/me').finally(() => {
+    promesaMeEnVuelo = null;
+    tokenEnVuelo = null;
+  });
+
+  return promesaMeEnVuelo;
+}
 
 function normalizarPermisos(lista) {
   if (!Array.isArray(lista)) return [];
@@ -34,7 +50,7 @@ export function resolverRutaInicial(permisosDisponibles = []) {
     return lista.some((p) => disponibles.includes(String(p).toLowerCase()));
   };
 
-  if (tiene('ver_reportes_financieros')) return '/admin';
+  if (tiene(['ver_dashboard', 'ver_reportes_financieros'])) return '/admin';
   if (tiene('gestionar_usuarios')) return '/admin/usuarios';
   if (tiene('ver_auditoria')) return '/admin/auditoria';
   if (tiene('ver_ventanilla')) return '/admin/ventanilla';
@@ -72,7 +88,7 @@ export function AuthProvider({ children }) {
 
     const restaurarSesion = async () => {
       try {
-        const { data } = await api.get('/me');
+        const { data } = await consultarMeDeduplicado(tokenGuardado);
         const usuarioRestaurado = data.usuario;
         const rolRestaurado = usuarioRestaurado?.rol ?? data.rol ?? null;
         const rolesRestaurados = normalizarRoles(data.roles ?? usuarioRestaurado?.roles, rolRestaurado);

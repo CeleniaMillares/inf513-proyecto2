@@ -213,78 +213,116 @@ function colorBarraEntreEtapas(estadoIzq, estadoDer) {
   return 'bg-slate-200';
 }
 
+function estiloEtapaTimeline(estado) {
+  if (estado === 'completada') {
+    return {
+      claseCirculo: 'bg-emerald-500 text-white shadow-sm',
+      contenidoCirculo: '✓',
+      etiquetaEstado: 'Completada',
+      claseEtiqueta: 'bg-emerald-100 text-emerald-800',
+    };
+  }
+  if (estado === 'actual') {
+    return {
+      claseCirculo: 'bg-blue-600 text-white ring-4 ring-blue-100 shadow-sm',
+      contenidoCirculo: null,
+      etiquetaEstado: 'En curso',
+      claseEtiqueta: 'bg-blue-100 text-blue-800',
+    };
+  }
+  if (estado === 'observada') {
+    return {
+      claseCirculo: 'bg-amber-500 text-white ring-4 ring-rose-200 shadow-sm',
+      contenidoCirculo: '!',
+      etiquetaEstado: 'Observado',
+      claseEtiqueta: 'bg-rose-100 text-rose-800',
+    };
+  }
+  return {
+    claseCirculo: 'border-2 border-slate-300 bg-white text-slate-400',
+    contenidoCirculo: null,
+    etiquetaEstado: 'Pendiente',
+    claseEtiqueta: 'bg-slate-100 text-slate-600',
+  };
+}
+
 function LineaTiempoHorizontal({ etapas }) {
   return (
-    <div className="mt-3 w-full overflow-x-auto pb-2">
-      <ol className="flex min-w-[620px] items-start justify-between pt-2">
-        {etapas.map((etapa, indice) => {
-          const anterior = indice > 0 ? etapas[indice - 1] : null;
-          const siguiente = indice < etapas.length - 1 ? etapas[indice + 1] : null;
-
-          let claseCirculo = 'border-2 border-slate-300 bg-white text-slate-400';
-          let contenidoCirculo = etapa.numero;
-          let etiquetaEstado = 'Pendiente';
-          let claseEtiqueta = 'bg-slate-100 text-slate-600';
-
-          if (etapa.estado === 'completada') {
-            claseCirculo = 'bg-emerald-500 text-white shadow-sm';
-            contenidoCirculo = '✓';
-            etiquetaEstado = 'Completada';
-            claseEtiqueta = 'bg-emerald-100 text-emerald-800';
-          } else if (etapa.estado === 'actual') {
-            claseCirculo = 'bg-blue-600 text-white ring-4 ring-blue-100 shadow-sm';
-            contenidoCirculo = etapa.numero;
-            etiquetaEstado = 'En curso';
-            claseEtiqueta = 'bg-blue-100 text-blue-800';
-          } else if (etapa.estado === 'observada') {
-            claseCirculo = 'bg-amber-500 text-white ring-4 ring-rose-200 shadow-sm';
-            contenidoCirculo = '!';
-            etiquetaEstado = 'Observado';
-            claseEtiqueta = 'bg-rose-100 text-rose-800';
-          }
-
+    <div className="mt-3">
+      <ol className="space-y-3 border-l-2 border-slate-200 pl-5 md:hidden">
+        {etapas.map((etapa) => {
+          const estilo = estiloEtapaTimeline(etapa.estado);
           return (
-            <li
-              key={etapa.clave}
-              className="relative flex flex-1 flex-col items-center px-2 text-center"
-            >
-              {anterior && (
-                <div
-                  aria-hidden="true"
-                  className={`absolute left-0 right-1/2 top-5 z-0 h-1 -translate-y-1/2 ${colorBarraEntreEtapas(
-                    anterior.estado,
-                    etapa.estado
-                  )}`}
-                />
-              )}
-              {siguiente && (
-                <div
-                  aria-hidden="true"
-                  className={`absolute left-1/2 right-0 top-5 z-0 h-1 -translate-y-1/2 ${colorBarraEntreEtapas(
-                    etapa.estado,
-                    siguiente.estado
-                  )}`}
-                />
-              )}
-
-              <div
-                className={`relative z-10 flex h-10 w-10 items-center justify-center rounded-full text-sm font-bold transition-colors ${claseCirculo}`}
-              >
-                {contenidoCirculo}
-              </div>
-
+            <li key={`movil-${etapa.clave}`} className="relative rounded-lg border border-slate-200 bg-slate-50/60 p-3">
               <span
-                className={`mt-2 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${claseEtiqueta}`}
+                className={`absolute -left-[33px] top-3 flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${estilo.claseCirculo}`}
               >
-                {etiquetaEstado}
+                {estilo.contenidoCirculo ?? etapa.numero}
               </span>
-
-              <p className="mt-1.5 text-xs font-bold text-slate-800">{etapa.titulo}</p>
-              <p className="mt-0.5 text-[11px] leading-snug text-slate-500">{etapa.subtitulo}</p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-bold text-slate-800">{etapa.titulo}</p>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${estilo.claseEtiqueta}`}
+                >
+                  {estilo.etiquetaEstado}
+                </span>
+              </div>
+              <p className="mt-1 text-xs leading-snug text-slate-500">{etapa.subtitulo}</p>
             </li>
           );
         })}
       </ol>
+
+      <div className="hidden w-full overflow-x-auto pb-2 md:block">
+        <ol className="flex min-w-[620px] items-start justify-between pt-2">
+          {etapas.map((etapa, indice) => {
+            const anterior = indice > 0 ? etapas[indice - 1] : null;
+            const siguiente = indice < etapas.length - 1 ? etapas[indice + 1] : null;
+            const estilo = estiloEtapaTimeline(etapa.estado);
+
+            return (
+              <li
+                key={etapa.clave}
+                className="relative flex flex-1 flex-col items-center px-2 text-center"
+              >
+                {anterior && (
+                  <div
+                    aria-hidden="true"
+                    className={`absolute left-0 right-1/2 top-5 z-0 h-1 -translate-y-1/2 ${colorBarraEntreEtapas(
+                      anterior.estado,
+                      etapa.estado
+                    )}`}
+                  />
+                )}
+                {siguiente && (
+                  <div
+                    aria-hidden="true"
+                    className={`absolute left-1/2 right-0 top-5 z-0 h-1 -translate-y-1/2 ${colorBarraEntreEtapas(
+                      etapa.estado,
+                      siguiente.estado
+                    )}`}
+                  />
+                )}
+
+                <div
+                  className={`relative z-10 flex h-10 w-10 items-center justify-center rounded-full text-sm font-bold transition-colors ${estilo.claseCirculo}`}
+                >
+                  {estilo.contenidoCirculo ?? etapa.numero}
+                </div>
+
+                <span
+                  className={`mt-2 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${estilo.claseEtiqueta}`}
+                >
+                  {estilo.etiquetaEstado}
+                </span>
+
+                <p className="mt-1.5 text-xs font-bold text-slate-800">{etapa.titulo}</p>
+                <p className="mt-0.5 text-[11px] leading-snug text-slate-500">{etapa.subtitulo}</p>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
     </div>
   );
 }
@@ -393,7 +431,7 @@ function PanelPagosPostulante({ resultado, onSolicitarSimulacion, simulandoOrden
                     type="button"
                     disabled={Boolean(simulandoOrden)}
                     onClick={() => onSolicitarSimulacion(orden)}
-                    className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+                    className="min-h-10 w-full rounded-md bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60 sm:w-auto"
                   >
                     {procesando ? 'Simulando…' : 'Simular Pago Electrónico'}
                   </button>
@@ -648,23 +686,23 @@ export default function ConsultaEstado() {
 
   return (
     <div className="flex-1 bg-slate-100 flex items-center justify-center p-4">
-      <div className="w-full max-w-4xl rounded-xl bg-white p-5 shadow-lg sm:p-8">
+      <div className="w-full max-w-4xl rounded-xl bg-white p-4 shadow-lg sm:p-8">
         <h1 className="text-xl font-bold text-slate-800 sm:text-2xl">Consulta de Estado</h1>
         <p className="text-slate-500 text-sm mt-1 mb-4">
           Ingrese su C.I. y código de trámite para consultar el avance de su expediente.
         </p>
 
-        <div className="mb-5 flex flex-wrap gap-2 border-b border-slate-200">
+        <div className="mb-5 grid grid-cols-1 gap-2 rounded-lg bg-slate-100 p-1.5 sm:grid-cols-2">
           <button
             type="button"
             onClick={() => {
               setPestana('detallado');
               setError('');
             }}
-            className={`px-3 py-2 text-sm font-medium ${
+            className={`min-h-11 rounded-md px-3 py-2 text-sm font-medium transition ${
               pestana === 'detallado'
-                ? 'border-b-2 border-blue-600 text-blue-700'
-                : 'text-slate-500 hover:text-slate-700'
+                ? 'bg-white text-blue-700 shadow-xs'
+                : 'text-slate-600 hover:text-slate-800'
             }`}
           >
             Seguimiento detallado
@@ -675,10 +713,10 @@ export default function ConsultaEstado() {
               setPestana('codigo');
               setError('');
             }}
-            className={`px-3 py-2 text-sm font-medium ${
+            className={`min-h-11 rounded-md px-3 py-2 text-sm font-medium transition ${
               pestana === 'codigo'
-                ? 'border-b-2 border-blue-600 text-blue-700'
-                : 'text-slate-500 hover:text-slate-700'
+                ? 'bg-white text-blue-700 shadow-xs'
+                : 'text-slate-600 hover:text-slate-800'
             }`}
           >
             Resumen y comprobante QR
@@ -784,12 +822,12 @@ export default function ConsultaEstado() {
               ))}
             </ul>
 
-            <div className="mt-4 flex flex-wrap gap-2">
+            <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
               <a
                 href={urlComprobantePublico(resultadoCodigo.codigo, ciPublico.trim())}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex min-h-11 items-center rounded-md bg-emerald-600 px-4 py-2.5 text-white hover:bg-emerald-700"
+                className="inline-flex min-h-11 w-full items-center justify-center rounded-md bg-emerald-600 px-4 py-2.5 text-center text-white hover:bg-emerald-700 sm:w-auto"
               >
                 Descargar Comprobante con QR (PDF)
               </a>
@@ -797,7 +835,7 @@ export default function ConsultaEstado() {
                 href={urlFichaPublica(resultadoCodigo.codigo, ciPublico.trim())}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex min-h-11 items-center rounded-md border border-blue-600 bg-white px-4 py-2.5 font-semibold text-blue-700 hover:bg-blue-50"
+                className="inline-flex min-h-11 w-full items-center justify-center rounded-md border border-blue-600 bg-white px-4 py-2.5 text-center font-semibold text-blue-700 hover:bg-blue-50 sm:w-auto"
               >
                 Descargar Ficha Oficial UAGRM (PDF)
               </a>
@@ -813,12 +851,12 @@ export default function ConsultaEstado() {
                 <p><span className="font-medium">Código de pre-registro:</span> <span translate="no" className="notranslate">{expediente.codigo_preregistro ?? '—'}</span></p>
               </div>
               {codigoParaPdf && (
-                <div className="flex flex-wrap gap-2">
+                <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
                   <a
                     href={urlComprobantePublico(codigoParaPdf, ci.trim())}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex min-h-10 items-center rounded-md bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                    className="inline-flex min-h-10 w-full items-center justify-center rounded-md bg-emerald-600 px-3 py-2 text-center text-xs font-semibold text-white hover:bg-emerald-700 sm:w-auto"
                   >
                     Descargar Comprobante con QR (PDF)
                   </a>
@@ -826,7 +864,7 @@ export default function ConsultaEstado() {
                     href={urlFichaPublica(codigoParaPdf, ci.trim())}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex min-h-10 items-center rounded-md border border-blue-600 bg-white px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50"
+                    className="inline-flex min-h-10 w-full items-center justify-center rounded-md border border-blue-600 bg-white px-3 py-2 text-center text-xs font-semibold text-blue-700 hover:bg-blue-50 sm:w-auto"
                   >
                     Descargar Ficha Oficial UAGRM (PDF)
                   </a>
@@ -1003,8 +1041,8 @@ export default function ConsultaEstado() {
       </div>
 
       {ordenConfirmarSimulacion && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-black/40 p-3 sm:p-4">
+          <div className="w-[95vw] max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl bg-white p-4 shadow-xl sm:p-6">
             <h2 className="text-lg font-bold text-slate-800">Simular Pago Electrónico</h2>
             <p className="mt-1 text-sm text-slate-600">
               Orden: <span translate="no" className="notranslate font-semibold">{ordenConfirmarSimulacion.numero_orden}</span> ·{' '}

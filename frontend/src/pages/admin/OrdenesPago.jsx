@@ -696,7 +696,7 @@ export default function OrdenesPago() {
     <div className="flex-1 bg-slate-100 flex">
       <Sidebar />
       <main className="min-w-0 flex-1 space-y-6 p-4 md:p-8">
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white p-6 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white p-4 shadow-sm sm:p-6">
           <div>
             <h1 className="text-2xl font-bold text-slate-800">Gestión de Pagos y Recibos</h1>
             <p className="mt-2 text-sm text-slate-600">
@@ -721,7 +721,7 @@ export default function OrdenesPago() {
         {error && <div className="rounded-xl bg-red-100 p-4 text-sm text-red-700">{error}</div>}
 
         {ordenParaImprimir && (
-          <section className="rounded-xl bg-white p-6 shadow-sm">
+          <section className="rounded-xl bg-white p-4 shadow-sm sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-lg font-semibold text-slate-800">
@@ -731,7 +731,7 @@ export default function OrdenesPago() {
                   Ticket listo para impresión directa en ventanilla.
                 </p>
               </div>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
                 <button
                   type="button"
                   onClick={() => window.print()}
@@ -755,7 +755,7 @@ export default function OrdenesPago() {
           </section>
         )}
 
-        <section className="rounded-xl bg-white p-6 shadow-sm">
+        <section className="rounded-xl bg-white p-4 shadow-sm sm:p-6">
           <h2 className="text-lg font-semibold text-slate-800">Buscar expediente</h2>
           <form onSubmit={handleBuscar} className="mt-4 flex flex-col gap-3 sm:flex-row">
             <input
@@ -945,7 +945,7 @@ export default function OrdenesPago() {
 
                 <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
                   {/* Tarjeta 1: Orden de Pago 1 */}
-                  <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+                  <section className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs sm:p-5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <h3 className="text-base font-bold text-slate-900">
                         Orden de Pago 1
@@ -1015,7 +1015,7 @@ export default function OrdenesPago() {
 
                   {/* Tarjeta 2: Orden de Pago 2 */}
                   <section
-                    className={`rounded-xl border p-5 shadow-xs ${
+                    className={`rounded-xl border p-3.5 shadow-xs sm:p-5 ${
                       seq.orden1Aceptada
                         ? 'border-slate-200 bg-white'
                         : 'border-slate-200 bg-slate-50 opacity-85'
@@ -1054,7 +1054,7 @@ export default function OrdenesPago() {
                               </label>
                             )}
 
-                            <div className="overflow-hidden rounded-md border border-slate-200">
+                            <div className="w-full overflow-x-auto rounded-md border border-slate-200">
                               <table className="w-full text-left text-xs">
                                 <thead className="bg-slate-100 text-slate-600">
                                   <tr>
@@ -1143,7 +1143,7 @@ export default function OrdenesPago() {
         </section>
 
         {puedeRegistrarRecibo && (
-          <section className="rounded-xl bg-white p-6 shadow-sm">
+          <section className="rounded-xl bg-white p-4 shadow-sm sm:p-6">
             <h2 className="text-lg font-semibold text-slate-800">Confirmar Pago en Caja</h2>
             <p className="mt-1 text-xs text-slate-500">
               El monto y los conceptos ya quedaron definidos en la orden de pago; no es necesario volver a digitar el importe.
@@ -1210,17 +1210,204 @@ export default function OrdenesPago() {
               />
             </label>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[980px] text-left text-sm">
+          <div className="space-y-3 p-4 md:hidden">
+            {cargandoOrdenes ? (
+              <p className="py-6 text-center text-sm text-slate-500">Cargando órdenes…</p>
+            ) : ordenesVisibles.length === 0 ? (
+              <p className="py-6 text-center text-sm text-slate-500">
+                {filtroOrden ? 'No se encontró esa orden de pago.' : 'No hay órdenes de pago registradas.'}
+              </p>
+            ) : (
+              ordenesVisibles.map((orden) => (
+                <article
+                  key={orden.id_orden_pago}
+                  className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-sm shadow-xs"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-200 pb-2">
+                    <div className="min-w-0">
+                      <span translate="no" className="notranslate font-mono text-xs font-bold text-slate-900">
+                        {orden.numero_orden}
+                      </span>
+                      {orden.etapa_orden && (
+                        <span className="ml-2 inline-flex rounded bg-blue-100 px-1.5 py-0.5 text-[11px] font-semibold text-blue-800">
+                          Orden {orden.etapa_orden}
+                        </span>
+                      )}
+                      {orden.modalidad_label && (
+                        <span className="mt-0.5 block break-words text-[11px] text-slate-500">
+                          {orden.modalidad_label}
+                          {orden.numero_registro ? ` · Reg. ${orden.numero_registro}` : ''}
+                        </span>
+                      )}
+                    </div>
+                    <span className="shrink-0 rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold text-slate-700 border border-slate-200">
+                      {orden.estado}
+                    </span>
+                  </div>
+
+                  <dl className="mt-2.5 space-y-1.5 text-xs">
+                    <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                      <div>
+                        <dt className="font-semibold uppercase tracking-wide text-slate-500">Expediente</dt>
+                        <dd translate="no" className="notranslate font-mono text-slate-800">
+                          {orden.expediente?.codigo_expediente ?? '—'}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="font-semibold uppercase tracking-wide text-slate-500">Total</dt>
+                        <dd className="font-bold text-slate-900">Bs. {formatearMonto(orden.monto_total)}</dd>
+                      </div>
+                    </div>
+                    <div>
+                      <dt className="font-semibold uppercase tracking-wide text-slate-500">Conceptos</dt>
+                      <dd className="break-words text-slate-700">
+                        {(orden.conceptos ?? [])
+                          .map((concepto) => concepto.nombre)
+                          .filter(Boolean)
+                          .join(', ') || '—'}
+                      </dd>
+                    </div>
+                    {orden.motivo_anulacion && (
+                      <p className="break-words text-rose-600">Anulación: {orden.motivo_anulacion}</p>
+                    )}
+                    <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                      <div>
+                        <dt className="font-semibold uppercase tracking-wide text-slate-500">Recibo</dt>
+                        <dd className="text-slate-700">
+                          <span translate="no" className="notranslate font-mono">
+                            {orden.recibo?.numero_recibo ?? '—'}
+                          </span>
+                          {orden.recibo && (
+                            <span className="ml-1.5 text-slate-500">
+                              ({formatearMonto(orden.recibo.monto)} Bs)
+                            </span>
+                          )}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="font-semibold uppercase tracking-wide text-slate-500">Estado recibo</dt>
+                        <dd className="mt-0.5">
+                          <span
+                            className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${classEstadoRecibo(
+                              orden.recibo?.estado ?? 'SIN_RECIBO'
+                            )}`}
+                          >
+                            {orden.recibo?.estado ?? 'SIN RECIBO'}
+                          </span>
+                        </dd>
+                      </div>
+                    </div>
+                    {orden.recibo?.motivo_observacion && (
+                      <p className="break-words text-rose-600">
+                        Obs.: {orden.recibo.motivo_observacion}
+                      </p>
+                    )}
+                  </dl>
+
+                  <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-200 pt-2.5">
+                    {orden.estado === 'PAGADA' ? (
+                      <>
+                        <span className="col-span-2 rounded-md bg-emerald-100 px-2.5 py-1.5 text-center text-xs font-semibold text-emerald-800">
+                          ✓ PAGADA — BLOQUEADA
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => descargarOrdenPdf(orden.id_orden_pago)}
+                          className="col-span-2 min-h-10 w-full rounded-md bg-emerald-700 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
+                        >
+                          Reimprimir PDF
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setOrdenParaImprimir(orden)}
+                          className="min-h-10 w-full rounded-md bg-slate-800 px-2.5 py-2 text-xs font-medium text-white hover:bg-slate-900"
+                        >
+                          Imprimir Orden
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => descargarOrdenPdf(orden.id_orden_pago)}
+                          className="min-h-10 w-full rounded-md border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                        >
+                          PDF
+                        </button>
+                        {puedeAnular &&
+                          orden.estado === 'PENDIENTE' &&
+                          orden.recibo?.estado !== 'VALIDADO' && (
+                            <button
+                              type="button"
+                              disabled={procesandoAccion === orden.id_orden_pago}
+                              onClick={() => abrirAnular(orden)}
+                              className="min-h-10 w-full rounded-md bg-rose-600 px-2.5 py-2 text-xs font-medium text-white hover:bg-rose-500 disabled:opacity-50"
+                            >
+                              Anular
+                            </button>
+                          )}
+                        {puedeObservar &&
+                          orden.recibo &&
+                          orden.recibo.estado !== 'OBSERVADO' &&
+                          orden.recibo.estado !== 'VALIDADO' && (
+                            <button
+                              type="button"
+                              disabled={procesandoAccion === orden.recibo.id_recibo}
+                              onClick={() => abrirObservar(orden.recibo)}
+                              className="min-h-10 w-full rounded-md bg-amber-600 px-2.5 py-2 text-xs font-medium text-white hover:bg-amber-500 disabled:opacity-50"
+                            >
+                              Observar
+                            </button>
+                          )}
+                        {puedeCorregir && orden.recibo && orden.recibo.estado !== 'VALIDADO' && (
+                          <button
+                            type="button"
+                            disabled={procesandoAccion === orden.recibo.id_recibo}
+                            onClick={() => abrirCorregir(orden.recibo)}
+                            className="min-h-10 w-full rounded-md bg-slate-600 px-2.5 py-2 text-xs font-medium text-white hover:bg-slate-500 disabled:opacity-50"
+                          >
+                            Corregir
+                          </button>
+                        )}
+                        {puedeValidar &&
+                          orden.recibo &&
+                          orden.recibo.estado !== 'VALIDADO' &&
+                          orden.estado !== 'ANULADA' &&
+                          (orden.recibo.id_usuario_registra &&
+                          user?.id_usuario &&
+                          orden.recibo.id_usuario_registra === user.id_usuario ? (
+                            <span className="col-span-2 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-center text-xs font-medium text-amber-800">
+                              Registrado por ti — debe validar otro usuario
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={validando === orden.recibo.id_recibo}
+                              onClick={() => handleValidarRecibo(orden.recibo.id_recibo)}
+                              className="col-span-2 min-h-10 w-full rounded-md bg-blue-600 px-3 py-2 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                            >
+                              {validando === orden.recibo.id_recibo ? 'Validando…' : 'Validar Recibo'}
+                            </button>
+                          ))}
+                      </>
+                    )}
+                  </div>
+                </article>
+              ))
+            )}
+          </div>
+
+          <div className="hidden w-full overflow-x-auto rounded-xl md:block">
+            <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                 <tr>
-                  <th className="px-4 py-3">Orden</th>
-                  <th className="px-4 py-3">Expediente</th>
+                  <th className="whitespace-nowrap px-4 py-3">Orden</th>
+                  <th className="whitespace-nowrap px-4 py-3">Expediente</th>
                   <th className="px-4 py-3">Conceptos</th>
-                  <th className="px-4 py-3">Total</th>
-                  <th className="px-4 py-3">Estado orden</th>
-                  <th className="px-4 py-3">Recibo</th>
-                  <th className="px-4 py-3">Estado recibo</th>
+                  <th className="whitespace-nowrap px-4 py-3">Total</th>
+                  <th className="whitespace-nowrap px-4 py-3">Estado orden</th>
+                  <th className="whitespace-nowrap px-4 py-3">Recibo</th>
+                  <th className="whitespace-nowrap px-4 py-3">Estado recibo</th>
                   <th className="px-4 py-3">Acción</th>
                 </tr>
               </thead>
@@ -1243,8 +1430,8 @@ export default function OrdenesPago() {
 
                 {!cargandoOrdenes &&
                   ordenesVisibles.map((orden) => (
-                    <tr key={orden.id_orden_pago}>
-                      <td className="px-4 py-3 font-medium text-slate-800">
+                    <tr key={orden.id_orden_pago} className="align-top">
+                      <td className="whitespace-nowrap px-4 py-3 font-medium text-slate-800">
                         <span translate="no" className="notranslate">{orden.numero_orden}</span>
                         {orden.etapa_orden && (
                           <span className="ml-2 inline-flex rounded bg-blue-100 px-1.5 py-0.5 text-[11px] font-semibold text-blue-800">
@@ -1258,27 +1445,27 @@ export default function OrdenesPago() {
                           </span>
                         )}
                       </td>
-                      <td translate="no" className="notranslate px-4 py-3 text-slate-600">
+                      <td translate="no" className="notranslate whitespace-nowrap px-4 py-3 text-slate-600">
                         {orden.expediente?.codigo_expediente ?? '—'}
                       </td>
-                      <td className="px-4 py-3 text-slate-600">
-                        {(orden.detalles ?? [])
-                          .map((detalle) => detalle.concepto?.nombre)
+                      <td className="max-w-xs break-words px-4 py-3 text-slate-600">
+                        {(orden.conceptos ?? [])
+                          .map((concepto) => concepto.nombre)
                           .filter(Boolean)
                           .join(', ') || '—'}
                       </td>
-                      <td className="px-4 py-3 text-slate-700">{formatearMonto(orden.monto_total)}</td>
+                      <td className="whitespace-nowrap px-4 py-3 text-slate-700">{formatearMonto(orden.monto_total)}</td>
                       <td className="px-4 py-3 text-slate-600">
-                        <span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">
+                        <span className="whitespace-nowrap rounded-full bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">
                           {orden.estado}
                         </span>
                         {orden.motivo_anulacion && (
-                          <span className="mt-1 block text-xs text-rose-600">
+                          <span className="mt-1 block break-words text-xs text-rose-600">
                             {orden.motivo_anulacion}
                           </span>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-slate-600">
+                      <td className="whitespace-nowrap px-4 py-3 text-slate-600">
                         <span translate="no" className="notranslate">{orden.recibo?.numero_recibo ?? '—'}</span>
                         {orden.recibo && (
                           <span className="block text-xs text-slate-500">
@@ -1288,14 +1475,14 @@ export default function OrdenesPago() {
                       </td>
                       <td className="px-4 py-3">
                         <span
-                          className={`rounded-full px-2 py-1 text-xs font-medium ${classEstadoRecibo(
+                          className={`whitespace-nowrap rounded-full px-2 py-1 text-xs font-medium ${classEstadoRecibo(
                             orden.recibo?.estado ?? 'SIN_RECIBO'
                           )}`}
                         >
                           {orden.recibo?.estado ?? 'SIN RECIBO'}
                         </span>
                         {orden.recibo?.motivo_observacion && (
-                          <span className="mt-1 block text-xs text-rose-600">
+                          <span className="mt-1 block break-words text-xs text-rose-600">
                             {orden.recibo.motivo_observacion}
                           </span>
                         )}
@@ -1304,13 +1491,13 @@ export default function OrdenesPago() {
                         <div className="flex flex-wrap items-center gap-2">
                           {orden.estado === 'PAGADA' ? (
                             <>
-                              <span className="rounded-md bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-800">
+                              <span className="whitespace-nowrap rounded-md bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-800">
                                 ✓ PAGADA — BLOQUEADA
                               </span>
                               <button
                                 type="button"
                                 onClick={() => descargarOrdenPdf(orden.id_orden_pago)}
-                                className="rounded-md bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
+                                className="min-h-9 whitespace-nowrap rounded-md bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
                               >
                                 Reimprimir PDF
                               </button>
@@ -1320,14 +1507,14 @@ export default function OrdenesPago() {
                               <button
                                 type="button"
                                 onClick={() => setOrdenParaImprimir(orden)}
-                                className="rounded-md bg-slate-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-900"
+                                className="min-h-9 whitespace-nowrap rounded-md bg-slate-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-900"
                               >
                                 Imprimir Orden
                               </button>
                               <button
                                 type="button"
                                 onClick={() => descargarOrdenPdf(orden.id_orden_pago)}
-                                className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                                className="min-h-9 whitespace-nowrap rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
                               >
                                 PDF
                               </button>
@@ -1338,7 +1525,7 @@ export default function OrdenesPago() {
                                     type="button"
                                     disabled={procesandoAccion === orden.id_orden_pago}
                                     onClick={() => abrirAnular(orden)}
-                                    className="rounded-md bg-rose-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-rose-500 disabled:opacity-50"
+                                    className="min-h-9 whitespace-nowrap rounded-md bg-rose-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-rose-500 disabled:opacity-50"
                                   >
                                     Anular
                                   </button>
@@ -1351,7 +1538,7 @@ export default function OrdenesPago() {
                                     type="button"
                                     disabled={procesandoAccion === orden.recibo.id_recibo}
                                     onClick={() => abrirObservar(orden.recibo)}
-                                    className="rounded-md bg-amber-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-500 disabled:opacity-50"
+                                    className="min-h-9 whitespace-nowrap rounded-md bg-amber-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-500 disabled:opacity-50"
                                   >
                                     Observar
                                   </button>
@@ -1361,7 +1548,7 @@ export default function OrdenesPago() {
                                   type="button"
                                   disabled={procesandoAccion === orden.recibo.id_recibo}
                                   onClick={() => abrirCorregir(orden.recibo)}
-                                  className="rounded-md bg-slate-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-500 disabled:opacity-50"
+                                  className="min-h-9 whitespace-nowrap rounded-md bg-slate-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-500 disabled:opacity-50"
                                 >
                                   Corregir
                                 </button>
@@ -1381,7 +1568,7 @@ export default function OrdenesPago() {
                                     type="button"
                                     disabled={validando === orden.recibo.id_recibo}
                                     onClick={() => handleValidarRecibo(orden.recibo.id_recibo)}
-                                    className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                                    className="min-h-9 whitespace-nowrap rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
                                   >
                                     {validando === orden.recibo.id_recibo
                                       ? 'Validando…'
@@ -1401,8 +1588,8 @@ export default function OrdenesPago() {
       </main>
 
       {modalConceptosAbierto && (
-        <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/40 p-4">
-          <div className="my-auto w-full max-w-3xl rounded-xl bg-white p-4 shadow-xl sm:p-6">
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-black/40 p-3 sm:p-4">
+          <div className="w-[95vw] max-w-3xl max-h-[90vh] overflow-y-auto rounded-xl bg-white p-4 shadow-xl sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h2 className="text-xl font-bold text-slate-800">
@@ -1450,14 +1637,59 @@ export default function OrdenesPago() {
                   </button>
                 </div>
 
-                <div className="mt-4 overflow-x-auto rounded-lg border border-slate-200">
-                  <table className="w-full min-w-[520px] text-left text-sm">
+                <div className="mt-4 space-y-2.5 md:hidden">
+                  {cargandoConceptosAdmin ? (
+                    <p className="rounded-lg border border-slate-200 px-4 py-6 text-center text-sm text-slate-500">
+                      Cargando conceptos de pago…
+                    </p>
+                  ) : conceptosAdmin.length === 0 ? (
+                    <p className="rounded-lg border border-slate-200 px-4 py-6 text-center text-sm text-slate-500">
+                      No hay conceptos de pago registrados.
+                    </p>
+                  ) : (
+                    conceptosAdmin.map((concepto) => (
+                      <div
+                        key={concepto.id_concepto}
+                        className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-sm"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="break-words font-semibold text-slate-800">{concepto.nombre}</p>
+                          <span
+                            className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${
+                              concepto.activo
+                                ? 'bg-green-100 text-green-700'
+                                : 'bg-slate-200 text-slate-600'
+                            }`}
+                          >
+                            {concepto.activo ? 'ACTIVO' : 'INACTIVO'}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xs font-semibold text-slate-700">
+                          {formatearMonto(concepto.monto)} Bs
+                        </p>
+                        {concepto.activo && (
+                          <button
+                            type="button"
+                            disabled={procesandoConcepto === concepto.id_concepto}
+                            onClick={() => handleDesactivarConcepto(concepto)}
+                            className="mt-2.5 min-h-10 w-full rounded-md bg-slate-800 px-3 py-2 text-xs font-medium text-white hover:bg-slate-900 disabled:opacity-50"
+                          >
+                            Desactivar
+                          </button>
+                        )}
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                <div className="mt-4 hidden w-full overflow-x-auto rounded-lg border border-slate-200 md:block">
+                  <table className="w-full text-left text-sm">
                     <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                       <tr>
                         <th className="px-4 py-3">Nombre</th>
-                        <th className="px-4 py-3">Monto</th>
-                        <th className="px-4 py-3">Estado</th>
-                        <th className="px-4 py-3">Acción</th>
+                        <th className="whitespace-nowrap px-4 py-3">Monto</th>
+                        <th className="whitespace-nowrap px-4 py-3">Estado</th>
+                        <th className="whitespace-nowrap px-4 py-3">Acción</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -1478,13 +1710,13 @@ export default function OrdenesPago() {
                       {!cargandoConceptosAdmin &&
                         conceptosAdmin.map((concepto) => (
                           <tr key={concepto.id_concepto}>
-                            <td className="px-4 py-3 font-medium text-slate-800">
+                            <td className="break-words px-4 py-3 font-medium text-slate-800">
                               {concepto.nombre}
                             </td>
-                            <td className="px-4 py-3 text-slate-700">
+                            <td className="whitespace-nowrap px-4 py-3 text-slate-700">
                               {formatearMonto(concepto.monto)} Bs
                             </td>
-                            <td className="px-4 py-3">
+                            <td className="whitespace-nowrap px-4 py-3">
                               <span
                                 className={`rounded-full px-2 py-1 text-xs font-medium ${
                                   concepto.activo
@@ -1495,13 +1727,13 @@ export default function OrdenesPago() {
                                 {concepto.activo ? 'ACTIVO' : 'INACTIVO'}
                               </span>
                             </td>
-                            <td className="px-4 py-3">
+                            <td className="whitespace-nowrap px-4 py-3">
                               {concepto.activo ? (
                                 <button
                                   type="button"
                                   disabled={procesandoConcepto === concepto.id_concepto}
                                   onClick={() => handleDesactivarConcepto(concepto)}
-                                  className="rounded-md bg-slate-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-900 disabled:opacity-50"
+                                  className="min-h-9 rounded-md bg-slate-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-900 disabled:opacity-50"
                                 >
                                   Desactivar
                                 </button>
@@ -1576,8 +1808,8 @@ export default function OrdenesPago() {
       )}
 
       {modalAbierto && (
-        <div className="fixed inset-0 z-30 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/40 p-4">
-          <div className="my-auto w-full max-w-lg rounded-xl bg-white p-4 shadow-xl sm:p-6">
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-black/40 p-3 sm:p-4">
+          <div className="w-[95vw] max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl bg-white p-4 shadow-xl sm:p-6">
             <h2 className="text-xl font-bold text-slate-800">Generar Orden de Pago</h2>
             <p className="mt-1 text-sm text-slate-600">
               Expediente: <span translate="no" className="notranslate">{expediente?.codigo_expediente ?? '—'}</span>
@@ -1647,8 +1879,8 @@ export default function OrdenesPago() {
       )}
 
       {modalAnular.abierto && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-black/40 p-3 sm:p-4">
+          <div className="w-[95vw] max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl bg-white p-4 shadow-xl sm:p-6">
             <h2 className="text-xl font-bold text-slate-800">Anular Orden de Pago</h2>
             <p className="mt-1 text-sm text-slate-600">
               Orden <span translate="no" className="notranslate">{modalAnular.orden?.numero_orden ?? '—'}</span>
@@ -1693,8 +1925,8 @@ export default function OrdenesPago() {
       )}
 
       {modalObservar.abierto && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-black/40 p-3 sm:p-4">
+          <div className="w-[95vw] max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl bg-white p-4 shadow-xl sm:p-6">
             <h2 className="text-xl font-bold text-slate-800">Observar Recibo</h2>
             <p className="mt-1 text-sm text-slate-600">
               Recibo <span translate="no" className="notranslate">{modalObservar.recibo?.numero_recibo ?? '—'}</span>
@@ -1739,8 +1971,8 @@ export default function OrdenesPago() {
       )}
 
       {modalCorregir.abierto && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-black/40 p-3 sm:p-4">
+          <div className="w-[95vw] max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl bg-white p-4 shadow-xl sm:p-6">
             <h2 className="text-xl font-bold text-slate-800">Corregir Recibo</h2>
             <p className="mt-1 text-sm text-slate-600">
               Recibo <span translate="no" className="notranslate">{modalCorregir.recibo?.numero_recibo ?? '—'}</span>

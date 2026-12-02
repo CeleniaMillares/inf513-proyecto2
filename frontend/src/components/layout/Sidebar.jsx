@@ -234,7 +234,7 @@ export default function Sidebar() {
         aria-hidden={!esEscritorio && !abierto ? true : undefined}
         inert={!esEscritorio && !abierto}
         aria-label="Menú principal"
-        className={`theme-surface fixed inset-y-0 left-0 z-50 flex w-72 flex-col overflow-y-auto border-r p-4 shadow-xl transition-transform duration-200 ${
+        className={`theme-surface fixed inset-y-0 left-0 z-50 flex w-[85vw] max-w-72 flex-col overflow-y-auto border-r p-4 shadow-xl transition-transform duration-200 lg:w-72 ${
           abierto ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
@@ -290,7 +290,7 @@ export default function Sidebar() {
 
         <nav className="flex-1 space-y-1" onClick={cerrar} aria-label="Navegación principal">
           {/* 1. Dashboard */}
-          {hasPermiso('ver_reportes_financieros') && (
+          {hasPermiso(['ver_dashboard', 'ver_reportes_financieros']) && (
             <NavLink to="/admin" end className={linkClass}>
               <Icono nombre="dashboard" />
               <span>Dashboard</span>
