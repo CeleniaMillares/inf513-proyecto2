@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Sidebar from '../../components/layout/Sidebar';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
+import { STORAGE_BASE_URL } from '../../services/api';
 import { getPerfil, updateFoto, updatePassword, updatePerfil } from '../../services/perfilService';
 
 const TEMAS_INSTITUCIONALES = [
@@ -24,8 +25,6 @@ const TEMAS_INSTITUCIONALES = [
     color: '#0d9488',
   },
 ];
-
-const STORAGE_BASE_URL = 'http://127.0.0.1:8001/storage/';
 
 function resolverUrlFoto(fotoPerfil) {
   if (!fotoPerfil) return '';
@@ -280,10 +279,11 @@ export default function Perfil() {
   };
 
   return (
-    <div className="flex flex-1 bg-slate-100">
+    <div className="flex w-full min-w-0 flex-1 bg-slate-100">
       <Sidebar />
-      <main className="min-w-0 flex-1 space-y-6 p-4 md:p-8">
-        {/* Encabezado */}
+      <main className="w-full min-w-0 flex-1 p-4 md:p-8">
+        <div className="mx-auto w-full max-w-7xl space-y-6">
+          {/* Encabezado */}
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-white p-6 shadow-sm">
           <div>
             <h1 className="text-2xl font-bold text-slate-800">Mi Perfil</h1>
@@ -706,6 +706,7 @@ export default function Perfil() {
               </button>
             </form>
           </section>
+        </div>
         </div>
       </main>
     </div>

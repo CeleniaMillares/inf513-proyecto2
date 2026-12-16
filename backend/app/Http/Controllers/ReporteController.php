@@ -312,11 +312,6 @@ class ReporteController extends Controller
         );
     }
 
-    public function exportarPdf(Request $request)
-    {
-        return $this->exportarOperativosPdf($request);
-    }
-
     public function exportarOperativosExcel(Request $request)
     {
         $filtros = $this->validarFiltros($request);

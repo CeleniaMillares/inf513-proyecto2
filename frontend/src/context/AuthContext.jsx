@@ -86,6 +86,8 @@ export function AuthProvider({ children }) {
       return undefined;
     }
 
+    api.defaults.headers.common.Authorization = `Bearer ${tokenGuardado}`;
+
     const restaurarSesion = async () => {
       try {
         const { data } = await consultarMeDeduplicado(tokenGuardado);
@@ -106,20 +108,25 @@ export function AuthProvider({ children }) {
         localStorage.setItem('permisos', JSON.stringify(permisosRestaurados));
         api.defaults.headers.common.Authorization = `Bearer ${tokenGuardado}`;
       } catch (error) {
-        console.error('[AuthContext] No se pudo restaurar la sesión', error?.response?.status);
+        const estado = error?.response?.status;
+        if (import.meta.env.DEV) {
+          console.error('[AuthContext] No se pudo restaurar la sesión', estado ?? error?.message);
+        }
         if (!activo) return;
 
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
-        localStorage.removeItem('role');
-        localStorage.removeItem('roles');
-        localStorage.removeItem('permisos');
-        delete api.defaults.headers.common.Authorization;
-        setToken(null);
-        setUser(null);
-        setRole(null);
-        setRoles([]);
-        setPermisos([]);
+        if (estado === 401 || estado === 403) {
+          localStorage.removeItem('token');
+          localStorage.removeItem('user');
+          localStorage.removeItem('role');
+          localStorage.removeItem('roles');
+          localStorage.removeItem('permisos');
+          delete api.defaults.headers.common.Authorization;
+          setToken(null);
+          setUser(null);
+          setRole(null);
+          setRoles([]);
+          setPermisos([]);
+        }
       } finally {
         if (activo) setAuthLoading(false);
       }

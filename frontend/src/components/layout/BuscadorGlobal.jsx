@@ -136,9 +136,11 @@ export default function BuscadorGlobal() {
         }}
         placeholder="Buscar C.I., EXP-..., PRE-... o nombre..."
         className="min-h-11 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
+        role="combobox"
+        aria-autocomplete="list"
         aria-label="Buscador global"
         aria-expanded={abierto && consulta.trim().length >= 2}
-        aria-controls="resultados-busqueda-global"
+        aria-controls={abierto && consulta.trim().length >= 2 ? 'resultados-busqueda-global' : undefined}
         autoComplete="off"
       />
 

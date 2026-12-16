@@ -2,15 +2,14 @@
 
 namespace App\Http\Controllers;
 
-use App\Events\ExpedienteEstadoCambiado;
 use App\Mail\AvisoOrdenPago;
-use App\Models\Alerta;
 use App\Models\Auditoria;
 use App\Models\ConceptoPago;
 use App\Models\Expediente;
 use App\Models\OrdenPago;
 use App\Models\Recibo;
 use App\Models\SecuenciaOrdenPago;
+use App\Support\MontoLiteral;
 use App\Support\PagosSecuenciales;
 use Barryvdh\DomPDF\Facade\Pdf as PDF;
 use Illuminate\Database\QueryException;
@@ -46,6 +45,13 @@ class PagoController extends Controller
         return response()->json(['ordenes_pago' => $ordenes]);
     }
 
+    public function configuracion(): JsonResponse
+    {
+        return response()->json([
+            'modalidades' => PagosSecuenciales::configuracionModalidades(),
+        ]);
+    }
+
     public function show(string $id): JsonResponse
     {
         $orden = OrdenPago::with(self::RELACIONES_ORDEN)->findOrFail($id);
@@ -57,8 +63,13 @@ class PagoController extends Controller
     {
         $orden = OrdenPago::with(self::RELACIONES_ORDEN)->findOrFail($id);
         $meta = PagosSecuenciales::metadatosDeOrden($orden);
+        $montoLiteral = MontoLiteral::aLetras((float) $orden->monto_total);
 
-        $pdf = PDF::loadView('pdf.orden_pago', ['orden' => $orden, 'meta' => $meta]);
+        $pdf = PDF::loadView('pdf.orden_pago', [
+            'orden' => $orden,
+            'meta' => $meta,
+            'montoLiteral' => $montoLiteral,
+        ])->setPaper('a4', 'portrait');
 
         Auditoria::registrar(
             'descargar_orden_pago_pdf',
@@ -68,7 +79,12 @@ class PagoController extends Controller
             $request->user()?->id_usuario
         );
 
-        return $pdf->download('orden.pdf');
+        $nombreLimpio = preg_replace('/[^A-Za-z0-9_-]/', '_', (string) $orden->numero_orden) ?: $orden->id_orden_pago;
+        $nombreArchivo = "orden-{$nombreLimpio}.pdf";
+
+        return $request->boolean('inline')
+            ? $pdf->stream($nombreArchivo)
+            : $pdf->download($nombreArchivo);
     }
 
     public function generarOrden(Request $request): JsonResponse
@@ -96,7 +112,7 @@ class PagoController extends Controller
             'id_concepto.*.exists' => 'Uno de los conceptos seleccionados no existe.',
         ]);
 
-        $expediente = Expediente::findOrFail($validated['id_expediente']);
+        $expediente = Expediente::with('carrera')->findOrFail($validated['id_expediente']);
         $expediente->verificarNoCerrado();
 
         $idsConcepto = array_values(array_unique($validated['id_concepto']));
@@ -108,6 +124,28 @@ class PagoController extends Controller
             return response()->json([
                 'mensaje' => 'Uno de los conceptos seleccionados no está activo.',
             ], 422);
+        }
+
+        if ($expediente->carrera !== null) {
+            $modalidadEsperada = PagosSecuenciales::detectarModalidad($expediente);
+            $etiquetaEsperada = PagosSecuenciales::etiquetaModalidad($modalidadEsperada);
+
+            foreach ($conceptos as $concepto) {
+                $modalidadConcepto = strtoupper(trim((string) ($concepto->modalidad ?? '')));
+                if ($modalidadConcepto === '' || $modalidadConcepto === PagosSecuenciales::MODALIDAD_COMUN) {
+                    continue;
+                }
+
+                $modalidadConceptoNorm = PagosSecuenciales::normalizarModalidad($modalidadConcepto, $expediente);
+                if (
+                    in_array($modalidadConceptoNorm, PagosSecuenciales::MODALIDADES_VALIDAS, true)
+                    && $modalidadConceptoNorm !== $modalidadEsperada
+                ) {
+                    return response()->json([
+                        'mensaje' => "El concepto '{$concepto->nombre}' no corresponde a la carrera {$expediente->carrera->nombre}. Esta carrera corresponde únicamente a la modalidad {$etiquetaEsperada}.",
+                    ], 422);
+                }
+            }
         }
 
         $total = round((float) $conceptos->sum('monto'), 2);
@@ -186,6 +224,17 @@ class PagoController extends Controller
             $expediente->verificarNoCerrado();
 
             $modalidad = PagosSecuenciales::normalizarModalidad($validated['modalidad_pago'], $expediente);
+            if ($expediente->carrera !== null) {
+                $modalidadEsperada = PagosSecuenciales::detectarModalidad($expediente);
+                if ($modalidad !== $modalidadEsperada) {
+                    $etiquetaEsperada = PagosSecuenciales::etiquetaModalidad($modalidadEsperada);
+
+                    return response()->json([
+                        'mensaje' => "La carrera {$expediente->carrera->nombre} corresponde únicamente a la modalidad {$etiquetaEsperada}.",
+                    ], 422);
+                }
+            }
+
             $resumen = PagosSecuenciales::resumenExpediente($expediente);
 
             if ($etapa === 1) {
@@ -242,6 +291,13 @@ class PagoController extends Controller
                 $validated['descripcion'] ?? null,
                 isset($validated['monto_variable']) ? (float) $validated['monto_variable'] : null
             );
+
+            if ($items === []) {
+                return response()->json([
+                    'mensaje' => 'No existen conceptos de pago activos configurados para esta etapa y modalidad.',
+                ], 422);
+            }
+
             $total = round((float) collect($items)->sum('monto'), 2);
             $numeroOrden = $this->generarNumeroOrden();
 
@@ -253,15 +309,7 @@ class PagoController extends Controller
             ]);
 
             foreach ($items as $item) {
-                $concepto = ConceptoPago::firstOrCreate(
-                    [
-                        'nombre' => $item['nombre'],
-                        'monto' => $item['monto'],
-                    ],
-                    ['activo' => true]
-                );
-
-                $orden->conceptos()->attach($concepto->id_concepto, [
+                $orden->conceptos()->attach($item['id_concepto'], [
                     'monto' => $item['monto'],
                 ]);
             }
@@ -300,96 +348,6 @@ class PagoController extends Controller
         return response()->json([
             'mensaje' => "Orden de Pago {$etapa} generada correctamente.",
             'orden_pago' => $orden,
-        ], 201);
-    }
-
-    public function registrarRecibo(Request $request, string $id_orden): JsonResponse
-    {
-        if ($request->boolean('confirmar_pago')) {
-            return $this->confirmarPago($request, $id_orden);
-        }
-
-        $orden = OrdenPago::with('expediente')->findOrFail($id_orden);
-        $orden->expediente?->verificarNoCerrado();
-
-        if ($orden->estado !== 'PENDIENTE') {
-            $mensajeEstado = $orden->estado === 'ANULADA'
-                ? 'No se puede registrar un recibo para una orden de pago anulada.'
-                : 'No se puede registrar un recibo para una orden de pago que ya se encuentra pagada.';
-
-            return response()->json([
-                'mensaje' => $mensajeEstado,
-            ], 422);
-        }
-
-        if ($orden->recibo()->exists()) {
-            return response()->json([
-                'mensaje' => 'La orden ya tiene un recibo registrado.',
-            ], 422);
-        }
-
-        $validated = $request->validate([
-            'numero_recibo' => ['nullable', 'string', 'max:30', 'unique:recibos,numero_recibo'],
-            'fecha_recibo' => ['nullable', 'date'],
-            'monto' => ['nullable', 'numeric', 'gt:0'],
-            'observar_diferencia' => ['sometimes', 'boolean'],
-            'motivo_observacion' => ['nullable', 'string', 'max:500'],
-        ], [
-            'numero_recibo.unique' => 'El número de recibo ya está registrado.',
-            'fecha_recibo.date' => 'La fecha del recibo no tiene un formato válido.',
-            'monto.numeric' => 'El monto debe ser un número.',
-            'monto.gt' => 'El monto del recibo debe ser mayor a 0.',
-        ]);
-
-        $numeroRecibo = trim((string) ($validated['numero_recibo'] ?? ''));
-        if ($numeroRecibo === '') {
-            $numeroRecibo = $this->generarNumeroReciboUnico($orden);
-        }
-
-        $fechaRecibo = $validated['fecha_recibo'] ?? now()->toDateString();
-        $totalOrden = round((float) $orden->monto_total, 2);
-        $montoRecibo = isset($validated['monto']) ? round((float) $validated['monto'], 2) : $totalOrden;
-        $hayDiferencia = $montoRecibo !== $totalOrden;
-        $estado = 'PENDIENTE';
-        $motivoObservacion = null;
-
-        if ($hayDiferencia) {
-            if (! ($validated['observar_diferencia'] ?? false)) {
-                return response()->json([
-                    'mensaje' => 'El monto del recibo difiere del total de la orden ('.number_format($totalOrden, 2, '.', '').'). Marque "Registrar como observado" para guardarlo o corrija el monto.',
-                ], 422);
-            }
-
-            $estado = 'OBSERVADO';
-            $motivoObservacion = $validated['motivo_observacion']
-                ?? "Monto del recibo {$montoRecibo} difiere del total de la orden {$totalOrden}.";
-        }
-
-        $idUsuarioRegistra = $request->user()?->id_usuario;
-
-        $recibo = Recibo::create([
-            'id_orden_pago' => $orden->id_orden_pago,
-            'numero_recibo' => $numeroRecibo,
-            'fecha_recibo' => $fechaRecibo,
-            'monto' => $montoRecibo,
-            'estado' => $estado,
-            'motivo_observacion' => $motivoObservacion,
-            'id_usuario_registra' => $idUsuarioRegistra,
-        ]);
-
-        Auditoria::registrar(
-            'registrar_recibo',
-            'recibos',
-            $recibo->id_recibo,
-            "Recibo {$recibo->numero_recibo} registrado para la orden {$orden->numero_orden}. Estado: {$estado}. Monto: {$montoRecibo}.",
-            $idUsuarioRegistra
-        );
-
-        return response()->json([
-            'mensaje' => $hayDiferencia
-                ? 'Recibo registrado como observado por diferencia de importe.'
-                : 'Recibo registrado correctamente.',
-            'recibo' => $recibo->load('usuarioRegistra', 'validador'),
         ], 201);
     }
 
@@ -767,57 +725,15 @@ class PagoController extends Controller
     private function actualizarExpedienteTrasPago(?OrdenPago $orden, ?string $idUsuarioActual, ?string $ip): void
     {
         $expediente = $orden?->expediente;
-        if (! $expediente) {
+        if (! $expediente || $expediente->estaCerrado()) {
             return;
         }
 
+        // El cierre del expediente a LISTO_REGISTRO es siempre explícito en SeguimientoController@cerrar (CU-7),
+        // exigiendo las 6 condiciones del semáforo y el permiso cerrar_expedientes.
         $expediente->recalcularEstadoSegunCotejo($idUsuarioActual, $ip);
         $expediente->refresh();
         $expediente->unsetRelation('ordenesPago');
-
-        $resumen = PagosSecuenciales::resumenExpediente($expediente);
-        $hayPendientesOObservados = OrdenPago::where('id_expediente', $expediente->id_expediente)
-            ->where('estado', 'PENDIENTE')
-            ->exists()
-            || Recibo::whereIn('estado', ['PENDIENTE', 'OBSERVADO'])
-                ->whereHas('ordenPago', fn ($query) => $query
-                    ->where('id_expediente', $expediente->id_expediente)
-                    ->whereIn('estado', ['PENDIENTE', 'PAGADA']))
-                ->exists();
-        $hayAlertasAbiertas = Alerta::where('id_expediente', $expediente->id_expediente)
-            ->where('resuelta', false)
-            ->exists();
-
-        if (
-            $resumen['ambos_validados']
-            && ! $hayPendientesOObservados
-            && ! $hayAlertasAbiertas
-            && $expediente->estado === 'APROBADO'
-        ) {
-            $estadoAnterior = $expediente->estado;
-            $expediente->update([
-                'estado' => 'LISTO_REGISTRO',
-                'id_usuario_cierre' => $idUsuarioActual,
-                'fecha_cierre' => now(),
-            ]);
-
-            event(new ExpedienteEstadoCambiado(
-                $expediente,
-                $estadoAnterior,
-                'LISTO_REGISTRO',
-                $idUsuarioActual,
-                $ip,
-                'Expediente marcado como Listo para Registro tras validar ambas órdenes de pago.'
-            ));
-
-            Auditoria::registrar(
-                'CERRAR_EXPEDIENTE_PAGOS',
-                'expedientes',
-                $expediente->id_expediente,
-                'Expediente actualizado automáticamente a LISTO_REGISTRO al validar Orden 1 y Orden 2.',
-                $idUsuarioActual
-            );
-        }
     }
 
     private function generarNumeroReciboUnico(OrdenPago $orden): string

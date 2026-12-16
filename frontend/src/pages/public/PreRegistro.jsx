@@ -12,10 +12,18 @@ import FichaPostulanteForm, {
 import {
   registrarPreregistro,
   urlComprobantePublico,
-  urlFichaPublica,
 } from '../../services/preregistroService';
 import SelectorArchivoDoble from '../../components/formularios/SelectorArchivoDoble';
 import { prepararArchivoSubida } from '../../utils/archivoSubida';
+import {
+  esGestionVencida,
+  esGestionVigente,
+  esMedicinaCarrera,
+  filtrarGestionesCompatibles,
+  formatearFechaCorta,
+  formatearRangoGestion,
+  seleccionarGestionPreferida,
+} from '../../utils/gestionCalendario';
 
 const TAMANO_MAXIMO = 2 * 1024 * 1024;
 const TITULO_REQUISITOS = 'Subida de Requisitos Digitales y Confirmación Final';
@@ -47,41 +55,6 @@ function esGestionAnual(gestion) {
     }
   }
   return false;
-}
-
-function seleccionarGestionParaCarrera(listaGestiones, carrera) {
-  if (!Array.isArray(listaGestiones) || listaGestiones.length === 0) return null;
-  const hoy = new Date();
-  hoy.setHours(0, 0, 0, 0);
-
-  const filtrarVigentesHoy = (lista) => {
-    const vigentes = lista.filter((g) => {
-      const ini = g.fecha_inicio ? new Date(g.fecha_inicio) : null;
-      const fin = g.fecha_fin ? new Date(g.fecha_fin) : null;
-      const iniOk = !ini || Number.isNaN(ini.getTime()) || ini <= hoy;
-      const finOk = !fin || Number.isNaN(fin.getTime()) || fin >= hoy;
-      return iniOk && finOk;
-    });
-    return vigentes.length > 0 ? vigentes : lista;
-  };
-
-  const requiereAnual = String(carrera?.tipo ?? 'SEMESTRAL').toUpperCase() === 'ANUAL';
-  const delMismoTipo = listaGestiones.filter((g) => esGestionAnual(g) === requiereAnual);
-
-  if (delMismoTipo.length > 0) {
-    return filtrarVigentesHoy(delMismoTipo)[0];
-  }
-
-  const candidatas = filtrarVigentesHoy(listaGestiones);
-
-  if (requiereAnual) {
-    return (
-      candidatas.find((g) => /^(1|I)\s*\//i.test(String(g.nombre ?? '').trim())) ??
-      candidatas[0]
-    );
-  }
-
-  return candidatas[0];
 }
 
 function parsearPeriodoGestion(gestion) {
@@ -150,9 +123,11 @@ export default function PreRegistro() {
         ]);
         if (!activo) return;
         const listaCarreras = carrerasData ?? [];
-        const listaGestiones = (gestionesData ?? []).filter((gestion) => gestion.activa);
+        const listaGestiones = (gestionesData ?? []).filter(
+          (gestion) => gestion.activa && !esGestionVencida(gestion)
+        );
         const carrera = listaCarreras.find((item) => item.id_carrera === carreraSeleccionada);
-        const gestionActiva = seleccionarGestionParaCarrera(listaGestiones, carrera);
+        const gestionActiva = seleccionarGestionPreferida(listaGestiones, carrera);
         setCarreras(listaCarreras);
         setGestiones(listaGestiones);
         setForm((actual) => ({
@@ -214,7 +189,23 @@ export default function PreRegistro() {
   }, [form.id_carrera]);
 
   const carreraActual = carreras.find((carrera) => carrera.id_carrera === form.id_carrera);
-  const gestionActual = gestiones.find((gestion) => gestion.id_gestion === form.id_gestion);
+  const gestionesCompatibles = useMemo(
+    () =>
+      filtrarGestionesCompatibles(gestiones, carreraActual).filter(
+        (gestion) => !esGestionVencida(gestion)
+      ),
+    [gestiones, carreraActual]
+  );
+  const esCarreraSoloPrimerPeriodo = Boolean(
+    carreraActual &&
+      (String(carreraActual.tipo ?? '').toUpperCase() === 'ANUAL' || esMedicinaCarrera(carreraActual))
+  );
+  const sinGestionCompatible = Boolean(carreraActual) && gestionesCompatibles.length === 0;
+  const gestionActual =
+    gestionesCompatibles.find((gestion) => gestion.id_gestion === form.id_gestion) ??
+    gestiones.find((gestion) => gestion.id_gestion === form.id_gestion) ??
+    null;
+  const gestionVigenteActual = gestionActual ? esGestionVigente(gestionActual) : true;
   const esMedicina = Boolean(
     carreraActual &&
       (String(carreraActual.codigo ?? '').trim() === '129' ||
@@ -257,12 +248,12 @@ export default function PreRegistro() {
 
   const cambiarCarrera = (idCarrera) => {
     const carrera = carreras.find((item) => item.id_carrera === idCarrera);
-    const gestionRecomendada = seleccionarGestionParaCarrera(gestiones, carrera);
+    const gestionRecomendada = seleccionarGestionPreferida(gestiones, carrera);
     setArchivos({});
     setForm((actual) => ({
       ...actual,
       id_carrera: idCarrera,
-      id_gestion: gestionRecomendada?.id_gestion ?? actual.id_gestion,
+      id_gestion: gestionRecomendada?.id_gestion ?? '',
     }));
     setDatosFormulario((actual) => ({
       ...actual,
@@ -290,6 +281,9 @@ export default function PreRegistro() {
     if (numero === 2) {
       if (!form.id_carrera) {
         return 'Seleccione una carrera para continuar.';
+      }
+      if (sinGestionCompatible && esCarreraSoloPrimerPeriodo) {
+        return 'En el segundo semestre (2/YYYY) solo se habilitan carreras semestralizadas. Para carreras anualizadas o Medicina, espere la gestión 1/YYYY.';
       }
       if (!form.id_gestion) {
         return 'No hay un periodo académico activo disponible para completar el pre-registro.';
@@ -477,6 +471,15 @@ export default function PreRegistro() {
               Guarde este código junto con su C.I. para consultar el estado de su trámite y preséntelo en Ventanilla Rápida.
             </p>
 
+            {resultado.pendiente_vigencia && resultado.mensaje && (
+              <div
+                role="status"
+                className="mt-4 rounded-lg border-2 border-amber-300 bg-amber-50 p-3.5 text-left text-xs font-semibold text-amber-950"
+              >
+                {resultado.mensaje}
+              </div>
+            )}
+
             <div
               role="note"
               className="mt-4 rounded-lg border-2 border-amber-300 bg-amber-50 p-3.5 text-left text-xs font-medium text-amber-950"
@@ -492,14 +495,6 @@ export default function PreRegistro() {
                 className="inline-flex min-h-11 w-full items-center justify-center rounded-md bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-emerald-700"
               >
                 Descargar Comprobante con QR (PDF)
-              </a>
-              <a
-                href={urlFichaPublica(codigoPre, ciConsulta)}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex min-h-11 w-full items-center justify-center rounded-md border border-blue-600 px-4 py-2.5 text-sm font-semibold text-blue-700 hover:bg-blue-50"
-              >
-                Descargar Ficha Oficial UAGRM con X (PDF)
               </a>
 
               <div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
@@ -576,6 +571,56 @@ export default function PreRegistro() {
                   idCarrera={form.id_carrera}
                   onCareerChange={cambiarCarrera}
                   carreraPreseleccionada={carreraPreseleccionada}
+                  extraSeccion2={(
+                    <div className="space-y-3 md:col-span-2 lg:col-span-3">
+                      <label className="block text-sm">
+                        <span className="mb-1 block font-medium text-current opacity-80">Gestión académica *</span>
+                        <select
+                          required
+                          disabled={sinGestionCompatible}
+                          className="min-h-11 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-900 disabled:bg-slate-100 disabled:text-slate-500"
+                          value={form.id_gestion}
+                          onChange={(e) => setForm((actual) => ({ ...actual, id_gestion: e.target.value }))}
+                        >
+                          <option value="">
+                            {sinGestionCompatible
+                              ? 'Sin periodo académico compatible disponible'
+                              : 'Seleccione un periodo académico'}
+                          </option>
+                          {gestionesCompatibles.map((g) => (
+                            <option key={g.id_gestion} value={g.id_gestion}>
+                              {g.nombre} — {String(g.tipo || 'SEMESTRAL').toUpperCase() === 'ANUAL' ? 'Anualizada' : 'Semestralizada'} ({formatearRangoGestion(g)})
+                              {esGestionVigente(g) ? ' · Vigente' : ' · Próxima / fuera de vigencia'}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      {sinGestionCompatible && (
+                        <div
+                          role="alert"
+                          className="rounded-lg border border-rose-300 bg-rose-50 p-3 text-xs font-medium text-rose-900"
+                        >
+                          {esCarreraSoloPrimerPeriodo
+                            ? 'En el segundo semestre (2/YYYY) solo se habilitan carreras semestralizadas. Para carreras anualizadas o Medicina, espere la gestión 1/YYYY.'
+                            : 'No hay un periodo académico vigente o próximo compatible para la carrera seleccionada.'}
+                        </div>
+                      )}
+                      {gestionActual && !gestionVigenteActual && (
+                        <div
+                          role="note"
+                          className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs font-medium text-amber-950"
+                        >
+                          La gestión{' '}
+                          <span translate="no" className="notranslate font-bold">{gestionActual.nombre}</span>{' '}
+                          inicia el{' '}
+                          <span translate="no" className="notranslate font-bold">
+                            {formatearFechaCorta(gestionActual.fecha_inicio)}
+                          </span>
+                          . Tu pre-registro quedará pendiente hasta esa fecha.
+                        </div>
+                      )}
+                    </div>
+                  )}
                 />
               )}
 
@@ -591,6 +636,20 @@ export default function PreRegistro() {
                       <p className="md:col-span-2"><span className="font-medium">Trámite oficial:</span> Trámite Oficial de Ingreso Libre</p>
                     </div>
                   </div>
+                  {gestionActual && !gestionVigenteActual && (
+                    <div
+                      role="note"
+                      className="rounded-lg border border-amber-300 bg-amber-50 p-3.5 text-xs font-medium text-amber-950"
+                    >
+                      La gestión{' '}
+                      <span translate="no" className="notranslate font-bold">{gestionActual.nombre}</span>{' '}
+                      inicia el{' '}
+                      <span translate="no" className="notranslate font-bold">
+                        {formatearFechaCorta(gestionActual.fecha_inicio)}
+                      </span>
+                      . Tu pre-registro quedará pendiente hasta esa fecha.
+                    </div>
+                  )}
 
                   <section className="rounded-xl border border-slate-200 p-4 sm:p-5">
                     <div className="mb-1 flex flex-wrap items-center justify-between gap-2">

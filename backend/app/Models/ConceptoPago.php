@@ -20,12 +20,14 @@ class ConceptoPago extends Model
 
     public $timestamps = false;
 
-    protected $fillable = ['nombre', 'monto', 'activo'];
+    protected $fillable = ['nombre', 'monto', 'etapa', 'modalidad', 'orden', 'activo'];
 
     protected function casts(): array
     {
         return [
             'monto' => 'decimal:2',
+            'etapa' => 'integer',
+            'orden' => 'integer',
             'activo' => 'boolean',
         ];
     }

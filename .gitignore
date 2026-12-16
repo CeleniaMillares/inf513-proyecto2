@@ -4,6 +4,11 @@
 /backend/.env
 /backend/storage/*.key
 /backend/storage/logs/*.log
+/backend/storage/framework/cache/*
+/backend/storage/framework/sessions/*
+/backend/storage/framework/views/*
+/backend/storage/app/private/*
+/backend/storage/app/public/*
 
 # Frontend (React)
 /frontend/node_modules/
@@ -14,10 +19,14 @@
 .DS_Store
 Thumbs.db
 
-# Ignorar archivos del agente y docs para el repo
+# Archivos locales del agente y temporales
 .opencode-rules
 agents.md
-Docs/
-printf "\ndocs/\n.opencode-rules\nagents.md\napi-contract.yaml\ndatabase-schema.sql\n*.tar.gz\n" >> .gitignore
-# Opcional: Si no quieres subir el script SQL pesado
-# database-schema.sql
+scratch/
+zap-work/
+backend/coverage.xml
+*.tar.gz
+*.tmp
+*.bak
+
+# NO ignorar docs/ (debe subirse)

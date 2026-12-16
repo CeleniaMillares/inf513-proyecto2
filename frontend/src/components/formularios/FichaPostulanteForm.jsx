@@ -1,4 +1,31 @@
 import { useId } from 'react';
+import {
+  DEPARTAMENTOS,
+  PAISES,
+  PROVINCIAS,
+  SEGUROS_SALUD,
+  UNIVERSIDADES_SISTEMA,
+} from '../../constants/catalogosUagrm';
+
+function obtenerProvinciasDepto(nombreDepto, codDepto = '') {
+  if (nombreDepto === 'Extranjero') {
+    return PROVINCIAS.filter((p) => p.codDepto === '1' && p.codigo === '1');
+  }
+  const codigo = String(
+    codDepto || DEPARTAMENTOS.find((d) => d.nombre === nombreDepto)?.codDepto || ''
+  );
+  if (!codigo) return [];
+  if (codigo === '1') {
+    return PROVINCIAS.filter((p) => p.codDepto === '1' && p.codigo !== '1');
+  }
+  return PROVINCIAS.filter((p) => p.codDepto === codigo);
+}
+
+function obtenerCodigoPais(nombrePais) {
+  if (!nombrePais) return '';
+  if (nombrePais === 'Extranjero') return 'X';
+  return PAISES.find((p) => p.nombre === nombrePais)?.codigo ?? '';
+}
 
 export const FORMAS_INGRESO = [
   ['CUP_PSA', 'CUP / PSA'],
@@ -148,10 +175,13 @@ export default function FichaPostulanteForm({
   idCarrera = '',
   onCareerChange,
   carreraPreseleccionada = false,
+  camposBloqueados = null,
+  extraSeccion2 = null,
 }) {
   const id = useId();
   const ficha = crearFichaInicial({}, value ?? {});
   const inputClass = 'min-h-11 w-full rounded-md border border-slate-300 bg-transparent px-3 py-2 text-current placeholder:text-slate-400 disabled:cursor-not-allowed disabled:opacity-60';
+  const estaBloqueado = (clave) => Boolean(camposBloqueados?.has?.(clave));
   const seccion = (numero, titulo, children) => (
     <section className="theme-surface rounded-xl border border-[var(--color-border)] p-4 shadow-sm sm:p-5">
       <h2 className="mb-4 text-base font-bold text-current sm:text-lg">
@@ -163,33 +193,45 @@ export default function FichaPostulanteForm({
       {children}
     </section>
   );
-  const texto = (grupo, campo, etiqueta, opciones = {}) => (
-    <Campo
-      key={`${grupo}-${campo}`}
-      label={`${etiqueta}${opciones.required ? ' *' : ''}`}
-      className={opciones.className}
-    >
-      <input
-        id={`${id}-${grupo}-${campo}`}
-        type={opciones.type ?? 'text'}
-        maxLength={opciones.maxLength}
-        value={ficha[grupo]?.[campo] ?? ''}
-        onChange={(evento) => setGrupo(grupo, campo, evento.target.value)}
-        className={`${inputClass}${opciones.readOnly ? ' cursor-not-allowed bg-slate-100 text-slate-700' : ''}`}
-        disabled={disabled || opciones.disabled}
-        required={opciones.required}
-        readOnly={opciones.readOnly}
-        aria-readonly={opciones.readOnly ? 'true' : undefined}
-        placeholder={opciones.placeholder}
-      />
-    </Campo>
-  );
+  const texto = (grupo, campo, etiqueta, opciones = {}) => {
+    const clave = `${grupo}.${campo}`;
+    const soloLectura = Boolean(opciones.readOnly || estaBloqueado(clave));
+    return (
+      <Campo
+        key={`${grupo}-${campo}`}
+        label={`${etiqueta}${opciones.required ? ' *' : ''}`}
+        className={opciones.className}
+      >
+        <input
+          id={`${id}-${grupo}-${campo}`}
+          type={opciones.type ?? 'text'}
+          maxLength={opciones.maxLength}
+          value={ficha[grupo]?.[campo] ?? ''}
+          onChange={(evento) => {
+            if (!soloLectura) setGrupo(grupo, campo, evento.target.value);
+          }}
+          className={`${inputClass}${soloLectura ? ' cursor-not-allowed bg-slate-100 text-slate-600' : ''}`}
+          disabled={disabled || opciones.disabled}
+          required={opciones.required && !soloLectura}
+          readOnly={soloLectura}
+          aria-readonly={soloLectura ? 'true' : undefined}
+          placeholder={opciones.placeholder}
+        />
+      </Campo>
+    );
+  };
 
   const setRaiz = (campo, valor) => onChange?.({ ...ficha, [campo]: valor });
   const setGrupo = (grupo, campo, valor) => onChange?.({
     ...ficha,
     [grupo]: { ...ficha[grupo], [campo]: valor },
   });
+  const setGrupoCampos = (grupo, cambios) => onChange?.({
+    ...ficha,
+    [grupo]: { ...ficha[grupo], ...cambios },
+  });
+  const readOnlyInputClass = `${inputClass} cursor-not-allowed bg-slate-100 text-slate-600`;
+  const selectClass = (clave) => `${inputClass}${estaBloqueado(clave) ? ' cursor-not-allowed bg-slate-100 text-slate-600' : ''}`;
   const guardarSeguro = (valor) => onChange?.({
     ...ficha,
     seguro_salud: {
@@ -198,28 +240,53 @@ export default function FichaPostulanteForm({
       ...(valor === 'NO' ? { nombre_seguro: '', codigo_seguro: '', codigo_asegurado: '' } : {}),
     },
   });
-  const guardarTipoDocumento = (valor) => onChange?.({
-    ...ficha,
-    documento_identidad: {
-      ...ficha.documento_identidad,
-      tipo_documento: valor,
-      ...(valor === 'NACIONAL'
-        ? {
-            pais_emision: '',
-            codigo_pais: '',
-            nacionalidad: '',
-            pais_nacimiento: ficha.documento_identidad.pais_nacimiento || 'Bolivia',
-          }
-        : {
-            expedicion_ci: '',
-            dpto_nacimiento: '',
-            cod_dpto_nacimiento: '',
-            provincia_nacimiento: '',
-            cod_prov_nacimiento: '',
-            pais_nacimiento: '',
-          }),
-    },
-  });
+  const guardarTipoDocumento = (valor) => {
+    const docActual = ficha.documento_identidad;
+    onChange?.({
+      ...ficha,
+      documento_identidad: {
+        ...docActual,
+        tipo_documento: valor,
+        ...(valor === 'NACIONAL'
+          ? {
+              pais_emision: '',
+              codigo_pais: '',
+              nacionalidad: '',
+              pais_nacimiento: docActual.pais_nacimiento && docActual.pais_nacimiento !== 'Extranjero'
+                ? docActual.pais_nacimiento
+                : 'Bolivia',
+              ...(docActual.dpto_nacimiento === 'Extranjero'
+                ? {
+                    dpto_nacimiento: '',
+                    cod_dpto_nacimiento: '',
+                    provincia_nacimiento: '',
+                    cod_prov_nacimiento: '',
+                  }
+                : {}),
+            }
+          : {
+              expedicion_ci: '',
+              pais_nacimiento: docActual.pais_nacimiento === 'Bolivia' ? '' : docActual.pais_nacimiento,
+              dpto_nacimiento: 'Extranjero',
+              cod_dpto_nacimiento: '1',
+              provincia_nacimiento: 'Extranjero',
+              cod_prov_nacimiento: '1',
+            }),
+      },
+    });
+  };
+
+  const provinciasNacimiento = obtenerProvinciasDepto(
+    ficha.documento_identidad.dpto_nacimiento,
+    ficha.documento_identidad.cod_dpto_nacimiento
+  );
+  const provinciasUe = obtenerProvinciasDepto(ficha.unidad_educativa.departamento_ue);
+  const valorUniversidad = UNIVERSIDADES_SISTEMA.find(
+    (u) => (ficha.unidad_educativa.cod_universidad_seduca
+      && u.codigo === String(ficha.unidad_educativa.cod_universidad_seduca))
+      || (!ficha.unidad_educativa.cod_universidad_seduca
+        && u.nombre === ficha.unidad_educativa.universidad_seduca)
+  )?.codigo ?? '';
 
   const secciones = [
     seccion(1, SECCIONES_FICHA[0], (
@@ -236,17 +303,18 @@ export default function FichaPostulanteForm({
               ...(valor !== 'OTRAS' ? { otra_forma_ingreso: '' } : {}),
             });
           }}
-          disabled={disabled}
-          columns="md:grid-cols-2"
+          disabled={disabled || estaBloqueado('forma_ingreso')}
+          columns="md:grid-cols-2 lg:grid-cols-3"
         />
         {ficha.forma_ingreso === 'OTRAS' && (
           <Campo label="Especifique la modalidad o resolución de ingreso *">
             <input
               value={ficha.otra_forma_ingreso ?? ''}
               onChange={(evento) => setRaiz('otra_forma_ingreso', evento.target.value)}
-              className={inputClass}
+              className={`${inputClass}${estaBloqueado('otra_forma_ingreso') ? ' cursor-not-allowed bg-slate-100 text-slate-600' : ''}`}
               maxLength={150}
-              required
+              required={!estaBloqueado('otra_forma_ingreso')}
+              readOnly={estaBloqueado('otra_forma_ingreso')}
               disabled={disabled}
             />
           </Campo>
@@ -254,14 +322,14 @@ export default function FichaPostulanteForm({
       </div>
     )),
     seccion(2, SECCIONES_FICHA[1], (
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
         {carreras.length > 0 && (
-          <Campo label="Carrera *" className="md:col-span-2">
+          <Campo label="Nombre de la Carrera *" className="md:col-span-2 lg:col-span-2">
             <select
               className={inputClass}
               value={idCarrera}
               onChange={(evento) => onCareerChange?.(evento.target.value)}
-              disabled={disabled || carreraPreseleccionada}
+              disabled={disabled || carreraPreseleccionada || estaBloqueado('carrera.nombre_carrera')}
               required
             >
               <option value="">Seleccione una carrera</option>
@@ -275,24 +343,26 @@ export default function FichaPostulanteForm({
         )}
         {texto('carrera', 'codigo_carrera', 'Código', { readOnly: true })}
         {texto('carrera', 'plan_carrera', 'Plan', { readOnly: true })}
-        {texto('carrera', 'nombre_carrera', 'Nombre de la carrera', { readOnly: true, required: carreras.length === 0 })}
+        {carreras.length === 0
+          && texto('carrera', 'nombre_carrera', 'Nombre de la Carrera', { readOnly: true })}
         {texto('carrera', 'lugar_provincia_estudiar', 'Lugar o provincia a estudiar', { required: true })}
-        <div className="md:col-span-2 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-sm text-blue-900 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-100">
+        {extraSeccion2}
+        <div className="md:col-span-2 lg:col-span-3 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-sm text-blue-900 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-100">
           <span className="font-semibold">Trámite oficial:</span> Trámite Oficial de Ingreso Libre
         </div>
       </div>
     )),
     seccion(3, SECCIONES_FICHA[2], (
       <div className="space-y-5">
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
           {texto('datos_personales', 'apellido_paterno', 'Apellido Paterno', { required: true })}
           {texto('datos_personales', 'apellido_materno', 'Apellido Materno')}
           {texto('datos_personales', 'nombres', 'Nombres', { required: true, maxLength: 100 })}
           {texto('datos_personales', 'celular', 'N° Celular', { type: 'tel', maxLength: 20 })}
-          {texto('datos_personales', 'email', 'Correo', { type: 'email', maxLength: 150 })}
+          {texto('datos_personales', 'email', 'Correo Electrónico', { type: 'email', maxLength: 150 })}
           {texto('datos_personales', 'registro', 'Registro')}
-          {texto('datos_personales', 'sem_ingreso', 'Sem. ingreso')}
-          {texto('datos_personales', 'anio_ingreso', 'Año de ingreso', { maxLength: 4 })}
+          {texto('datos_personales', 'sem_ingreso', 'Semestre de Ingreso')}
+          {texto('datos_personales', 'anio_ingreso', 'Año de Ingreso', { maxLength: 4 })}
         </div>
         <div className="space-y-3 border-t border-slate-200 pt-4">
           <p className="text-sm font-medium text-current opacity-80">¿Tiene seguro de salud? *</p>
@@ -301,13 +371,40 @@ export default function FichaPostulanteForm({
             value={ficha.seguro_salud.tiene_seguro}
             options={[['SI', 'Sí'], ['NO', 'No']]}
             onChange={guardarSeguro}
-            disabled={disabled}
+            disabled={disabled || estaBloqueado('seguro_salud.tiene_seguro')}
             columns="md:grid-cols-2"
           />
           {ficha.seguro_salud.tiene_seguro === 'SI' && (
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              {texto('seguro_salud', 'nombre_seguro', 'Nombre Seguro')}
-              {texto('seguro_salud', 'codigo_seguro', 'Cód. Seguro')}
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+              <Campo label="Nombre Seguro">
+                <select
+                  value={ficha.seguro_salud.nombre_seguro ?? ''}
+                  onChange={(evento) => {
+                    const nombre = evento.target.value;
+                    const seguro = SEGUROS_SALUD.find((s) => s.nombre === nombre);
+                    setGrupoCampos('seguro_salud', {
+                      nombre_seguro: nombre,
+                      codigo_seguro: seguro?.codigo ?? '',
+                    });
+                  }}
+                  className={selectClass('seguro_salud.nombre_seguro')}
+                  disabled={disabled || estaBloqueado('seguro_salud.nombre_seguro')}
+                >
+                  <option value="">Seleccione un seguro</option>
+                  {ficha.seguro_salud.nombre_seguro
+                    && !SEGUROS_SALUD.some((s) => s.nombre === ficha.seguro_salud.nombre_seguro) && (
+                      <option value={ficha.seguro_salud.nombre_seguro}>
+                        {ficha.seguro_salud.nombre_seguro}
+                      </option>
+                    )}
+                  {SEGUROS_SALUD.map((seguro) => (
+                    <option key={seguro.codigo} value={seguro.nombre}>
+                      {seguro.nombre}
+                    </option>
+                  ))}
+                </select>
+              </Campo>
+              {texto('seguro_salud', 'codigo_seguro', 'Cód. Seguro', { readOnly: true })}
               {texto('seguro_salud', 'codigo_asegurado', 'Cód. Asegurado')}
             </div>
           )}
@@ -321,10 +418,10 @@ export default function FichaPostulanteForm({
           value={ficha.documento_identidad.tipo_documento}
           options={[['NACIONAL', 'Nacional'], ['EXTRANJERO', 'Extranjero']]}
           onChange={guardarTipoDocumento}
-          disabled={disabled}
+          disabled={disabled || estaBloqueado('documento_identidad.tipo_documento')}
           columns="md:grid-cols-2"
         />
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
           {texto(
             'documento_identidad',
             'ci',
@@ -336,8 +433,8 @@ export default function FichaPostulanteForm({
               <select
                 value={ficha.documento_identidad.expedicion_ci ?? ''}
                 onChange={(evento) => setGrupo('documento_identidad', 'expedicion_ci', evento.target.value)}
-                className={inputClass}
-                disabled={disabled}
+                className={selectClass('documento_identidad.expedicion_ci')}
+                disabled={disabled || estaBloqueado('documento_identidad.expedicion_ci')}
               >
                 <option value="">Seleccione</option>
                 {['SC', 'LP', 'CB', 'OR', 'PT', 'TJ', 'CH', 'BE', 'PD'].map((opcion) => (
@@ -347,30 +444,181 @@ export default function FichaPostulanteForm({
             </Campo>
           ) : (
             <>
-              {texto('documento_identidad', 'pais_emision', 'País de Emisión')}
-              {texto('documento_identidad', 'codigo_pais', 'Cód. País')}
+              <Campo label="País de Emisión">
+                <select
+                  value={ficha.documento_identidad.pais_emision ?? ''}
+                  onChange={(evento) => {
+                    const pais = evento.target.value;
+                    setGrupoCampos('documento_identidad', {
+                      pais_emision: pais,
+                      codigo_pais: obtenerCodigoPais(pais),
+                    });
+                  }}
+                  className={selectClass('documento_identidad.pais_emision')}
+                  disabled={disabled || estaBloqueado('documento_identidad.pais_emision')}
+                >
+                  <option value="">Seleccione un país</option>
+                  {ficha.documento_identidad.pais_emision
+                    && !PAISES.some((p) => p.nombre === ficha.documento_identidad.pais_emision) && (
+                      <option value={ficha.documento_identidad.pais_emision}>
+                        {ficha.documento_identidad.pais_emision}
+                      </option>
+                    )}
+                  {PAISES.map((pais) => (
+                    <option key={`emision-${pais.codigo}-${pais.nombre}`} value={pais.nombre}>
+                      {pais.nombre}
+                    </option>
+                  ))}
+                </select>
+              </Campo>
+              {texto('documento_identidad', 'codigo_pais', 'Cód. País', { readOnly: true })}
               {texto('documento_identidad', 'nacionalidad', 'Nacionalidad')}
             </>
           )}
-          {ficha.documento_identidad.tipo_documento === 'NACIONAL' && (
-            <>
-              {texto('documento_identidad', 'pais_nacimiento', 'País de nacimiento')}
-              {texto('documento_identidad', 'dpto_nacimiento', 'Departamento de nacimiento')}
-              {texto('documento_identidad', 'cod_dpto_nacimiento', 'Código de departamento de nacimiento')}
-              {texto('documento_identidad', 'provincia_nacimiento', 'Provincia de nacimiento')}
-              {texto('documento_identidad', 'cod_prov_nacimiento', 'Código de provincia de nacimiento')}
-            </>
-          )}
-          {ficha.documento_identidad.tipo_documento === 'EXTRANJERO'
-            && texto('documento_identidad', 'pais_nacimiento', 'País de nacimiento')}
+          <Campo label="País de nacimiento">
+            <select
+              value={ficha.documento_identidad.pais_nacimiento ?? ''}
+              onChange={(evento) => {
+                const pais = evento.target.value;
+                if (pais === 'Extranjero' || (pais !== '' && pais !== 'Bolivia')) {
+                  setGrupoCampos('documento_identidad', {
+                    pais_nacimiento: pais,
+                    dpto_nacimiento: 'Extranjero',
+                    cod_dpto_nacimiento: '1',
+                    provincia_nacimiento: 'Extranjero',
+                    cod_prov_nacimiento: '1',
+                  });
+                } else if (
+                  pais === 'Bolivia'
+                  && ficha.documento_identidad.dpto_nacimiento === 'Extranjero'
+                ) {
+                  setGrupoCampos('documento_identidad', {
+                    pais_nacimiento: pais,
+                    dpto_nacimiento: '',
+                    cod_dpto_nacimiento: '',
+                    provincia_nacimiento: '',
+                    cod_prov_nacimiento: '',
+                  });
+                } else {
+                  setGrupo('documento_identidad', 'pais_nacimiento', pais);
+                }
+              }}
+              className={selectClass('documento_identidad.pais_nacimiento')}
+              disabled={disabled || estaBloqueado('documento_identidad.pais_nacimiento')}
+            >
+              <option value="">Seleccione un país</option>
+              <option value="Extranjero">Extranjero</option>
+              {ficha.documento_identidad.pais_nacimiento
+                && ficha.documento_identidad.pais_nacimiento !== 'Extranjero'
+                && !PAISES.some((p) => p.nombre === ficha.documento_identidad.pais_nacimiento) && (
+                  <option value={ficha.documento_identidad.pais_nacimiento}>
+                    {ficha.documento_identidad.pais_nacimiento}
+                  </option>
+                )}
+              {PAISES.map((pais) => (
+                <option key={`nac-${pais.codigo}-${pais.nombre}`} value={pais.nombre}>
+                  {pais.nombre}
+                </option>
+              ))}
+            </select>
+          </Campo>
+          <Campo label="Cód. País Nac.">
+            <input
+              type="text"
+              readOnly
+              aria-readonly="true"
+              value={obtenerCodigoPais(ficha.documento_identidad.pais_nacimiento)}
+              className={readOnlyInputClass}
+            />
+          </Campo>
           {texto('documento_identidad', 'fecha_nacimiento', 'Fecha de Nacimiento', { type: 'date' })}
+          <Campo label="Dpto. de nacimiento">
+            <select
+              value={ficha.documento_identidad.dpto_nacimiento ?? ''}
+              onChange={(evento) => {
+                const nombre = evento.target.value;
+                if (nombre === 'Extranjero') {
+                  setGrupoCampos('documento_identidad', {
+                    dpto_nacimiento: 'Extranjero',
+                    cod_dpto_nacimiento: '1',
+                    provincia_nacimiento: 'Extranjero',
+                    cod_prov_nacimiento: '1',
+                  });
+                  return;
+                }
+                const depto = DEPARTAMENTOS.find((d) => d.nombre === nombre);
+                setGrupoCampos('documento_identidad', {
+                  dpto_nacimiento: nombre,
+                  cod_dpto_nacimiento: depto?.codDepto ?? '',
+                  provincia_nacimiento: '',
+                  cod_prov_nacimiento: '',
+                });
+              }}
+              className={selectClass('documento_identidad.dpto_nacimiento')}
+              disabled={disabled || estaBloqueado('documento_identidad.dpto_nacimiento')}
+            >
+              <option value="">Seleccione un departamento</option>
+              {ficha.documento_identidad.dpto_nacimiento
+                && !DEPARTAMENTOS.some((d) => d.nombre === ficha.documento_identidad.dpto_nacimiento) && (
+                  <option value={ficha.documento_identidad.dpto_nacimiento}>
+                    {ficha.documento_identidad.dpto_nacimiento}
+                  </option>
+                )}
+              {DEPARTAMENTOS.map((depto) => (
+                <option key={`${depto.codDepto}-${depto.nombre}`} value={depto.nombre}>
+                  {depto.nombre} ({depto.abreviatura})
+                </option>
+              ))}
+            </select>
+          </Campo>
+          {texto('documento_identidad', 'cod_dpto_nacimiento', 'Cód. dpto. nacimiento', { readOnly: true })}
+          <Campo label="Provincia de nacimiento">
+            <select
+              value={ficha.documento_identidad.provincia_nacimiento ?? ''}
+              onChange={(evento) => {
+                const nombre = evento.target.value;
+                if (ficha.documento_identidad.dpto_nacimiento === 'Extranjero' || nombre === 'Extranjero') {
+                  setGrupoCampos('documento_identidad', {
+                    provincia_nacimiento: nombre ? 'Extranjero' : '',
+                    cod_prov_nacimiento: nombre ? '1' : '',
+                  });
+                  return;
+                }
+                const prov = provinciasNacimiento.find((p) => p.nombre === nombre);
+                setGrupoCampos('documento_identidad', {
+                  provincia_nacimiento: nombre,
+                  cod_prov_nacimiento: prov?.codigo ?? '',
+                });
+              }}
+              className={selectClass('documento_identidad.provincia_nacimiento')}
+              disabled={disabled || estaBloqueado('documento_identidad.provincia_nacimiento') || !ficha.documento_identidad.dpto_nacimiento}
+            >
+              <option value="">
+                {ficha.documento_identidad.dpto_nacimiento
+                  ? 'Seleccione una provincia'
+                  : 'Seleccione primero un departamento'}
+              </option>
+              {ficha.documento_identidad.provincia_nacimiento
+                && !provinciasNacimiento.some((p) => p.nombre === ficha.documento_identidad.provincia_nacimiento) && (
+                  <option value={ficha.documento_identidad.provincia_nacimiento}>
+                    {ficha.documento_identidad.provincia_nacimiento}
+                  </option>
+                )}
+              {provinciasNacimiento.map((prov) => (
+                <option key={`nac-prov-${prov.codDepto}-${prov.codigo}-${prov.nombre}`} value={prov.nombre}>
+                  {prov.nombre}
+                </option>
+              ))}
+            </select>
+          </Campo>
+          {texto('documento_identidad', 'cod_prov_nacimiento', 'Cód. prov. nacimiento', { readOnly: true })}
         </div>
         {[
-          ['sexo', 'Sexo', [['MASCULINO', 'Masculino'], ['FEMENINO', 'Femenino']]],
-          ['estado_civil', 'Estado Civil', [['SOLTERO', 'Soltero'], ['CASADO', 'Casado'], ['VIUDO', 'Viudo'], ['DIVORCIADO', 'Divorciado']]],
-          ['grupo_sanguineo', 'Grupo Sanguíneo — Tipo', [['A', 'A'], ['O', 'O'], ['B', 'B'], ['AB', 'AB']]],
-          ['factor_sanguineo', 'Grupo Sanguíneo — Factor', [['POS', 'Pos.+'], ['NEG', 'Neg.-']]],
-        ].map(([campo, etiqueta, opciones]) => (
+          ['sexo', 'Sexo', [['MASCULINO', 'Masculino'], ['FEMENINO', 'Femenino']], 'md:grid-cols-2'],
+          ['estado_civil', 'Estado Civil', [['SOLTERO', 'Soltero'], ['CASADO', 'Casado'], ['VIUDO', 'Viudo'], ['DIVORCIADO', 'Divorciado']], 'md:grid-cols-2 lg:grid-cols-4'],
+          ['grupo_sanguineo', 'Grupo Sanguíneo — Tipo', [['A', 'A'], ['O', 'O'], ['B', 'B'], ['AB', 'AB']], 'md:grid-cols-2 lg:grid-cols-4'],
+          ['factor_sanguineo', 'Grupo Sanguíneo — Factor', [['POS', 'Pos.+'], ['NEG', 'Neg.-']], 'md:grid-cols-2'],
+        ].map(([campo, etiqueta, opciones, columnas]) => (
           <div key={campo}>
             <p className="mb-2 text-sm font-medium text-current opacity-80">{etiqueta}</p>
             <Opciones
@@ -378,43 +626,134 @@ export default function FichaPostulanteForm({
               value={ficha.documento_identidad[campo]}
               options={opciones}
               onChange={(valor) => setGrupo('documento_identidad', campo, valor)}
-              disabled={disabled}
-              columns="md:grid-cols-2"
+              disabled={disabled || estaBloqueado(`documento_identidad.${campo}`)}
+              columns={columnas}
             />
           </div>
         ))}
       </div>
     )),
     seccion(5, SECCIONES_FICHA[4], (
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
         {texto('direccion_actual', 'zona', 'Zona')}
         {texto('direccion_actual', 'avenida', 'Avenida', { required: true })}
         {texto('direccion_actual', 'barrio', 'Barrio', { required: true })}
         {texto('direccion_actual', 'calle', 'Calle')}
-        {texto('direccion_actual', 'numero_domicilio', 'Nro')}
+        {texto('direccion_actual', 'numero_domicilio', 'Nro.')}
       </div>
     )),
     seccion(6, SECCIONES_FICHA[5], (
       <div className="space-y-4">
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          {texto('unidad_educativa', 'nombre_unidad_educativa', 'Nombre de la Unidad Educativa')}
-          {texto('unidad_educativa', 'departamento_ue', 'Departamento')}
-          {texto('unidad_educativa', 'provincia_ue', 'Provincia')}
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+          {texto('unidad_educativa', 'nombre_unidad_educativa', 'Nombre Unidad Educativa', { className: 'md:col-span-2 lg:col-span-2' })}
+          {texto('unidad_educativa', 'anio_egreso', 'Año Egreso', { maxLength: 4 })}
+          <Campo label="Departamento">
+            <select
+              value={ficha.unidad_educativa.departamento_ue ?? ''}
+              onChange={(evento) => {
+                const nombre = evento.target.value;
+                setGrupoCampos('unidad_educativa', {
+                  departamento_ue: nombre,
+                  provincia_ue: nombre === 'Extranjero' ? 'Extranjero' : '',
+                });
+              }}
+              className={selectClass('unidad_educativa.departamento_ue')}
+              disabled={disabled || estaBloqueado('unidad_educativa.departamento_ue')}
+            >
+              <option value="">Seleccione un departamento</option>
+              {ficha.unidad_educativa.departamento_ue
+                && !DEPARTAMENTOS.some((d) => d.nombre === ficha.unidad_educativa.departamento_ue) && (
+                  <option value={ficha.unidad_educativa.departamento_ue}>
+                    {ficha.unidad_educativa.departamento_ue}
+                  </option>
+                )}
+              {DEPARTAMENTOS.map((depto) => (
+                <option key={`ue-depto-${depto.codDepto}-${depto.nombre}`} value={depto.nombre}>
+                  {depto.nombre} ({depto.abreviatura})
+                </option>
+              ))}
+            </select>
+          </Campo>
+          <Campo label="Provincia">
+            <select
+              value={ficha.unidad_educativa.provincia_ue ?? ''}
+              onChange={(evento) => setGrupo('unidad_educativa', 'provincia_ue', evento.target.value)}
+              className={selectClass('unidad_educativa.provincia_ue')}
+              disabled={disabled || estaBloqueado('unidad_educativa.provincia_ue') || !ficha.unidad_educativa.departamento_ue}
+            >
+              <option value="">
+                {ficha.unidad_educativa.departamento_ue
+                  ? 'Seleccione una provincia'
+                  : 'Seleccione primero un departamento'}
+              </option>
+              {ficha.unidad_educativa.provincia_ue
+                && !provinciasUe.some((p) => p.nombre === ficha.unidad_educativa.provincia_ue) && (
+                  <option value={ficha.unidad_educativa.provincia_ue}>
+                    {ficha.unidad_educativa.provincia_ue}
+                  </option>
+                )}
+              {provinciasUe.map((prov) => (
+                <option key={`ue-prov-${prov.codDepto}-${prov.codigo}-${prov.nombre}`} value={prov.nombre}>
+                  {prov.nombre}
+                </option>
+              ))}
+            </select>
+          </Campo>
           {texto('unidad_educativa', 'direccion_ue', 'Dirección Unidad Educativa')}
-          {texto('unidad_educativa', 'anio_egreso', 'Año egreso', { maxLength: 4 })}
-          {texto('unidad_educativa', 'numero_titulo', 'Número de título')}
-          {texto('unidad_educativa', 'fecha_emision_titulo', 'Fecha emisión', { type: 'date' })}
-          {texto('unidad_educativa', 'universidad_seduca', 'Universidad / Seduca')}
-          {texto('unidad_educativa', 'cod_universidad_seduca', 'Código Universidad')}
+          {texto('unidad_educativa', 'numero_titulo', 'Número de Título')}
+          {texto('unidad_educativa', 'fecha_emision_titulo', 'Fecha de Emisión', { type: 'date' })}
+          <Campo label="Universidad / Seduca">
+            <select
+              value={valorUniversidad || (ficha.unidad_educativa.universidad_seduca ? '__actual__' : '')}
+              onChange={(evento) => {
+                const codigo = evento.target.value;
+                if (codigo === '__actual__') return;
+                const uni = UNIVERSIDADES_SISTEMA.find((u) => u.codigo === codigo);
+                if (!uni) {
+                  setGrupoCampos('unidad_educativa', {
+                    universidad_seduca: '',
+                    cod_universidad_seduca: '',
+                  });
+                  return;
+                }
+                if (uni.nombre === 'EXTRANJERO' || uni.codigo === '16') {
+                  setGrupoCampos('unidad_educativa', {
+                    universidad_seduca: 'EXTRANJERO',
+                    cod_universidad_seduca: '16',
+                  });
+                  return;
+                }
+                setGrupoCampos('unidad_educativa', {
+                  universidad_seduca: uni.nombre,
+                  cod_universidad_seduca: uni.codigo,
+                });
+              }}
+              className={selectClass('unidad_educativa.universidad_seduca')}
+              disabled={disabled || estaBloqueado('unidad_educativa.universidad_seduca')}
+            >
+              <option value="">Seleccione universidad</option>
+              {ficha.unidad_educativa.universidad_seduca && !valorUniversidad && (
+                <option value="__actual__">
+                  {ficha.unidad_educativa.universidad_seduca} (actual)
+                </option>
+              )}
+              {UNIVERSIDADES_SISTEMA.map((uni) => (
+                <option key={uni.codigo} value={uni.codigo}>
+                  {uni.nombre === 'EXTRANJERO' ? 'EXTRANJERO' : `${uni.nombre} (${uni.depto})`}
+                </option>
+              ))}
+            </select>
+          </Campo>
+          {texto('unidad_educativa', 'cod_universidad_seduca', 'Código Universidad', { readOnly: true })}
         </div>
         {[
           ['tipo_unidad_educativa', 'Tipo de Unidad Educativa', [
             ['PARTICULAR', 'Particular'], ['FISCAL', 'Fiscal'], ['CONVENIO', 'Convenio'], ['CEMA', 'Cema'], ['COL_ED_ALT', 'Col. Ed. Alt.'],
-          ]],
-          ['turno_unidad_educativa', 'Turno', [
+          ], 'md:grid-cols-2 lg:grid-cols-3'],
+          ['turno_unidad_educativa', 'Turnos', [
             ['MANANA', 'Mañana'], ['TARDE', 'Tarde'], ['NOCHE', 'Noche'], ['INTERNADO', 'Internado'],
-          ]],
-        ].map(([campo, etiqueta, opciones]) => (
+          ], 'md:grid-cols-2 lg:grid-cols-4'],
+        ].map(([campo, etiqueta, opciones, columnas]) => (
           <div key={campo}>
             <p className="mb-2 text-sm font-medium text-current opacity-80">{etiqueta}</p>
             <Opciones
@@ -422,8 +761,8 @@ export default function FichaPostulanteForm({
               value={ficha.unidad_educativa[campo]}
               options={opciones}
               onChange={(valor) => setGrupo('unidad_educativa', campo, valor)}
-              disabled={disabled}
-              columns="md:grid-cols-2"
+              disabled={disabled || estaBloqueado(`unidad_educativa.${campo}`)}
+              columns={columnas}
             />
           </div>
         ))}

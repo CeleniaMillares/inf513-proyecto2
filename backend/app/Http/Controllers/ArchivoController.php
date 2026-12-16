@@ -11,6 +11,7 @@ use Barryvdh\DomPDF\Facade\Pdf as PDF;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 class ArchivoController extends Controller
@@ -264,6 +265,61 @@ class ArchivoController extends Controller
             'ubicacion_detalle' => ArchivoFisicoSugerencia::formatearUbicacion($ubicacion, $expediente),
             'sugerencia' => $sugerencia,
             'historial_prestamos' => $ubicacion->prestamos,
+        ]);
+    }
+
+    public function movimientos(): JsonResponse
+    {
+        $filas = DB::table('prestamos_expediente')
+            ->join('expedientes', 'expedientes.id_expediente', '=', 'prestamos_expediente.id_expediente')
+            ->join('postulantes', 'postulantes.id_postulante', '=', 'expedientes.id_postulante')
+            ->select([
+                'prestamos_expediente.id_prestamo',
+                'prestamos_expediente.id_expediente',
+                'expedientes.codigo_expediente',
+                'expedientes.codigo_preregistro',
+                'postulantes.ci',
+                'postulantes.nombres',
+                'postulantes.apellidos',
+                'prestamos_expediente.prestado_a',
+                'prestamos_expediente.motivo',
+                'prestamos_expediente.estado',
+                'prestamos_expediente.fecha_prestamo',
+                'prestamos_expediente.fecha_devolucion',
+                DB::raw('COALESCE(prestamos_expediente.fecha_devolucion, prestamos_expediente.fecha_prestamo) as fecha_movimiento'),
+            ])
+            ->orderByDesc(DB::raw('COALESCE(prestamos_expediente.fecha_devolucion, prestamos_expediente.fecha_prestamo)'))
+            ->limit(10)
+            ->get();
+
+        $movimientos = $filas->map(function (object $row): array {
+            $nombrePostulante = trim(($row->nombres ?? '').' '.($row->apellidos ?? '')) ?: '—';
+
+            return [
+                'id_prestamo' => $row->id_prestamo,
+                'id_expediente' => $row->id_expediente,
+                'codigo_expediente' => $row->codigo_expediente ?: ($row->codigo_preregistro ?: '—'),
+                'ci' => $row->ci ?? '—',
+                'postulante' => $nombrePostulante,
+                'prestado_a' => $row->prestado_a,
+                'motivo' => $row->motivo,
+                'estado' => $row->estado,
+                'tipo_movimiento' => $row->estado === 'DEVUELTO' ? 'Devolución' : 'Préstamo',
+                'fecha_movimiento' => $row->fecha_movimiento
+                    ? Carbon::parse($row->fecha_movimiento)->toIso8601String()
+                    : null,
+                'fecha_prestamo' => $row->fecha_prestamo
+                    ? Carbon::parse($row->fecha_prestamo)->toIso8601String()
+                    : null,
+                'fecha_devolucion' => $row->fecha_devolucion
+                    ? Carbon::parse($row->fecha_devolucion)->toIso8601String()
+                    : null,
+            ];
+        })->values();
+
+        return response()->json([
+            'movimientos' => $movimientos,
+            'total' => $movimientos->count(),
         ]);
     }
 }

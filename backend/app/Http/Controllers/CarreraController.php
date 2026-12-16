@@ -183,7 +183,7 @@ class CarreraController extends Controller
                 'codigo' => $validated['codigo'],
                 'plan' => $validated['plan'],
                 'tipo' => $validated['tipo'],
-                'descripcion' => $validated['descripcion'] ?: null,
+                'descripcion' => ($validated['descripcion'] ?? null) ?: null,
                 'activo' => $validated['activo'] ?? true,
                 'created_at' => now(),
             ]);

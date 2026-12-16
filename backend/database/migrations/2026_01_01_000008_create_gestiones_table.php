@@ -16,6 +16,7 @@ return new class extends Migration
             $table->date('fecha_inicio')->nullable();
             $table->date('fecha_fin')->nullable();
             $table->boolean('activa')->default(true);
+            $table->boolean('es_vigente_manual')->default(false);
             $table->timestamp('created_at')->useCurrent();
 
             $table->unique(['nombre', 'tipo'], 'gestiones_nombre_tipo_unique');

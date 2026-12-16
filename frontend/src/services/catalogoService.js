@@ -130,3 +130,14 @@ export const sincronizarRequisitosCarrera = (idCarrera, requisitos) =>
     invalidarCacheCatalogo('carrera-req');
     return r.data;
   });
+
+export const getVigenteCalendario = (fecha) =>
+  api
+    .get('/gestiones/vigente-calendario', { params: fecha ? { fecha } : undefined })
+    .then((r) => r.data);
+
+export const sincronizarVigente = (payload = {}) =>
+  api.post('/gestiones/sincronizar-vigente', payload).then((r) => {
+    invalidarCacheCatalogo('gestiones');
+    return r.data;
+  });

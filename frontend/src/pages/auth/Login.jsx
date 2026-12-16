@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { resolverRutaInicial, useAuth } from '../../context/AuthContext';
+import { BACKEND_BASE_URL } from '../../services/api';
 import LogoInstitucional from '../../components/layout/LogoInstitucional';
 
 const CREDENCIALES_DEMO = [
-  { ci: '10000001', cargo: 'Administrador (TI)', clave: 'admin123' },
-  { ci: '12345678', cargo: 'Encargado (Admisiones)', clave: 'admin123' },
-  { ci: '87654321', cargo: 'Apoyo Técnico 1', clave: 'admin123' },
-  { ci: '11223344', cargo: 'Apoyo Técnico 2', clave: 'admin123' },
+  { ci: '10000001', cargo: 'Decano', clave: 'admin123' },
+  { ci: '11223344', cargo: 'Vicedecano', clave: 'admin123' },
+  { ci: '12345678', cargo: 'Encargado', clave: 'admin123' },
+  { ci: '87654321', cargo: 'Apoyo Técnico', clave: 'admin123' },
 ];
 
 export default function Login() {
@@ -39,12 +40,14 @@ export default function Login() {
       );
       navigate(resolverRutaInicial(permisosRecibidos), { replace: true });
     } catch (err) {
-      console.error('[Login] Error en login', err?.response?.status);
+      if (import.meta.env.DEV) {
+        console.error('[Login] Error en login', err?.response?.status);
+      }
       const mensaje =
         err.response?.data?.mensaje ||
         err.response?.data?.message ||
         (err.message === 'Network Error'
-          ? 'No se pudo conectar con el servidor. Verifique que el backend esté en http://127.0.0.1:8001 y CORS.'
+          ? `No se pudo conectar con el servidor. Verifique que el backend esté en ${BACKEND_BASE_URL} y CORS.`
           : 'No se pudo iniciar sesión. Verifique sus credenciales.');
       setError(mensaje);
     } finally {
@@ -63,7 +66,6 @@ export default function Login() {
       <div className="theme-surface w-full max-w-md rounded-xl border p-5 shadow-lg sm:p-6 md:p-8">
         <Link
           to="/"
-          aria-label="FICH UAGRM, ir a inicio"
           className="mb-4 flex flex-col items-center rounded-lg p-1 text-center transition hover:opacity-85"
         >
           <LogoInstitucional className="h-16 w-16" />

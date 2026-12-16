@@ -82,11 +82,6 @@ class RequisitoController extends Controller
         return response()->json(['mensaje' => 'Requisito creado correctamente.', 'requisito' => $requisito], 201);
     }
 
-    public function show(Requisito $requisito): JsonResponse
-    {
-        return response()->json(['requisito' => $requisito]);
-    }
-
     public function update(Request $request, Requisito $requisito): JsonResponse
     {
         $validated = $request->validate([

@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\Carrera;
 use Closure;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 class CatalogoCache
@@ -15,7 +16,12 @@ class CatalogoCache
     {
         try {
             return Cache::store('file')->remember($clave, $segundos, $callback);
-        } catch (Throwable) {
+        } catch (Throwable $error) {
+            Log::warning('No se pudo leer o guardar la caché de catálogo; se ejecuta consulta directa.', [
+                'clave' => $clave,
+                'error' => $error->getMessage(),
+            ]);
+
             return $callback();
         }
     }
@@ -39,8 +45,11 @@ class CatalogoCache
                 $store->forget("catalogo:carrera:{$id}:requisitos");
                 $store->forget("catalogo:requisitos:public:{$id}");
             }
-        } catch (Throwable) {
-            // No bloquear mutaciones si falla la limpieza de caché en disco.
+        } catch (Throwable $error) {
+            Log::warning('No se pudo limpiar la caché de carreras.', [
+                'id_carrera' => $idCarrera,
+                'error' => $error->getMessage(),
+            ]);
         }
     }
 
@@ -51,8 +60,10 @@ class CatalogoCache
             $store->forget('catalogo:gestiones:public');
             $store->forget('catalogo:gestiones:admin');
             $store->forget('catalogo:ventanilla:opciones');
-        } catch (Throwable) {
-            // Silencioso en caso de fallo de caché en disco.
+        } catch (Throwable $error) {
+            Log::warning('No se pudo limpiar la caché de gestiones.', [
+                'error' => $error->getMessage(),
+            ]);
         }
     }
 
@@ -62,8 +73,10 @@ class CatalogoCache
             $store = Cache::store('file');
             $store->forget('catalogo:conceptos:activos');
             $store->forget('catalogo:conceptos:admin');
-        } catch (Throwable) {
-            // Silencioso en caso de fallo de caché en disco.
+        } catch (Throwable $error) {
+            Log::warning('No se pudo limpiar la caché de conceptos de pago.', [
+                'error' => $error->getMessage(),
+            ]);
         }
     }
 

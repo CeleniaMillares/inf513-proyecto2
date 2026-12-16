@@ -1,30 +1,31 @@
 import api from './api';
 
 const opcionesFormData = { headers: { 'Content-Type': undefined } };
+let promesaUsuariosEnVuelo = null;
+let promesaRolesEnVuelo = null;
 
 export async function getUsuarios() {
-  const response = await api.get('/usuarios');
-  return response;
+  if (promesaUsuariosEnVuelo) {
+    return promesaUsuariosEnVuelo;
+  }
+
+  promesaUsuariosEnVuelo = api.get('/usuarios').finally(() => {
+    promesaUsuariosEnVuelo = null;
+  });
+
+  return promesaUsuariosEnVuelo;
 }
 
 export async function getRoles() {
-  const response = await api.get('/roles');
-  return response;
-}
+  if (promesaRolesEnVuelo) {
+    return promesaRolesEnVuelo;
+  }
 
-export async function crearRol(payload) {
-  const { data } = await api.post('/roles', payload);
-  return data;
-}
+  promesaRolesEnVuelo = api.get('/roles').finally(() => {
+    promesaRolesEnVuelo = null;
+  });
 
-export async function actualizarRol(id, payload) {
-  const { data } = await api.put(`/roles/${id}`, payload);
-  return data;
-}
-
-export async function eliminarRol(id) {
-  const { data } = await api.delete(`/roles/${id}`);
-  return data;
+  return promesaRolesEnVuelo;
 }
 
 export async function crearUsuario(payload) {

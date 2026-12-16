@@ -9,7 +9,9 @@ use App\Models\Expediente;
 use App\Models\Formulario;
 use App\Models\Gestion;
 use App\Models\Postulante;
+use App\Models\UbicacionArchivo;
 use App\Support\ArchivoFisicoSugerencia;
+use App\Support\CalendarioGestion;
 use App\Support\CatalogoCache;
 use App\Support\CodigoGenerador;
 use App\Support\EstadoExpediente;
@@ -23,6 +25,7 @@ use Barryvdh\DomPDF\Facade\Pdf as PDF;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class ExpedienteController extends Controller
@@ -63,6 +66,9 @@ class ExpedienteController extends Controller
         RequisitosSnapshot::congelar($expediente);
         RequisitosSnapshot::sincronizarDocumentos($expediente);
         $expediente->load('documentos.requisito', 'documentos.validador', 'ubicacion');
+        if ($expediente->gestion) {
+            $expediente->gestion->setAttribute('vigente', CalendarioGestion::estaVigente($expediente->gestion));
+        }
         $expediente->setAttribute('estado_legible', EstadoExpediente::etiqueta($expediente->estado));
         $expediente->setAttribute('ubicacion_sugerida', ArchivoFisicoSugerencia::paraExpediente($expediente));
         $expediente->setAttribute(
@@ -84,6 +90,13 @@ class ExpedienteController extends Controller
     public function listarPreregistrosVentanilla(Request $request): JsonResponse
     {
         $q = trim((string) $request->query('q', ''));
+        $soloPendientes = filter_var($request->query('pendientes', false), FILTER_VALIDATE_BOOLEAN);
+
+        $totalPendientesWeb = Expediente::query()
+            ->where('origen', 'WEB')
+            ->where('estado', 'PRE_REGISTRADO')
+            ->count();
+
         $query = Expediente::query()
             ->select([
                 'id_expediente',
@@ -99,6 +112,11 @@ class ExpedienteController extends Controller
                 'postulante:id_postulante,ci,nombres,apellidos',
                 'carrera:id_carrera,codigo,plan,nombre',
             ]);
+
+        if ($soloPendientes) {
+            $query->where('origen', 'WEB')
+                ->where('estado', 'PRE_REGISTRADO');
+        }
 
         if ($q !== '') {
             $escapado = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q);
@@ -156,6 +174,8 @@ class ExpedienteController extends Controller
         return response()->json([
             'preregistros' => $preregistros,
             'busqueda_activa' => $q !== '',
+            'solo_pendientes' => $soloPendientes,
+            'total_pendientes_web' => $totalPendientesWeb,
             'total' => $preregistros->count(),
         ]);
     }
@@ -163,11 +183,17 @@ class ExpedienteController extends Controller
     public function index(Request $request): JsonResponse
     {
         $q = trim((string) $request->query('q', ''));
+        $estado = strtoupper(trim((string) $request->query('estado', '')));
+        $idCarrera = trim((string) $request->query('id_carrera', ''));
+        $idGestion = trim((string) $request->query('id_gestion', ''));
+        $perPage = max(1, min(50, (int) $request->query('per_page', 12)));
+
         $query = Expediente::query()
             ->select([
                 'id_expediente',
                 'id_postulante',
                 'id_carrera',
+                'id_gestion',
                 'codigo_expediente',
                 'codigo_preregistro',
                 'estado',
@@ -176,6 +202,7 @@ class ExpedienteController extends Controller
             ->with([
                 'postulante:id_postulante,ci,nombres,apellidos,apellido_paterno',
                 'carrera:id_carrera,codigo,plan,nombre',
+                'gestion:id_gestion,nombre,tipo',
                 'ubicacion:id_ubicacion,id_expediente,gabinete,cajon,posicion,estado',
             ]);
 
@@ -193,15 +220,29 @@ class ExpedienteController extends Controller
                             ->orWhereRaw("CONCAT(COALESCE(nombres, ''), ' ', COALESCE(apellidos, '')) ILIKE ?", [$patron]);
                     });
             });
-
-            $expedientes = $query->orderByDesc('fecha_registro')->limit(50)->get();
-        } else {
-            $expedientes = $query->orderByDesc('fecha_registro')->limit(10)->get();
         }
 
-        $items = $expedientes->map(function (Expediente $expediente): array {
+        if ($estado !== '' && in_array($estado, ['PRE_REGISTRADO', 'OBSERVADO', 'APROBADO', 'LISTO_REGISTRO'], true)) {
+            $query->where('estado', $estado);
+        }
+
+        if ($idCarrera !== '' && Str::isUuid($idCarrera)) {
+            $query->where('id_carrera', $idCarrera);
+        }
+
+        if ($idGestion !== '' && Str::isUuid($idGestion)) {
+            $query->where('id_gestion', $idGestion);
+        }
+
+        $paginador = $query
+            ->orderByDesc('fecha_registro')
+            ->orderByDesc('id_expediente')
+            ->paginate($perPage);
+
+        $items = $paginador->getCollection()->map(function (Expediente $expediente): array {
             $postulante = $expediente->postulante;
             $carrera = $expediente->carrera;
+            $gestion = $expediente->gestion;
             $ubicacion = $expediente->ubicacion;
 
             $codigoCarrera = trim((string) ($carrera?->codigo ?? ''));
@@ -239,6 +280,11 @@ class ExpedienteController extends Controller
                     'nombre' => $nombreCarrera !== '' ? $nombreCarrera : 'Sin carrera',
                     'etiqueta' => $etiquetaCarrera,
                 ],
+                'gestion' => $gestion ? [
+                    'id_gestion' => $gestion->id_gestion,
+                    'nombre' => $gestion->nombre,
+                    'tipo' => $gestion->tipo,
+                ] : null,
                 'estado' => $expediente->estado,
                 'estado_legible' => EstadoExpediente::etiqueta($expediente->estado),
                 'fecha_registro' => optional($expediente->fecha_registro)->toIso8601String(),
@@ -246,11 +292,61 @@ class ExpedienteController extends Controller
             ];
         })->values();
 
+        $porEstadoExpediente = Expediente::query()
+            ->selectRaw('estado, COUNT(*) as total')
+            ->groupBy('estado')
+            ->pluck('total', 'estado');
+
+        $porEstadoUbicacion = UbicacionArchivo::query()
+            ->selectRaw('estado, COUNT(*) as total')
+            ->groupBy('estado')
+            ->pluck('total', 'estado');
+
+        $enRevision = (int) ($porEstadoExpediente['PRE_REGISTRADO'] ?? 0);
+        $observados = (int) ($porEstadoExpediente['OBSERVADO'] ?? 0);
+        $aprobados = (int) ($porEstadoExpediente['APROBADO'] ?? 0);
+        $listosRegistro = (int) ($porEstadoExpediente['LISTO_REGISTRO'] ?? 0);
+        $totalExpedientes = $enRevision + $observados + $aprobados + $listosRegistro;
+
+        $enArchivo = (int) ($porEstadoUbicacion['EN_ARCHIVO'] ?? 0);
+        $prestados = (int) ($porEstadoUbicacion['PRESTADO'] ?? 0);
+        $gabinetesActivos = max(13, (int) UbicacionArchivo::query()->distinct('gabinete')->count('gabinete'));
+        $capacidadTotal = $gabinetesActivos * 50;
+
+        $hayFiltros = $q !== '' || $estado !== '' || $idCarrera !== '' || $idGestion !== '';
+
         return response()->json([
+            'data' => $items,
             'expedientes' => $items,
-            'total' => $items->count(),
-            'modo' => $q !== '' ? 'busqueda' : 'recientes',
+            'meta' => [
+                'current_page' => $paginador->currentPage(),
+                'last_page' => $paginador->lastPage(),
+                'per_page' => $paginador->perPage(),
+                'total' => $paginador->total(),
+                'from' => $paginador->firstItem() ?? 0,
+                'to' => $paginador->lastItem() ?? 0,
+            ],
+            'total' => $paginador->total(),
+            'modo' => $hayFiltros ? 'busqueda' : 'recientes',
             'termino' => $q,
+            'filtros' => [
+                'estado' => $estado !== '' ? $estado : null,
+                'id_carrera' => $idCarrera !== '' ? $idCarrera : null,
+                'id_gestion' => $idGestion !== '' ? $idGestion : null,
+            ],
+            'resumen' => [
+                'total_expedientes' => $totalExpedientes,
+                'en_proceso' => $enRevision,
+                'listos_cierre' => $aprobados,
+                'observados' => $observados,
+                'cerrados' => $listosRegistro,
+                'en_gabinete' => $enArchivo,
+                'prestados' => $prestados,
+                'sin_ubicar' => max(0, $totalExpedientes - ($enArchivo + $prestados)),
+                'gabinetes_activos' => $gabinetesActivos,
+                'capacidad_total' => $capacidadTotal,
+                'espacios_disponibles' => max(0, $capacidadTotal - $enArchivo),
+            ],
         ]);
     }
 
@@ -262,11 +358,20 @@ class ExpedienteController extends Controller
                 ->get(['id_carrera', 'codigo', 'plan', 'nombre', 'tipo'])
                 ->toArray(),
             'gestiones' => Gestion::where('activa', true)
+                ->orderByDesc('es_vigente_manual')
                 ->orderByDesc('fecha_inicio')
                 ->orderByDesc('created_at')
-                ->get(['id_gestion', 'nombre', 'tipo', 'fecha_inicio', 'fecha_fin'])
+                ->get(['id_gestion', 'nombre', 'tipo', 'fecha_inicio', 'fecha_fin', 'activa', 'es_vigente_manual'])
                 ->toArray(),
         ]);
+
+        $opciones['gestiones'] = array_map(
+            static fn (array $g): array => [
+                ...$g,
+                'vigente' => CalendarioGestion::estaVigenteDatos($g),
+            ],
+            $opciones['gestiones'] ?? []
+        );
 
         return response()->json($opciones);
     }
@@ -281,7 +386,7 @@ class ExpedienteController extends Controller
             'email' => ['nullable', 'email', 'max:150'],
             'telefono' => ['nullable', 'string', 'max:30'],
             'colegio_procedencia' => ['nullable', 'string', 'max:150'],
-            'id_carrera' => ['required_without:id_expediente', 'uuid', 'exists:carreras,id_carrera'],
+            'id_carrera' => ['nullable', 'required_without:id_expediente', 'uuid', 'exists:carreras,id_carrera'],
             'id_gestion' => ['nullable', 'uuid', 'exists:gestiones,id_gestion'],
             'datos_formulario' => ['nullable', 'array'],
             'asignar_gabinete' => ['nullable', 'boolean'],
@@ -325,11 +430,73 @@ class ExpedienteController extends Controller
 
         $expediente = DB::transaction(function () use ($validated, $usuario, $ip, $debeAsignarGabinete, $datosGabinete) {
             if (! empty($validated['id_expediente'])) {
-                $expediente = Expediente::with('carrera')
+                $expediente = Expediente::with(['carrera', 'gestion'])
                     ->lockForUpdate()
                     ->findOrFail($validated['id_expediente']);
 
                 $expediente->verificarNoCerrado();
+
+                $gestion = $expediente->gestion;
+                if (! $gestion) {
+                    throw ValidationException::withMessages(['id_gestion' => 'El expediente no tiene una gestión académica asociada.']);
+                }
+
+                $carreraAnterior = $expediente->carrera;
+                $cambioCarrera = ! empty($validated['id_carrera'])
+                    && $validated['id_carrera'] !== $expediente->id_carrera;
+
+                if ($cambioCarrera) {
+                    if ($expediente->ordenesPago()->where('estado', '!=', 'ANULADA')->exists()) {
+                        throw ValidationException::withMessages([
+                            'id_carrera' => 'No se puede cambiar la carrera porque el expediente ya tiene órdenes de pago activas. Anúlelas primero si necesita cambiar de carrera.',
+                        ]);
+                    }
+
+                    $nuevaCarrera = Carrera::where('id_carrera', $validated['id_carrera'])
+                        ->where('activo', true)
+                        ->first();
+                    if (! $nuevaCarrera) {
+                        throw ValidationException::withMessages([
+                            'id_carrera' => 'La carrera seleccionada no está activa.',
+                        ]);
+                    }
+
+                    $tipoNuevaCarrera = (string) ($nuevaCarrera->tipo ?? 'SEMESTRAL');
+                    if (! CalendarioGestion::esCompatible($tipoNuevaCarrera, (string) $gestion->nombre, $nuevaCarrera, (string) $gestion->tipo)) {
+                        $gestionCompatible = GestionVigente::paraCarrera($nuevaCarrera, $validated['id_gestion'] ?? null, true);
+                        if (! $gestionCompatible) {
+                            throw ValidationException::withMessages([
+                                'id_carrera' => CalendarioGestion::mensajeCompatibilidad($tipoNuevaCarrera, (string) $gestion->nombre, $nuevaCarrera),
+                            ]);
+                        }
+                        $gestion = $gestionCompatible;
+                    }
+
+                    if (! CalendarioGestion::estaVigente($gestion)) {
+                        throw ValidationException::withMessages([
+                            'id_gestion' => CalendarioGestion::mensajeNoVigente($gestion),
+                        ]);
+                    }
+
+                    $expediente->id_carrera = $nuevaCarrera->id_carrera;
+                    $expediente->id_gestion = $gestion->id_gestion;
+                    $expediente->setRelation('carrera', $nuevaCarrera);
+                    $expediente->setRelation('gestion', $gestion);
+                } else {
+                    $carreraExp = $expediente->carrera;
+                    $tipoCarrera = (string) ($carreraExp?->tipo ?? 'SEMESTRAL');
+                    if (! CalendarioGestion::esCompatible($tipoCarrera, (string) $gestion->nombre, $carreraExp, (string) $gestion->tipo)) {
+                        throw ValidationException::withMessages([
+                            'id_gestion' => CalendarioGestion::mensajeCompatibilidad($tipoCarrera, (string) $gestion->nombre, $carreraExp),
+                        ]);
+                    }
+
+                    if (! CalendarioGestion::estaVigente($gestion)) {
+                        throw ValidationException::withMessages([
+                            'id_gestion' => CalendarioGestion::mensajeNoVigente($gestion),
+                        ]);
+                    }
+                }
 
                 $estadoAnterior = $expediente->estado;
                 $postulante = $expediente->postulante;
@@ -357,19 +524,38 @@ class ExpedienteController extends Controller
                     }
                 }
 
-                $codigoExpediente = $this->codigoEsVigente($expediente->codigo_expediente)
+                $codigoExpediente = $this->codigoEsVigente($expediente->codigo_expediente, $gestion)
                     ? $expediente->codigo_expediente
-                    : $this->generarCodigoExpediente();
+                    : $this->generarCodigoExpediente($gestion);
 
                 $expediente->update([
+                    'id_carrera' => $expediente->id_carrera,
+                    'id_gestion' => $expediente->id_gestion,
                     'codigo_expediente' => $codigoExpediente,
                     'estado' => 'PRE_REGISTRADO',
                 ]);
 
-                RequisitosSnapshot::congelar($expediente);
-                RequisitosSnapshot::sincronizarDocumentos($expediente);
+                if ($cambioCarrera && $expediente->carrera) {
+                    RequisitosSnapshot::actualizarParaCarrera($expediente, $expediente->carrera);
+                    Auditoria::registrar(
+                        'CAMBIO_CARRERA_VENTANILLA',
+                        'expedientes',
+                        $expediente->id_expediente,
+                        sprintf(
+                            'Carrera cambiada en ventanilla de "%s" a "%s" (código PRE %s preservado).',
+                            $carreraAnterior?->nombre ?? '—',
+                            $expediente->carrera->nombre,
+                            $expediente->codigo_preregistro ?? '—'
+                        ),
+                        $usuario?->id_usuario
+                    );
+                } else {
+                    RequisitosSnapshot::congelar($expediente);
+                    RequisitosSnapshot::sincronizarDocumentos($expediente);
+                }
+
                 $expediente->loadMissing(['postulante', 'carrera', 'gestion']);
-                $this->guardarFicha($expediente, $validated['datos_formulario'] ?? []);
+                $this->guardarFicha($expediente, $validated['datos_formulario'] ?? [], $cambioCarrera);
 
                 if ($debeAsignarGabinete) {
                     ArchivoFisicoSugerencia::guardarUbicacion($expediente, $datosGabinete, $usuario?->id_usuario);
@@ -392,12 +578,39 @@ class ExpedienteController extends Controller
                 throw ValidationException::withMessages(['id_carrera' => 'La carrera seleccionada no está activa.']);
             }
 
-            $gestion = GestionVigente::paraCarrera($carrera, $validated['id_gestion'] ?? null);
-            if (! $gestion) {
-                throw ValidationException::withMessages(['id_gestion' => 'No hay una gestión académica activa configurada para esta carrera.']);
+            $idGestionSolicitada = $validated['id_gestion'] ?? null;
+            if (! empty($idGestionSolicitada)) {
+                $gestion = Gestion::where('id_gestion', $idGestionSolicitada)
+                    ->where('activa', true)
+                    ->first();
+                if (! $gestion) {
+                    throw ValidationException::withMessages(['id_gestion' => 'La gestión seleccionada no existe o no está activa.']);
+                }
+            } else {
+                $gestion = GestionVigente::paraCarrera($carrera, null, true);
+                if (! $gestion) {
+                    $alternativa = GestionVigente::paraCarrera($carrera, null, false);
+                    throw ValidationException::withMessages([
+                        'id_gestion' => $alternativa
+                            ? CalendarioGestion::mensajeNoVigente($alternativa)
+                            : 'No hay una gestión académica vigente configurada para esta carrera.',
+                    ]);
+                }
             }
 
-            $codigoExpediente = $this->generarCodigoExpediente();
+            if (! CalendarioGestion::esCompatible((string) $carrera->tipo, (string) $gestion->nombre, $carrera, (string) $gestion->tipo)) {
+                throw ValidationException::withMessages([
+                    'id_gestion' => CalendarioGestion::mensajeCompatibilidad((string) $carrera->tipo, (string) $gestion->nombre, $carrera),
+                ]);
+            }
+
+            if (! CalendarioGestion::estaVigente($gestion)) {
+                throw ValidationException::withMessages([
+                    'id_gestion' => CalendarioGestion::mensajeNoVigente($gestion),
+                ]);
+            }
+
+            $codigoExpediente = $this->generarCodigoExpediente($gestion);
 
             $existeEnGestion = Expediente::whereHas('postulante', fn ($q) => $q->where('ci', $validated['ci']))
                 ->where('id_gestion', $gestion->id_gestion)
@@ -585,39 +798,7 @@ class ExpedienteController extends Controller
         return $pdf->download("resumen-{$codigo}.pdf");
     }
 
-    public function descargarFichaPdf(Request $request, string $id)
-    {
-        $expediente = Expediente::with([
-            'postulante',
-            'carrera',
-            'gestion',
-            'formulario',
-        ])->findOrFail($id);
-        $datos = FichaUagrmData::paraExpediente(
-            $expediente->formulario?->datos_json ?? [],
-            $expediente->carrera,
-            $expediente
-        );
-        $pdf = PDF::loadView('pdf.ficha_uagrm', [
-            'expediente' => $expediente,
-            'datos' => $datos,
-            'generado' => now()->format('d/m/Y'),
-        ])->setPaper('a4', 'portrait');
-
-        Auditoria::registrar(
-            'DESCARGAR_FICHA_UAGRM',
-            'expedientes',
-            $expediente->id_expediente,
-            'Ficha oficial UAGRM descargada desde ventanilla/cotejo.',
-            $request->user()?->id_usuario
-        );
-
-        $codigo = preg_replace('/[^A-Za-z0-9_-]/', '_', $expediente->codigo_expediente ?? $id);
-
-        return $pdf->download("ficha-uagrm-{$codigo}.pdf");
-    }
-
-    private function guardarFicha(Expediente $expediente, array $entrante): Formulario
+    private function guardarFicha(Expediente $expediente, array $entrante, bool $forzarCarrera = false): Formulario
     {
         $formulario = Formulario::firstOrNew(['id_expediente' => $expediente->id_expediente]);
         $anterior = $formulario->exists ? ($formulario->datos_json ?? []) : [];
@@ -625,9 +806,15 @@ class ExpedienteController extends Controller
         $datos = FichaUagrmData::paraExpediente($mezclado, $expediente->carrera, $expediente);
 
         if ($expediente->carrera) {
-            $datos['carrera']['codigo_carrera'] = trim((string) ($datos['carrera']['codigo_carrera'] ?? '')) ?: $expediente->carrera->codigo;
-            $datos['carrera']['plan_carrera'] = trim((string) ($datos['carrera']['plan_carrera'] ?? '')) ?: $expediente->carrera->plan;
-            $datos['carrera']['nombre_carrera'] = trim((string) ($datos['carrera']['nombre_carrera'] ?? '')) ?: $expediente->carrera->nombre;
+            if ($forzarCarrera) {
+                $datos['carrera']['codigo_carrera'] = $expediente->carrera->codigo;
+                $datos['carrera']['plan_carrera'] = $expediente->carrera->plan;
+                $datos['carrera']['nombre_carrera'] = $expediente->carrera->nombre;
+            } else {
+                $datos['carrera']['codigo_carrera'] = trim((string) ($datos['carrera']['codigo_carrera'] ?? '')) ?: $expediente->carrera->codigo;
+                $datos['carrera']['plan_carrera'] = trim((string) ($datos['carrera']['plan_carrera'] ?? '')) ?: $expediente->carrera->plan;
+                $datos['carrera']['nombre_carrera'] = trim((string) ($datos['carrera']['nombre_carrera'] ?? '')) ?: $expediente->carrera->nombre;
+            }
             $datos['carrera']['lugar_provincia_estudiar'] = trim((string) ($datos['carrera']['lugar_provincia_estudiar'] ?? '')) ?: 'Camiri';
         }
 
@@ -644,15 +831,17 @@ class ExpedienteController extends Controller
         return $formulario;
     }
 
-    private function codigoEsVigente(?string $codigo): bool
+    private function codigoEsVigente(?string $codigo, ?Gestion $gestion = null): bool
     {
+        $anio = CodigoGenerador::anioDesdeGestion($gestion);
+
         return $codigo !== null
             && preg_match('/^EXP-\d{4}-\d{3,}$/', $codigo) === 1
-            && str_starts_with($codigo, 'EXP-'.now()->format('Y').'-');
+            && str_starts_with($codigo, "EXP-{$anio}-");
     }
 
-    private function generarCodigoExpediente(): string
+    private function generarCodigoExpediente(?Gestion $gestion = null): string
     {
-        return CodigoGenerador::siguiente('EXP');
+        return CodigoGenerador::siguienteParaGestion('EXP', $gestion);
     }
 }

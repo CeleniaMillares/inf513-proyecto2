@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Models\Auditoria;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
@@ -50,8 +51,12 @@ class ContadorVisitasMiddleware
                 'detalle' => "HTTP {$status} sobre /{$rutaNormalizada}",
                 'created_at' => now(),
             ]);
-        } catch (Throwable) {
-            // La bitácora de tráfico no debe interrumpir la respuesta HTTP.
+        } catch (Throwable $error) {
+            Log::warning('No se pudo registrar el acceso en auditoría.', [
+                'ruta' => $request->path(),
+                'metodo' => $request->getMethod(),
+                'error' => $error->getMessage(),
+            ]);
         }
     }
 }

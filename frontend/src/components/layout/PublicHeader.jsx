@@ -87,7 +87,6 @@ export default function PublicHeader() {
           to="/"
           className="flex min-h-11 shrink-0 items-center gap-2 text-white"
           onClick={cerrarMenu}
-          aria-label="FICH UAGRM, inicio"
         >
           <LogoInstitucional className="h-11 w-11" />
           <span className="leading-tight">

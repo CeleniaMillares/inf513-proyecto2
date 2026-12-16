@@ -1,9 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { STORAGE_BASE_URL } from '../../services/api';
 import LogoInstitucional from './LogoInstitucional';
 
-const STORAGE_BASE_URL = 'http://127.0.0.1:8001/storage/';
 const SidebarContext = createContext(null);
 
 export function useSidebar() {
@@ -126,12 +126,6 @@ function Icono({ nombre, className = 'h-5 w-5' }) {
         <path d="M9 3v2h6V3M9 11l2 2 4-4M9 17h6" />
       </>
     ),
-    conceptos: (
-      <>
-        <path d="M5 3v18l2-1.5L9 21l2-1.5L13 21l2-1.5L17 21l2-1.5V3l-2 1.5L15 3l-2 1.5L11 3 9 4.5 7 3 5 4.5Z" />
-        <path d="M9 8h6M9 12h6" />
-      </>
-    ),
     chevron: <path d="m6 9 6 6 6-6" />,
     cerrar: <path d="M6 6l12 12M18 6 6 18" />,
     logout: (
@@ -166,13 +160,6 @@ const linkClass = ({ isActive }) =>
     isActive
       ? 'theme-primary shadow-xs'
       : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
-  }`;
-
-const subLinkClass = ({ isActive }) =>
-  `flex items-center gap-2 rounded-md py-1.5 pl-11 pr-3 text-xs font-medium transition ${
-    isActive
-      ? 'theme-primary shadow-xs'
-      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
   }`;
 
 export default function Sidebar() {
@@ -252,7 +239,6 @@ export default function Sidebar() {
           <Link
             to="/"
             onClick={cerrar}
-            aria-label="FICH UAGRM, ir a inicio"
             className="flex items-center gap-2 rounded-lg p-1 -m-1 transition hover:bg-slate-100 dark:hover:bg-slate-800"
           >
             <LogoInstitucional className="h-10 w-10" />
@@ -307,59 +293,70 @@ export default function Sidebar() {
 
           {/* 3. Revisión de Documentos */}
           {hasPermiso('ver_ventanilla') && (
-            <NavLink to="/admin/revision-documentos" className={linkClass}>
+            <NavLink to="/admin/revision" className={linkClass}>
               <Icono nombre="revision" />
               <span>Revisión de Documentos</span>
             </NavLink>
           )}
 
-          {/* 4. Expedientes / Postulantes */}
-          {hasPermiso('ver_ventanilla') && (
-            <NavLink to="/admin/expedientes" className={linkClass}>
-              <Icono nombre="expedientes" />
-              <span>Expedientes / Postulantes</span>
-            </NavLink>
-          )}
-
-          {/* 5. Órdenes de Pago y Recibos */}
+          {/* 4. Pagos y Recibos */}
           {hasPermiso(['gestionar_pagos', 'registrar_recibos']) && (
-            <NavLink to="/admin/ordenes-pago" className={linkClass}>
+            <NavLink to="/admin/pagos" className={linkClass}>
               <Icono nombre="pagos" />
-              <span>Órdenes de Pago y Recibos</span>
+              <span>Pagos y Recibos</span>
             </NavLink>
           )}
 
-          {/* 6. Archivo Físico */}
+          {/* 5. Archivo Físico */}
           {hasPermiso('ver_ventanilla') && (
-            <NavLink to="/admin/archivo-fisico" className={linkClass}>
+            <NavLink to="/admin/archivo" className={linkClass}>
               <Icono nombre="archivo" />
               <span>Archivo Físico</span>
             </NavLink>
           )}
 
-          {/* 7. Seguimiento */}
+          {/* 6. Seguimiento y Cierre */}
           {hasPermiso('ver_ventanilla') && (
             <NavLink to="/admin/seguimiento" className={linkClass}>
               <Icono nombre="seguimiento" />
-              <span>Seguimiento</span>
+              <span>Seguimiento y Cierre</span>
             </NavLink>
           )}
 
-          {/* 8. Gestiones y Carreras (+ Conceptos de Pago) */}
+          {/* 7. Buscador de Expedientes */}
+          {hasPermiso('ver_ventanilla') && (
+            <NavLink to="/admin/expedientes" className={linkClass}>
+              <Icono nombre="expedientes" />
+              <span>Buscador de Expedientes</span>
+            </NavLink>
+          )}
+
+          <div className="my-3 border-t border-slate-200 pt-3 dark:border-slate-700">
+            <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+              Configuración
+            </p>
+          </div>
+
+          {/* 8. Catálogo Académico */}
           {hasPermiso('ver_catalogo') && (
             <NavLink to="/admin/catalogo" className={linkClass}>
               <Icono nombre="catalogo" />
-              <span>Gestiones y Carreras</span>
+              <span>Catálogo Académico</span>
             </NavLink>
           )}
 
-          {hasPermiso('ver_catalogo') && (
-            <NavLink to="/admin/conceptos" className={subLinkClass}>
-              Conceptos de Pago
+          {/* 9. Reportes */}
+          {hasPermiso([
+            'ver_reportes_operativos',
+            'ver_reportes_financieros',
+            'ver_reportes_accesos',
+          ]) && (
+            <NavLink to="/admin/reportes" className={linkClass}>
+              <Icono nombre="reportes" />
+              <span>Reportes</span>
             </NavLink>
           )}
 
-          {/* 9. Usuarios y Roles (+ Auditoría / Reportes) */}
           {hasPermiso('gestionar_usuarios') && (
             <NavLink to="/admin/usuarios" className={linkClass}>
               <Icono nombre="usuarios" />
@@ -368,18 +365,9 @@ export default function Sidebar() {
           )}
 
           {hasPermiso('ver_auditoria') && (
-            <NavLink to="/admin/auditoria" className={subLinkClass}>
-              Auditoría
-            </NavLink>
-          )}
-
-          {hasPermiso([
-            'ver_reportes_operativos',
-            'ver_reportes_financieros',
-            'ver_reportes_accesos',
-          ]) && (
-            <NavLink to="/admin/reportes" className={subLinkClass}>
-              Reportes
+            <NavLink to="/admin/auditoria" className={linkClass}>
+              <Icono nombre="auditoria" />
+              <span>Auditoría</span>
             </NavLink>
           )}
 

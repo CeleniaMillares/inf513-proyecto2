@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\Rol;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 
 class RolesSeeder extends Seeder
 {
@@ -11,29 +12,24 @@ class RolesSeeder extends Seeder
     {
         $roles = [
             [
-                'nombre' => 'Administrador',
-                'descripcion' => 'Administrador técnico del sistema: gestión de usuarios, roles, permisos y auditoría de seguridad.',
-                'aliases' => ['administrador'],
+                'nombre' => 'Decano',
+                'descripcion' => 'Autoridad facultativa: supervisión ejecutiva, dashboard, catálogo, reportes y auditoría.',
+                'aliases' => ['administrador', 'decano'],
+            ],
+            [
+                'nombre' => 'Vicedecano',
+                'descripcion' => 'Autoridad facultativa: supervisión ejecutiva, dashboard, catálogo, reportes y auditoría.',
+                'aliases' => ['vicedecano'],
             ],
             [
                 'nombre' => 'Encargado',
-                'descripcion' => 'Encargado de Admisiones y Registros: supervisión operativa, validación, cierre y reapertura de expedientes.',
+                'descripcion' => 'Encargado de Admisiones y Registros: acceso completo operativo, financiero, catálogo, usuarios y auditoría.',
                 'aliases' => ['encargado'],
             ],
             [
-                'nombre' => 'Apoyo Técnico 1',
-                'descripcion' => 'Operador de ventanilla, cotejo documental, pagos, archivo y cierre de expedientes.',
-                'aliases' => ['secretaria', 'apoyo técnico 1', 'apoyo tecnico 1'],
-            ],
-            [
-                'nombre' => 'Apoyo Técnico 2',
-                'descripcion' => 'Operador de apoyo en ventanilla, recepción física de documentos, registro de recibos y archivo.',
-                'aliases' => ['auxiliar', 'apoyo técnico 2', 'apoyo tecnico 2'],
-            ],
-            [
-                'nombre' => 'Postulante',
-                'descripcion' => 'Postulante externo: pre-registro web, consulta de estado y simulación de pago.',
-                'aliases' => ['postulante'],
+                'nombre' => 'Apoyo Técnico',
+                'descripcion' => 'Personal operativo de ventanilla, validación documental, registro de recibos, archivo y reportes operativos.',
+                'aliases' => ['apoyo técnico', 'apoyo tecnico', 'apoyo técnico 1', 'apoyo tecnico 1', 'secretaria', 'auxiliar'],
             ],
         ];
 
@@ -41,7 +37,7 @@ class RolesSeeder extends Seeder
             $rol = Rol::whereRaw('LOWER(nombre) = ?', [mb_strtolower($datos['nombre'])])->first();
 
             if (! $rol) {
-                $rol = Rol::whereIn(\Illuminate\Support\Facades\DB::raw('LOWER(nombre)'), $datos['aliases'])->first();
+                $rol = Rol::whereIn(DB::raw('LOWER(nombre)'), $datos['aliases'])->first();
             }
 
             if (! $rol) {
@@ -53,5 +49,9 @@ class RolesSeeder extends Seeder
             $rol->descripcion = $datos['descripcion'];
             $rol->save();
         }
+
+        Rol::whereNotIn('nombre', ['Decano', 'Vicedecano', 'Encargado', 'Apoyo Técnico'])
+            ->whereDoesntHave('usuarios')
+            ->delete();
     }
 }

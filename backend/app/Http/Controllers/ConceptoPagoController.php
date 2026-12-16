@@ -15,20 +15,9 @@ class ConceptoPagoController extends Controller
     {
         $conceptos = CatalogoCache::remember('catalogo:conceptos:activos', function () {
             return ConceptoPago::where('activo', true)
-                ->orderBy('nombre')
-                ->get()
-                ->toArray();
-        });
-
-        return response()->json([
-            'conceptos_pago' => $conceptos,
-        ]);
-    }
-
-    public function adminIndex(): JsonResponse
-    {
-        $conceptos = CatalogoCache::remember('catalogo:conceptos:admin', function () {
-            return ConceptoPago::orderBy('activo', 'desc')
+                ->where('monto', '>', 0)
+                ->orderBy('etapa')
+                ->orderBy('orden')
                 ->orderBy('nombre')
                 ->get()
                 ->toArray();
@@ -41,17 +30,33 @@ class ConceptoPagoController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        $etapaObjetivo = $request->filled('etapa') ? (int) $request->input('etapa') : null;
+        $modalidadObjetivo = $request->filled('modalidad') ? strtoupper(trim((string) $request->input('modalidad'))) : null;
+        $permiteCero = $etapaObjetivo === 2 && $modalidadObjetivo === 'MEDICINA';
+
         $validated = $request->validate([
-            'nombre' => ['required', 'string', 'max:100', 'unique:conceptos_pago,nombre'],
-            'monto' => ['required', 'numeric', 'gt:0', 'max:99999999.99'],
+            'nombre' => [
+                'required',
+                'string',
+                'max:100',
+                Rule::unique('conceptos_pago', 'nombre')->where(function ($query) use ($etapaObjetivo, $modalidadObjetivo) {
+                    $etapaObjetivo === null ? $query->whereNull('etapa') : $query->where('etapa', $etapaObjetivo);
+                    $modalidadObjetivo === null ? $query->whereNull('modalidad') : $query->where('modalidad', $modalidadObjetivo);
+                }),
+            ],
+            'monto' => ['required', 'numeric', $permiteCero ? 'gte:0' : 'gt:0', 'max:99999999.99'],
+            'etapa' => ['nullable', 'integer', Rule::in([1, 2])],
+            'modalidad' => ['nullable', 'string', Rule::in(['SEMESTRALIZADA', 'ANUALIZADA', 'MEDICINA', 'COMUN'])],
+            'orden' => ['nullable', 'integer', 'min:0', 'max:999'],
             'activo' => ['nullable', 'boolean'],
         ], [
             'nombre.required' => 'El nombre del concepto es obligatorio.',
             'nombre.max' => 'El nombre del concepto no puede superar los 100 caracteres.',
-            'nombre.unique' => 'Ya existe un concepto de pago con ese nombre.',
+            'nombre.unique' => 'Ya existe un concepto de pago con ese nombre en esa etapa y modalidad.',
             'monto.required' => 'El monto es obligatorio.',
             'monto.numeric' => 'El monto debe ser un número válido.',
             'monto.gt' => 'El monto debe ser mayor a 0.',
+            'monto.gte' => 'El monto debe ser mayor o igual a 0.',
             'monto.max' => 'El monto es demasiado grande.',
             'activo.boolean' => 'El estado debe ser verdadero o falso.',
         ]);
@@ -59,6 +64,9 @@ class ConceptoPagoController extends Controller
         $concepto = ConceptoPago::create([
             'nombre' => $validated['nombre'],
             'monto' => $validated['monto'],
+            'etapa' => $etapaObjetivo,
+            'modalidad' => $modalidadObjetivo,
+            'orden' => $validated['orden'] ?? 0,
             'activo' => $validated['activo'] ?? true,
         ]);
 
@@ -81,23 +89,39 @@ class ConceptoPagoController extends Controller
     public function update(Request $request, string $id): JsonResponse
     {
         $concepto = ConceptoPago::findOrFail($id);
+        $etapaObjetivo = $request->has('etapa')
+            ? ($request->filled('etapa') ? (int) $request->input('etapa') : null)
+            : $concepto->etapa;
+        $modalidadObjetivo = $request->has('modalidad')
+            ? ($request->filled('modalidad') ? strtoupper(trim((string) $request->input('modalidad'))) : null)
+            : $concepto->modalidad;
+        $permiteCero = $etapaObjetivo === 2 && $modalidadObjetivo === 'MEDICINA';
 
         $validated = $request->validate([
             'nombre' => [
                 'required',
                 'string',
                 'max:100',
-                Rule::unique('conceptos_pago', 'nombre')->ignore($id, 'id_concepto'),
+                Rule::unique('conceptos_pago', 'nombre')
+                    ->where(function ($query) use ($etapaObjetivo, $modalidadObjetivo) {
+                        $etapaObjetivo === null ? $query->whereNull('etapa') : $query->where('etapa', $etapaObjetivo);
+                        $modalidadObjetivo === null ? $query->whereNull('modalidad') : $query->where('modalidad', $modalidadObjetivo);
+                    })
+                    ->ignore($id, 'id_concepto'),
             ],
-            'monto' => ['required', 'numeric', 'gt:0', 'max:99999999.99'],
+            'monto' => ['required', 'numeric', $permiteCero ? 'gte:0' : 'gt:0', 'max:99999999.99'],
+            'etapa' => ['nullable', 'integer', Rule::in([1, 2])],
+            'modalidad' => ['nullable', 'string', Rule::in(['SEMESTRALIZADA', 'ANUALIZADA', 'MEDICINA', 'COMUN'])],
+            'orden' => ['nullable', 'integer', 'min:0', 'max:999'],
             'activo' => ['nullable', 'boolean'],
         ], [
             'nombre.required' => 'El nombre del concepto es obligatorio.',
             'nombre.max' => 'El nombre del concepto no puede superar los 100 caracteres.',
-            'nombre.unique' => 'Ya existe un concepto de pago con ese nombre.',
+            'nombre.unique' => 'Ya existe un concepto de pago con ese nombre en esa etapa y modalidad.',
             'monto.required' => 'El monto es obligatorio.',
             'monto.numeric' => 'El monto debe ser un número válido.',
             'monto.gt' => 'El monto debe ser mayor a 0.',
+            'monto.gte' => 'El monto debe ser mayor o igual a 0.',
             'monto.max' => 'El monto es demasiado grande.',
             'activo.boolean' => 'El estado debe ser verdadero o falso.',
         ]);
@@ -105,6 +129,9 @@ class ConceptoPagoController extends Controller
         $concepto->update([
             'nombre' => $validated['nombre'],
             'monto' => $validated['monto'],
+            'etapa' => $etapaObjetivo,
+            'modalidad' => $modalidadObjetivo,
+            'orden' => array_key_exists('orden', $validated) ? ($validated['orden'] ?? 0) : $concepto->orden,
             'activo' => array_key_exists('activo', $validated) ? $validated['activo'] : $concepto->activo,
         ]);
 

@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import Sidebar from '../../components/layout/Sidebar';
+import BotonVolver from '../../components/layout/BotonVolver';
 import FichaPostulanteForm, { crearFichaInicial } from '../../components/formularios/FichaPostulanteForm';
-import { urlConToken } from '../../services/api';
+import SelectorArchivoDoble from '../../components/formularios/SelectorArchivoDoble';
+import { abrirArchivoAutenticado } from '../../services/api';
 import {
+  adjuntarDocumento,
   buscarPorCi,
   confirmarExpediente,
   getOpcionesVentanilla,
@@ -11,25 +14,23 @@ import {
 } from '../../services/expedienteService';
 import { getRequisitosPorCarrera } from '../../services/catalogoService';
 import { urlComprobantePublico } from '../../services/preregistroService';
+import { prepararArchivoSubida } from '../../utils/archivoSubida';
+import {
+  esGestionVigente,
+  esMedicinaCarrera,
+  filtrarGestionesCompatibles,
+  formatearFechaCorta,
+  formatearRangoGestion,
+  seleccionarGestionPreferida,
+} from '../../utils/gestionCalendario';
 
-const STORAGE_BASE_URL = 'http://127.0.0.1:8001/storage/';
+const TAMANO_MAXIMO_ARCHIVO = 5 * 1024 * 1024;
 
 const ESTADO_DOC_CLASE = {
   PENDIENTE: 'bg-amber-100 text-amber-800',
   RECIBIDO: 'bg-blue-100 text-blue-800',
   VALIDADO: 'bg-emerald-100 text-emerald-800',
   OBSERVADO: 'bg-rose-100 text-rose-800',
-};
-
-const directoInicial = {
-  ci: '',
-  nombres: '',
-  apellidos: '',
-  email: '',
-  telefono: '',
-  colegio_procedencia: '',
-  id_carrera: '',
-  id_gestion: '',
 };
 
 const ARCHIVO_INICIAL = {
@@ -39,6 +40,20 @@ const ARCHIVO_INICIAL = {
   gaveta: '',
   editadoManual: false,
 };
+
+const PESTANAS_FICHA = [
+  { id: 1, label: '1. Forma de Ingreso' },
+  { id: 2, label: '2. Carrera' },
+  { id: 3, label: '3. Datos Personales' },
+  { id: 4, label: '4. Doc. Identidad' },
+  { id: 5, label: '5. Dirección' },
+  { id: 6, label: '6. Unidad Educativa' },
+];
+
+const PESTANAS_DIRECTO = [
+  ...PESTANAS_FICHA,
+  { id: 7, label: '7. Requisitos' },
+];
 
 function normalizarInicialApellido(texto = '') {
   const limpio = String(texto ?? '').trim();
@@ -134,6 +149,69 @@ function BloqueGabineteArchivo({ titulo = 'Ubicación en Archivo Físico (Gabine
   );
 }
 
+function BarraPestanasFicha({ activa, onChange, pestanas = PESTANAS_FICHA }) {
+  const gridColsClass = pestanas.length === 7
+    ? 'grid-cols-2 gap-1.5 sm:grid-cols-4 lg:grid-cols-7'
+    : 'grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-6';
+
+  return (
+    <div className="space-y-2">
+      <div
+        role="tablist"
+        aria-label="Secciones de la Ficha Oficial UAGRM"
+        className={`grid ${gridColsClass}`}
+      >
+        {pestanas.map((tab) => {
+          const seleccionada = activa === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={seleccionada}
+              onClick={() => onChange(tab.id)}
+              className={`min-h-10 rounded-lg border px-2.5 py-2 text-left text-xs font-semibold transition ${
+                seleccionada
+                  ? 'border-blue-600 bg-blue-600 text-white shadow-xs'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function NavegacionPestanasFicha({ activa, onChange, pestanas = PESTANAS_FICHA }) {
+  const total = pestanas.length;
+  return (
+    <div className="flex items-center justify-between gap-2 pt-1">
+      <button
+        type="button"
+        disabled={activa <= 1}
+        onClick={() => onChange(Math.max(1, activa - 1))}
+        className="min-h-10 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-45"
+      >
+        ← Sección anterior
+      </button>
+      <span className="text-xs font-medium text-slate-500">
+        Sección {activa} de {total}
+      </span>
+      <button
+        type="button"
+        disabled={activa >= total}
+        onClick={() => onChange(Math.min(total, activa + 1))}
+        className="min-h-10 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-45"
+      >
+        Siguiente sección →
+      </button>
+    </div>
+  );
+}
+
 function extraerErrorBackend(error, porDefecto) {
   const data = error?.response?.data;
   if (data?.errors && typeof data.errors === 'object') {
@@ -145,64 +223,131 @@ function extraerErrorBackend(error, porDefecto) {
   return porDefecto;
 }
 
-function datosEditables(expediente) {
-  const postulante = expediente?.postulante ?? {};
+function iniciarFichaConCarrera(expediente = {}) {
+  const carrera = expediente?.carrera ?? {};
+  const datosJson = expediente?.formulario?.datos_json ?? {};
 
-  return {
-    nombres: postulante.nombres ?? '',
-    apellidos: postulante.apellidos ?? '',
-    email: postulante.email ?? '',
-    telefono: postulante.telefono ?? '',
-    colegio_procedencia: postulante.colegio_procedencia ?? '',
-  };
-}
-
-function prepararFicha(ficha, datos, expediente = {}) {
-  const apellidos = String(datos.apellidos ?? '').trim().split(/\s+/).filter(Boolean);
-  const datosPersonales = ficha.datos_personales ?? {};
-  const unidadEducativa = ficha.unidad_educativa ?? {};
-
-  return {
-    ...ficha,
+  return crearFichaInicial(expediente?.postulante, {
+    ...datosJson,
     carrera: {
-      ...ficha.carrera,
-      codigo_carrera: ficha.carrera?.codigo_carrera || expediente.carrera?.codigo || '',
-      plan_carrera: ficha.carrera?.plan_carrera || expediente.carrera?.plan || '',
-      nombre_carrera: ficha.carrera?.nombre_carrera || expediente.carrera?.nombre || '',
+      ...(datosJson.carrera ?? {}),
+      codigo_carrera: datosJson.carrera?.codigo_carrera || carrera.codigo || '',
+      plan_carrera: datosJson.carrera?.plan_carrera || carrera.plan || '',
+      nombre_carrera: datosJson.carrera?.nombre_carrera || carrera.nombre || '',
     },
-    datos_personales: {
-      ...datosPersonales,
-      nombres: datos.nombres ?? datosPersonales.nombres ?? '',
-      apellido_paterno: apellidos[0] ?? '',
-      apellido_materno: apellidos.slice(1).join(' '),
-      celular: datos.telefono ?? datosPersonales.celular ?? '',
-      email: datos.email ?? datosPersonales.email ?? '',
-    },
-    documento_identidad: {
-      ...ficha.documento_identidad,
-      ci: datos.ci || expediente.postulante?.ci || ficha.documento_identidad?.ci || '',
-    },
-    unidad_educativa: {
-      ...unidadEducativa,
-      nombre_unidad_educativa: datos.colegio_procedencia ?? unidadEducativa.nombre_unidad_educativa ?? '',
-    },
+  });
+}
+
+function extraerPayloadPostulante(ficha, ciFallback = '') {
+  const dp = ficha?.datos_personales ?? {};
+  const doc = ficha?.documento_identidad ?? {};
+  const ue = ficha?.unidad_educativa ?? {};
+  const nombres = String(dp.nombres ?? '').trim();
+  const apellidos = [dp.apellido_paterno, dp.apellido_materno]
+    .map((parte) => String(parte ?? '').trim())
+    .filter(Boolean)
+    .join(' ');
+
+  return {
+    ci: String(doc.ci || ciFallback || '').trim(),
+    nombres,
+    apellidos,
+    email: String(dp.email ?? '').trim() || null,
+    telefono: String(dp.celular ?? '').trim() || null,
+    colegio_procedencia: String(ue.nombre_unidad_educativa ?? '').trim() || null,
   };
 }
 
-function urlArchivoDigital(ruta) {
-  if (!ruta) return '';
-  if (/^https?:\/\//i.test(ruta)) return ruta;
-  return STORAGE_BASE_URL + String(ruta).replace(/^\/+/, '');
+function obtenerCamposBloqueados(expediente) {
+  const bloqueados = new Set();
+  if (!expediente?.postulante) return bloqueados;
+
+  const ficha = iniciarFichaConCarrera(expediente);
+  const datosJson = expediente?.formulario?.datos_json ?? {};
+  const postulante = expediente.postulante;
+  const esNoVacio = (valor) => String(valor ?? '').trim() !== '';
+
+  [
+    'apellido_paterno',
+    'apellido_materno',
+    'nombres',
+    'celular',
+    'email',
+    'registro',
+    'sem_ingreso',
+    'anio_ingreso',
+  ].forEach((campo) => {
+    if (esNoVacio(ficha.datos_personales?.[campo])) {
+      bloqueados.add(`datos_personales.${campo}`);
+    }
+  });
+
+  if (esNoVacio(postulante.ci) || esNoVacio(ficha.documento_identidad?.ci)) {
+    bloqueados.add('documento_identidad.ci');
+  }
+  if (esNoVacio(postulante.tipo_documento) || esNoVacio(datosJson.documento_identidad?.tipo_documento)) {
+    bloqueados.add('documento_identidad.tipo_documento');
+  }
+
+  if (esNoVacio(postulante.pais_nacimiento) || esNoVacio(datosJson.documento_identidad?.pais_nacimiento)) {
+    bloqueados.add('documento_identidad.pais_nacimiento');
+  }
+
+  [
+    'expedicion_ci',
+    'pais_emision',
+    'codigo_pais',
+    'fecha_nacimiento',
+    'sexo',
+    'estado_civil',
+    'nacionalidad',
+    'dpto_nacimiento',
+    'cod_dpto_nacimiento',
+    'provincia_nacimiento',
+    'cod_prov_nacimiento',
+    'grupo_sanguineo',
+    'factor_sanguineo',
+  ].forEach((campo) => {
+    if (esNoVacio(ficha.documento_identidad?.[campo])) {
+      bloqueados.add(`documento_identidad.${campo}`);
+    }
+  });
+
+  ['zona', 'avenida', 'barrio', 'calle', 'numero_domicilio'].forEach((campo) => {
+    if (esNoVacio(ficha.direccion_actual?.[campo])) {
+      bloqueados.add(`direccion_actual.${campo}`);
+    }
+  });
+
+  [
+    'nombre_unidad_educativa',
+    'departamento_ue',
+    'provincia_ue',
+    'direccion_ue',
+    'tipo_unidad_educativa',
+    'turno_unidad_educativa',
+    'anio_egreso',
+    'numero_titulo',
+    'fecha_emision_titulo',
+    'universidad_seduca',
+    'cod_universidad_seduca',
+  ].forEach((campo) => {
+    if (esNoVacio(ficha.unidad_educativa?.[campo])) {
+      bloqueados.add(`unidad_educativa.${campo}`);
+    }
+  });
+
+  return bloqueados;
 }
 
 export default function VentanillaRapida() {
   const navigate = useNavigate();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const ciParam = params.get('ci') ?? '';
   const [ci, setCi] = useState(ciParam);
   const [expediente, setExpediente] = useState(null);
-  const [formData, setFormData] = useState(datosEditables(null));
   const [fichaActual, setFichaActual] = useState(() => crearFichaInicial());
+  const [tabExpediente, setTabExpediente] = useState(1);
   const [error, setError] = useState('');
   const [mensaje, setMensaje] = useState('');
   const [confirmado, setConfirmado] = useState(false);
@@ -211,6 +356,8 @@ export default function VentanillaRapida() {
 
   const [preregistrosRecientes, setPreregistrosRecientes] = useState([]);
   const [cargandoRecientes, setCargandoRecientes] = useState(true);
+  const [soloPendientes, setSoloPendientes] = useState(false);
+  const [totalPendientesWeb, setTotalPendientesWeb] = useState(0);
   const [busquedaActiva, setBusquedaActiva] = useState(false);
   const [resultadosBusqueda, setResultadosBusqueda] = useState([]);
   const [atendiendoId, setAtendiendoId] = useState('');
@@ -220,11 +367,23 @@ export default function VentanillaRapida() {
   const [mostrarRegistroDirecto, setMostrarRegistroDirecto] = useState(false);
   const [cargandoCatalogo, setCargandoCatalogo] = useState(false);
   const [catalogo, setCatalogo] = useState({ carreras: [], gestiones: [] });
-  const [formDirecto, setFormDirecto] = useState(directoInicial);
+  const [carreraConfirmarId, setCarreraConfirmarId] = useState('');
+  const [carreraDirectaId, setCarreraDirectaId] = useState('');
+  const [gestionDirectaId, setGestionDirectaId] = useState('');
+  const [tabDirecto, setTabDirecto] = useState(1);
   const [fichaDirecta, setFichaDirecta] = useState(() => crearFichaInicial());
   const [archivoConfirmar, setArchivoConfirmar] = useState(ARCHIVO_INICIAL);
   const [archivoDirecto, setArchivoDirecto] = useState(ARCHIVO_INICIAL);
+  const [archivosVentanilla, setArchivosVentanilla] = useState({});
+  const [optimizandoReqId, setOptimizandoReqId] = useState('');
+  const [docAdjuntandoId, setDocAdjuntandoId] = useState('');
+  const [subiendoDocId, setSubiendoDocId] = useState('');
   const [guardandoDirecto, setGuardandoDirecto] = useState(false);
+
+  const camposBloqueadosExpediente = useMemo(
+    () => obtenerCamposBloqueados(expediente),
+    [expediente]
+  );
 
   const inicializarArchivoDesdeExpediente = useCallback((exp) => {
     if (!exp) {
@@ -263,14 +422,35 @@ export default function VentanillaRapida() {
   const [cargandoRequisitosDirecto, setCargandoRequisitosDirecto] = useState(false);
 
   useEffect(() => {
-    if (!mostrarRegistroDirecto || !formDirecto.id_carrera) {
+    if (!expediente?.id_expediente || catalogo.carreras.length > 0) {
+      return undefined;
+    }
+
+    let activo = true;
+    getOpcionesVentanilla()
+      .then((opciones) => {
+        if (!activo) return;
+        setCatalogo({
+          carreras: opciones?.carreras ?? [],
+          gestiones: opciones?.gestiones ?? [],
+        });
+      })
+      .catch(() => {});
+
+    return () => {
+      activo = false;
+    };
+  }, [expediente?.id_expediente, catalogo.carreras.length]);
+
+  useEffect(() => {
+    if (!mostrarRegistroDirecto || !carreraDirectaId) {
       setRequisitosDirecto([]);
       return undefined;
     }
 
     let activo = true;
     setCargandoRequisitosDirecto(true);
-    getRequisitosPorCarrera(formDirecto.id_carrera)
+    getRequisitosPorCarrera(carreraDirectaId)
       .then((res) => {
         if (!activo) return;
         setRequisitosDirecto(Array.isArray(res?.requisitos) ? res.requisitos : []);
@@ -288,15 +468,20 @@ export default function VentanillaRapida() {
     return () => {
       activo = false;
     };
-  }, [mostrarRegistroDirecto, formDirecto.id_carrera]);
+  }, [mostrarRegistroDirecto, carreraDirectaId]);
 
-  const cargarRecientes = useCallback(async () => {
+  const cargarRecientes = useCallback(async (pendientes = false) => {
     setCargandoRecientes(true);
     try {
-      const data = await getPreregistrosVentanilla('');
+      const data = await getPreregistrosVentanilla('', { pendientes });
       setPreregistrosRecientes(data.preregistros ?? []);
+      if (typeof data.total_pendientes_web === 'number') {
+        setTotalPendientesWeb(data.total_pendientes_web);
+      }
     } catch (err) {
-      console.error('[VentanillaRapida] Error al cargar pre-registros recientes', err);
+      if (import.meta.env.DEV) {
+        console.error('[VentanillaRapida] Error al cargar pre-registros recientes', err?.response?.status ?? err?.message);
+      }
     } finally {
       setCargandoRecientes(false);
     }
@@ -316,8 +501,10 @@ export default function VentanillaRapida() {
     try {
       const data = await buscarPorCi(clave);
       setExpediente(data);
-      setFormData(datosEditables(data));
-      setFichaActual(crearFichaInicial(data.postulante, data.formulario?.datos_json));
+      setCarreraConfirmarId(data?.id_carrera || '');
+      setFichaActual(iniciarFichaConCarrera(data));
+      setTabExpediente(1);
+      setDocAdjuntandoId('');
       inicializarArchivoDesdeExpediente(data);
       setBusquedaActiva(true);
       setResultadosBusqueda([]);
@@ -333,8 +520,16 @@ export default function VentanillaRapida() {
   }, [inicializarArchivoDesdeExpediente]);
 
   useEffect(() => {
-    void cargarRecientes();
+    void cargarRecientes(false);
   }, [cargarRecientes]);
+
+  const toggleSoloPendientes = () => {
+    const siguiente = !soloPendientes;
+    setSoloPendientes(siguiente);
+    setBusquedaActiva(false);
+    setResultadosBusqueda([]);
+    void cargarRecientes(siguiente);
+  };
 
   useEffect(() => {
     const inicial = ciParam.trim();
@@ -347,8 +542,10 @@ export default function VentanillaRapida() {
       .then((data) => {
         if (!activo) return;
         setExpediente(data);
-        setFormData(datosEditables(data));
-        setFichaActual(crearFichaInicial(data.postulante, data.formulario?.datos_json));
+        setCarreraConfirmarId(data?.id_carrera || '');
+        setFichaActual(iniciarFichaConCarrera(data));
+        setTabExpediente(1);
+        setDocAdjuntandoId('');
         inicializarArchivoDesdeExpediente(data);
       })
       .catch((err) => {
@@ -377,21 +574,47 @@ export default function VentanillaRapida() {
     setNoEncontrado(false);
     setMostrarRegistroDirecto(false);
     setExpediente(null);
-    setFormData(datosEditables(null));
+    setCarreraConfirmarId('');
+    setFichaActual(crearFichaInicial());
+    setTabExpediente(1);
+    setCarreraDirectaId('');
+    setGestionDirectaId('');
+    setTabDirecto(1);
     setArchivoConfirmar(ARCHIVO_INICIAL);
     setArchivoDirecto(ARCHIVO_INICIAL);
+    setArchivosVentanilla({});
+    setOptimizandoReqId('');
+    setDocAdjuntandoId('');
+    setSubiendoDocId('');
     setBusquedaActiva(false);
     setResultadosBusqueda([]);
-    void cargarRecientes();
+    void cargarRecientes(soloPendientes);
+  };
+
+  const handleVolverExpediente = () => {
+    const vienePorUrl = Boolean(ciParam.trim());
+    if (vienePorUrl && window.history.state?.idx > 0) {
+      navigate(-1);
+      return;
+    }
+    if (vienePorUrl) {
+      setParams({}, { replace: true });
+    }
+    setExpediente(null);
+    setConfirmado(false);
+    setNoEncontrado(false);
+    setError('');
+    setMensaje('');
+    setTabExpediente(1);
   };
 
   const cargarOpcionesDirectas = async (terminoCi = '') => {
     const posibleCi = /^(PRE|EXP)-/i.test(terminoCi) ? '' : terminoCi;
-    setFormDirecto((actual) => ({
-      ...directoInicial,
-      ci: posibleCi || actual.ci,
-    }));
+    setCarreraDirectaId('');
+    setTabDirecto(1);
     setArchivoDirecto(ARCHIVO_INICIAL);
+    setArchivosVentanilla({});
+    setOptimizandoReqId('');
     setFichaDirecta(crearFichaInicial(
       { ci: posibleCi },
       { documento_identidad: { ci: posibleCi } }
@@ -399,6 +622,8 @@ export default function VentanillaRapida() {
     setMostrarRegistroDirecto(true);
 
     if (catalogo.carreras.length > 0 && catalogo.gestiones.length > 0) {
+      const sugCat = seleccionarGestionPreferida(catalogo.gestiones, null) || catalogo.gestiones[0];
+      setGestionDirectaId((actual) => actual || sugCat?.id_gestion || '');
       return;
     }
 
@@ -406,15 +631,13 @@ export default function VentanillaRapida() {
     try {
       const opciones = await getOpcionesVentanilla();
       const carreras = opciones.carreras ?? [];
-      const gestiones = opciones.gestiones ?? [];
+      const gestionesOpc = opciones.gestiones ?? [];
       setCatalogo({
         carreras,
-        gestiones,
+        gestiones: gestionesOpc,
       });
-      setFormDirecto((actual) => ({
-        ...actual,
-        id_gestion: actual.id_gestion || gestiones[0]?.id_gestion || '',
-      }));
+      const preferida = seleccionarGestionPreferida(gestionesOpc, null) || gestionesOpc[0];
+      setGestionDirectaId((actual) => actual || preferida?.id_gestion || '');
     } catch (err) {
       setError(extraerErrorBackend(err, 'No se pudo cargar el catálogo para registro en ventanilla.'));
     } finally {
@@ -436,13 +659,17 @@ export default function VentanillaRapida() {
     setNoEncontrado(false);
     setMostrarRegistroDirecto(false);
     setExpediente(null);
-    setFormData(datosEditables(null));
+    setCarreraConfirmarId('');
+    setFichaActual(crearFichaInicial());
     setResultadosBusqueda([]);
     setBusquedaActiva(true);
 
     setCargando(true);
     try {
-      const data = await getPreregistrosVentanilla(termino);
+      const data = await getPreregistrosVentanilla(termino, { pendientes: soloPendientes });
+      if (typeof data.total_pendientes_web === 'number') {
+        setTotalPendientesWeb(data.total_pendientes_web);
+      }
       const lista = data.preregistros ?? [];
 
       if (lista.length === 0) {
@@ -463,29 +690,37 @@ export default function VentanillaRapida() {
   const confirmar = async () => {
     if (!expediente?.id_expediente) return;
 
+    const payloadPostulante = extraerPayloadPostulante(fichaActual, expediente.postulante?.ci);
+    if (!payloadPostulante.nombres || !payloadPostulante.apellidos) {
+      setTabExpediente(3);
+      setError('Debe completar el Apellido Paterno y los Nombres en la Sección 3.');
+      return;
+    }
+
     setConfirmando(true);
     setError('');
     setMensaje('');
     try {
       const res = await confirmarExpediente({
         id_expediente: expediente.id_expediente,
-        ...formData,
-        datos_formulario: prepararFicha(fichaActual, formData, expediente),
+        id_carrera: carreraConfirmarId || expediente.id_carrera,
+        ...payloadPostulante,
+        datos_formulario: fichaActual,
         asignar_gabinete: Boolean(archivoConfirmar.asignar_gabinete),
         gabinete: archivoConfirmar.gabinete.trim() || null,
         letra_seccion: archivoConfirmar.letra_seccion.trim() || null,
         gaveta: archivoConfirmar.gaveta.trim() || null,
       });
       setExpediente(res.expediente);
-      setFormData(datosEditables(res.expediente));
-      setFichaActual(crearFichaInicial(res.expediente.postulante, res.expediente.formulario?.datos_json));
+      setCarreraConfirmarId(res.expediente?.id_carrera || '');
+      setFichaActual(iniciarFichaConCarrera(res.expediente));
       inicializarArchivoDesdeExpediente(res.expediente);
       setConfirmado(true);
       const etiquetaUbicacion = res.ubicacion_archivo?.etiqueta
         ? ` · Ubicado en ${res.ubicacion_archivo.etiqueta} (${res.ubicacion_archivo.posicion})`
         : '';
       setMensaje(`Expediente registrado correctamente. Código: ${res.expediente.codigo_expediente}${etiquetaUbicacion}`);
-      void cargarRecientes();
+      void cargarRecientes(soloPendientes);
     } catch (err) {
       setError(extraerErrorBackend(err, 'No se pudo confirmar el expediente.'));
     } finally {
@@ -498,54 +733,114 @@ export default function VentanillaRapida() {
     setError('');
     setMensaje('');
 
-    const correo = formDirecto.email.trim();
+    const payloadPostulante = extraerPayloadPostulante(fichaDirecta);
+    const correo = payloadPostulante.email ?? '';
+
+    if (fichaDirecta.forma_ingreso === 'OTRAS' && !String(fichaDirecta.otra_forma_ingreso ?? '').trim()) {
+      setTabDirecto(1);
+      setError('Especifique la modalidad o resolución de ingreso en la Sección 1.');
+      return;
+    }
+
+    if (!carreraDirectaId || !gestionDirectaId) {
+      setTabDirecto(2);
+      setError('Seleccione la carrera y la gestión académica en la Sección 2.');
+      return;
+    }
+
+    if (!String(fichaDirecta.datos_personales?.apellido_paterno ?? '').trim() || !payloadPostulante.nombres) {
+      setTabDirecto(3);
+      setError('Complete el Apellido Paterno y los Nombres en la Sección 3.');
+      return;
+    }
+
     if (correo && !correo.toLowerCase().endsWith('@gmail.com')) {
+      setTabDirecto(3);
       setError('El correo electrónico debe pertenecer a @gmail.com.');
+      return;
+    }
+
+    if (!payloadPostulante.ci) {
+      setTabDirecto(4);
+      setError('Ingrese el N° Cédula o Pasaporte en la Sección 4.');
       return;
     }
 
     setGuardandoDirecto(true);
     try {
-      const datosFormulario = prepararFicha(fichaDirecta, formDirecto, {
-        carrera: catalogo.carreras.find((item) => item.id_carrera === formDirecto.id_carrera),
-      });
       const res = await confirmarExpediente({
-        ci: formDirecto.ci.trim(),
-        nombres: datosFormulario.datos_personales.nombres || formDirecto.nombres.trim(),
-        apellidos: [
-          datosFormulario.datos_personales.apellido_paterno,
-          datosFormulario.datos_personales.apellido_materno,
-        ].filter(Boolean).join(' ').trim() || formDirecto.apellidos.trim(),
-        email: correo || null,
-        telefono: formDirecto.telefono.trim() || null,
-        colegio_procedencia: formDirecto.colegio_procedencia.trim() || null,
-        id_carrera: formDirecto.id_carrera,
-        id_gestion: formDirecto.id_gestion,
-        datos_formulario: datosFormulario,
+        ...payloadPostulante,
+        id_carrera: carreraDirectaId,
+        id_gestion: gestionDirectaId,
+        datos_formulario: fichaDirecta,
         asignar_gabinete: Boolean(archivoDirecto.asignar_gabinete),
         gabinete: archivoDirecto.gabinete.trim() || null,
         letra_seccion: archivoDirecto.letra_seccion.trim() || null,
         gaveta: archivoDirecto.gaveta.trim() || null,
       });
 
-      setExpediente(res.expediente);
-      setFormData(datosEditables(res.expediente));
-      setFichaActual(crearFichaInicial(res.expediente.postulante, res.expediente.formulario?.datos_json));
-      inicializarArchivoDesdeExpediente(res.expediente);
+      const expedienteCreado = res.expediente;
+      let documentosActuales = Array.isArray(expedienteCreado?.documentos)
+        ? [...expedienteCreado.documentos]
+        : [];
+      const entradasArchivos = Object.entries(archivosVentanilla).filter(([, archivo]) => Boolean(archivo));
+      let subidosOk = 0;
+      const fallidos = [];
+
+      for (const [idRequisito, archivo] of entradasArchivos) {
+        const docMatch = documentosActuales.find((d) => String(d.id_requisito) === String(idRequisito));
+        if (!docMatch?.id_documento) continue;
+
+        try {
+          const resAdj = await adjuntarDocumento(docMatch.id_documento, archivo);
+          if (resAdj?.documento) {
+            documentosActuales = documentosActuales.map((d) =>
+              d.id_documento === docMatch.id_documento ? { ...d, ...resAdj.documento } : d
+            );
+          }
+          subidosOk += 1;
+        } catch (errAdj) {
+          fallidos.push(docMatch.nombre_requisito_historico || docMatch.nombre_requisito_snapshot || idRequisito);
+          if (import.meta.env.DEV) {
+            console.error('[VentanillaRapida] Error al adjuntar documento en registro directo', errAdj?.response?.status ?? errAdj?.message);
+          }
+        }
+      }
+
+      const expedienteFinal = {
+        ...expedienteCreado,
+        documentos: documentosActuales,
+      };
+
+      setExpediente(expedienteFinal);
+      setFichaActual(iniciarFichaConCarrera(expedienteFinal));
+      setTabExpediente(1);
+      setDocAdjuntandoId('');
+      inicializarArchivoDesdeExpediente(expedienteFinal);
       setConfirmado(true);
       setNoEncontrado(false);
       setMostrarRegistroDirecto(false);
       setBusquedaActiva(true);
       setResultadosBusqueda([]);
-      setFormDirecto(directoInicial);
+      setCarreraDirectaId('');
+      setGestionDirectaId('');
+      setTabDirecto(1);
+      setFichaDirecta(crearFichaInicial());
       setArchivoDirecto(ARCHIVO_INICIAL);
+      setArchivosVentanilla({});
       const etiquetaUbicacion = res.ubicacion_archivo?.etiqueta
         ? ` · Ubicado en ${res.ubicacion_archivo.etiqueta} (${res.ubicacion_archivo.posicion})`
         : '';
+      const resumenAdjuntos = subidosOk > 0
+        ? ` · ${subidosOk} archivo${subidosOk === 1 ? '' : 's'} digital${subidosOk === 1 ? '' : 'es'} subido${subidosOk === 1 ? '' : 's'}`
+        : '';
+      if (fallidos.length > 0) {
+        setError(`El expediente se creó, pero no se pudieron subir: ${fallidos.join(', ')}. Puede adjuntarlos abajo.`);
+      }
       setMensaje(
-        `Postulante y expediente registrados directamente en ventanilla. Código: ${res.expediente.codigo_expediente}${etiquetaUbicacion}`
+        `Postulante y expediente registrados directamente en ventanilla. Código: ${expedienteFinal.codigo_expediente}${etiquetaUbicacion}${resumenAdjuntos}`
       );
-      void cargarRecientes();
+      void cargarRecientes(soloPendientes);
     } catch (err) {
       setError(extraerErrorBackend(err, 'No se pudo registrar el expediente en ventanilla.'));
     } finally {
@@ -559,34 +854,127 @@ export default function VentanillaRapida() {
     });
   };
 
-  const actualizarCampo = (campo, valor) => {
-    setFormData((actual) => {
-      const siguiente = { ...actual, [campo]: valor };
-      if (campo === 'apellidos') {
-        const sug = sugerirGabineteLocal(expediente?.carrera, valor, fichaActual?.datos_personales?.apellido_paterno);
-        setArchivoConfirmar((prev) =>
-          prev.editadoManual ? prev : { ...prev, letra_seccion: sug.letra_seccion || prev.letra_seccion }
-        );
+  const seleccionarArchivoVentanilla = async (requisito, archivo) => {
+    setError('');
+    if (!archivo) {
+      setArchivosVentanilla((actual) => {
+        const copia = { ...actual };
+        delete copia[requisito.id_requisito];
+        return copia;
+      });
+      return;
+    }
+
+    setOptimizandoReqId(requisito.id_requisito);
+    try {
+      const optimizado = await prepararArchivoSubida(archivo, { maxBytes: TAMANO_MAXIMO_ARCHIVO });
+      setArchivosVentanilla((actual) => ({ ...actual, [requisito.id_requisito]: optimizado }));
+    } catch (errArchivo) {
+      setError(errArchivo.message || 'No se pudo preparar el archivo seleccionado.');
+    } finally {
+      setOptimizandoReqId('');
+    }
+  };
+
+  const adjuntarArchivoExistente = async (doc, archivo) => {
+    if (!archivo || !doc?.id_documento) return;
+    setError('');
+    setMensaje('');
+    setSubiendoDocId(doc.id_documento);
+    try {
+      const optimizado = await prepararArchivoSubida(archivo, { maxBytes: TAMANO_MAXIMO_ARCHIVO });
+      const res = await adjuntarDocumento(doc.id_documento, optimizado);
+      if (res?.documento) {
+        setExpediente((actual) => {
+          if (!actual) return actual;
+          const docs = (actual.documentos ?? []).map((item) =>
+            item.id_documento === doc.id_documento ? { ...item, ...res.documento } : item
+          );
+          return { ...actual, documentos: docs };
+        });
       }
-      return siguiente;
-    });
+      setDocAdjuntandoId('');
+      const nombreDoc = doc.nombre_requisito_historico || doc.nombre_requisito_snapshot || doc.requisito?.nombre || 'documento';
+      setMensaje(`Archivo digital subido correctamente para "${nombreDoc}".`);
+    } catch (errAdj) {
+      setError(extraerErrorBackend(errAdj, errAdj.message || 'No se pudo adjuntar el archivo seleccionado.'));
+    } finally {
+      setSubiendoDocId('');
+    }
+  };
+
+  const seleccionarCarreraDirecta = (idCarrera) => {
+    setCarreraDirectaId(idCarrera);
+    setArchivosVentanilla({});
+    const carreraSel = catalogo.carreras.find((c) => c.id_carrera === idCarrera);
+    const gestionSugerida = seleccionarGestionPreferida(catalogo.gestiones, carreraSel);
+
+    setGestionDirectaId(gestionSugerida?.id_gestion ?? '');
+
+    const sug = sugerirGabineteLocal(
+      carreraSel,
+      '',
+      fichaDirecta?.datos_personales?.apellido_paterno
+    );
+    setArchivoDirecto((prev) =>
+      prev.editadoManual
+        ? prev
+        : {
+            ...prev,
+            gabinete: sug.gabinete,
+            letra_seccion: sug.letra_seccion || prev.letra_seccion,
+          }
+    );
+    setFichaDirecta((actual) => ({
+      ...actual,
+      carrera: {
+        ...actual.carrera,
+        codigo_carrera: carreraSel?.codigo ?? '',
+        plan_carrera: carreraSel?.plan ?? '',
+        nombre_carrera: carreraSel?.nombre ?? '',
+        lugar_provincia_estudiar: actual.carrera?.lugar_provincia_estudiar || 'Camiri',
+      },
+    }));
+  };
+
+  const cambiarCarreraConfirmar = (idCarrera) => {
+    setCarreraConfirmarId(idCarrera);
+    const carreraSel = catalogo.carreras.find((c) => c.id_carrera === idCarrera) ?? null;
+    const sug = sugerirGabineteLocal(
+      carreraSel,
+      expediente?.postulante?.apellidos ?? '',
+      fichaActual?.datos_personales?.apellido_paterno ?? ''
+    );
+    setArchivoConfirmar((prev) =>
+      prev.editadoManual
+        ? prev
+        : {
+            ...prev,
+            gabinete: sug.gabinete,
+            letra_seccion: sug.letra_seccion || prev.letra_seccion,
+          }
+    );
+    setFichaActual((actual) => ({
+      ...actual,
+      carrera: {
+        ...actual.carrera,
+        codigo_carrera: carreraSel?.codigo ?? '',
+        plan_carrera: carreraSel?.plan ?? '',
+        nombre_carrera: carreraSel?.nombre ?? '',
+        lugar_provincia_estudiar: actual.carrera?.lugar_provincia_estudiar || 'Camiri',
+      },
+    }));
   };
 
   const actualizarFichaActual = (ficha) => {
     setFichaActual(ficha);
-    const apellidosTexto = [
-      ficha.datos_personales.apellido_paterno,
-      ficha.datos_personales.apellido_materno,
-    ].filter(Boolean).join(' ').trim();
-    setFormData((actual) => ({
-      ...actual,
-      nombres: ficha.datos_personales.nombres ?? '',
-      apellidos: apellidosTexto,
-      email: ficha.datos_personales.email ?? '',
-      telefono: ficha.datos_personales.celular ?? '',
-      colegio_procedencia: ficha.unidad_educativa.nombre_unidad_educativa ?? '',
-    }));
-    const sug = sugerirGabineteLocal(expediente?.carrera, apellidosTexto, ficha.datos_personales.apellido_paterno);
+    const carreraSel =
+      catalogo.carreras.find((c) => c.id_carrera === carreraConfirmarId) ?? expediente?.carrera;
+    const sug = sugerirGabineteLocal(
+      carreraSel,
+      '',
+      ficha?.datos_personales?.apellido_paterno
+    );
     setArchivoConfirmar((prev) =>
       prev.editadoManual ? prev : { ...prev, letra_seccion: sug.letra_seccion || prev.letra_seccion }
     );
@@ -594,42 +982,71 @@ export default function VentanillaRapida() {
 
   const actualizarFichaDirecta = (ficha) => {
     setFichaDirecta(ficha);
-    const apellidosTexto = [
-      ficha.datos_personales.apellido_paterno,
-      ficha.datos_personales.apellido_materno,
-    ].filter(Boolean).join(' ').trim();
-    setFormDirecto((actual) => ({
-      ...actual,
-      ci: ficha.documento_identidad.ci ?? '',
-      nombres: ficha.datos_personales.nombres ?? '',
-      apellidos: apellidosTexto,
-      email: ficha.datos_personales.email ?? '',
-      telefono: ficha.datos_personales.celular ?? '',
-      colegio_procedencia: ficha.unidad_educativa.nombre_unidad_educativa ?? '',
-    }));
-    const carreraSel = catalogo.carreras.find((c) => c.id_carrera === formDirecto.id_carrera);
-    const sug = sugerirGabineteLocal(carreraSel, apellidosTexto, ficha.datos_personales.apellido_paterno);
+    const carreraSel = catalogo.carreras.find((c) => c.id_carrera === carreraDirectaId);
+    const sug = sugerirGabineteLocal(
+      carreraSel,
+      '',
+      ficha?.datos_personales?.apellido_paterno
+    );
     setArchivoDirecto((prev) =>
       prev.editadoManual ? prev : { ...prev, letra_seccion: sug.letra_seccion || prev.letra_seccion }
     );
   };
 
-  const campoClass = 'mt-1 w-full min-w-0 rounded-md border border-slate-300 px-3 py-2 text-sm';
+  const carreraDirectaObj = catalogo.carreras.find((c) => c.id_carrera === carreraDirectaId) ?? null;
+  const gestionesDirectasCompatibles = useMemo(
+    () => filtrarGestionesCompatibles(catalogo.gestiones, carreraDirectaObj),
+    [catalogo.gestiones, carreraDirectaObj]
+  );
+  const gestionDirectaActual =
+    gestionesDirectasCompatibles.find((g) => g.id_gestion === gestionDirectaId) ??
+    catalogo.gestiones.find((g) => g.id_gestion === gestionDirectaId) ??
+    null;
+  const gestionDirectaVigente = gestionDirectaActual ? esGestionVigente(gestionDirectaActual) : true;
+  const sinGestionCompatibleDirecta =
+    Boolean(carreraDirectaObj) && gestionesDirectasCompatibles.length === 0;
+  const esCarreraDirectaSoloPrimerPeriodo = Boolean(
+    carreraDirectaObj &&
+      (String(carreraDirectaObj.tipo ?? '').toUpperCase() === 'ANUAL' ||
+        esMedicinaCarrera(carreraDirectaObj))
+  );
+
   const documentos = Array.isArray(expediente?.documentos) ? expediente.documentos : [];
   const totalDigitales = documentos.filter((doc) => Boolean(doc.archivo_digital)).length;
   const cerrado = expediente?.estado === 'LISTO_REGISTRO';
+  const gestionExp = expediente?.gestion ?? null;
+  const gestionExpVigente = gestionExp ? esGestionVigente(gestionExp) : true;
 
-  const urlComprobanteQr = expediente
-    ? expediente.codigo_preregistro && expediente.postulante?.ci
+  const urlComprobanteQr =
+    expediente?.codigo_preregistro && expediente?.postulante?.ci
       ? urlComprobantePublico(expediente.codigo_preregistro, expediente.postulante.ci)
-      : urlConToken(`/expedientes/${expediente.id_expediente}/pdf`)
-    : '';
+      : '';
+
+  const abrirPdfExpediente = async (ruta, nombreArchivo) => {
+    setError('');
+    try {
+      await abrirArchivoAutenticado(ruta, nombreArchivo);
+    } catch (err) {
+      setError(err?.message || 'No se pudo descargar el documento PDF.');
+    }
+  };
+
+  const abrirDocumentoPrivado = async (doc) => {
+    if (!doc?.id_documento) return;
+    setError('');
+    try {
+      const nombre = String(doc.archivo_digital || '').split('/').pop() || 'documento';
+      await abrirArchivoAutenticado(`/documentos/${doc.id_documento}/archivo`, nombre);
+    } catch (err) {
+      setError(err?.message || 'No se pudo abrir el documento digital.');
+    }
+  };
 
   return (
-    <div className="flex-1 bg-slate-100 flex">
+    <div className="flex w-full min-w-0 flex-1 bg-slate-100">
       <Sidebar />
-      <main className="min-w-0 flex-1 p-4 md:p-8">
-        <div className="max-w-5xl rounded-xl bg-white p-4 shadow-sm sm:p-6">
+      <main className="w-full min-w-0 flex-1 p-4 md:p-8">
+        <div className="mx-auto w-full max-w-7xl rounded-xl bg-white p-4 shadow-sm sm:p-6">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h1 className="text-2xl font-bold text-slate-800">Ventanilla Rápida</h1>
@@ -709,24 +1126,52 @@ export default function VentanillaRapida() {
             const listaTabla = busquedaActiva ? resultadosBusqueda : preregistrosRecientes;
             const tituloTabla = busquedaActiva
               ? `Resultados de búsqueda (${resultadosBusqueda.length})`
-              : 'Últimos 10 Pre-Registros (Web y Ventanilla)';
+              : soloPendientes
+                ? 'Pre-Registros Web Pendientes de Ventanilla'
+                : 'Últimos 10 Pre-Registros (Web y Ventanilla)';
 
             return (
               <section className="mb-6 rounded-xl border border-slate-200 bg-white shadow-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
-                  <h2 className="text-base font-bold text-slate-800">{tituloTabla}</h2>
-                  {!busquedaActiva && (
-                    <span className="text-xs text-slate-500">
-                      Ordenados del más reciente al más antiguo
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
+                  <div>
+                    <h2 className="text-base font-bold text-slate-800">{tituloTabla}</h2>
+                    {!busquedaActiva && (
+                      <span className="text-xs text-slate-500">
+                        Ordenados del más reciente al más antiguo
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={soloPendientes}
+                    onClick={toggleSoloPendientes}
+                    className={`inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                      soloPendientes
+                        ? 'border-blue-600 bg-blue-600 text-white shadow-xs hover:bg-blue-700'
+                        : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    <span>Ver solo pendientes de ventanilla</span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                        soloPendientes
+                          ? 'bg-white text-blue-700'
+                          : 'bg-amber-100 text-amber-800'
+                      }`}
+                    >
+                      {totalPendientesWeb}
                     </span>
-                  )}
+                  </button>
                 </div>
 
                 {!busquedaActiva && cargandoRecientes ? (
                   <p className="p-5 text-sm text-slate-500">Cargando últimos pre-registros…</p>
                 ) : listaTabla.length === 0 ? (
                   <p className="p-5 text-sm text-slate-500">
-                    No hay pre-registros registrados todavía.
+                    {soloPendientes
+                      ? 'No hay pre-registros web pendientes de formalizar en ventanilla.'
+                      : 'No hay pre-registros registrados todavía.'}
                   </p>
                 ) : (
                   <>
@@ -868,10 +1313,13 @@ export default function VentanillaRapida() {
           {mostrarRegistroDirecto && (
             <section className="mb-6 rounded-xl border border-blue-200 bg-slate-50 p-3.5 sm:p-5">
               <div className="mb-4 flex items-start justify-between gap-3">
-                <div>
-                  <h2 className="text-lg font-bold text-slate-800">
-                    Registrar Postulante y Expediente Directo en Ventanilla
-                  </h2>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <BotonVolver onClick={() => setMostrarRegistroDirecto(false)} />
+                    <h2 className="text-lg font-bold text-slate-800">
+                      Registrar Postulante y Expediente Directo en Ventanilla
+                    </h2>
+                  </div>
                   <p className="mt-1 text-xs text-slate-600">
                     Se creará el expediente con origen <strong>VENTANILLA</strong> y estado inicial{' '}
                     <strong>PRE_REGISTRADO</strong>.
@@ -890,185 +1338,218 @@ export default function VentanillaRapida() {
               {cargandoCatalogo ? (
                 <p className="text-sm text-slate-500">Cargando catálogo académico…</p>
               ) : (
-                <form onSubmit={registrarDirectoEnVentanilla} className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                  <label className="text-sm">
-                    <span className="block text-slate-700">C.I. *</span>
-                    <input
-                      required
-                      className={campoClass}
-                      value={formDirecto.ci}
-                      onChange={(e) => setFormDirecto((a) => ({ ...a, ci: e.target.value }))}
-                    />
-                  </label>
-                  <label className="text-sm">
-                    <span className="block text-slate-700">Nombres *</span>
-                    <input
-                      required
-                      className={campoClass}
-                      value={formDirecto.nombres}
-                      onChange={(e) => setFormDirecto((a) => ({ ...a, nombres: e.target.value }))}
-                    />
-                  </label>
-                  <label className="text-sm">
-                    <span className="block text-slate-700">Apellidos *</span>
-                    <input
-                      required
-                      className={campoClass}
-                      value={formDirecto.apellidos}
-                      onChange={(e) => setFormDirecto((a) => ({ ...a, apellidos: e.target.value }))}
-                    />
-                  </label>
-                  <label className="text-sm">
-                    <span className="block text-slate-700">Correo electrónico (@gmail.com)</span>
-                    <input
-                      type="email"
-                      className={campoClass}
-                      value={formDirecto.email}
-                      onChange={(e) => setFormDirecto((a) => ({ ...a, email: e.target.value }))}
-                    />
-                  </label>
-                  <label className="text-sm">
-                    <span className="block text-slate-700">Teléfono</span>
-                    <input
-                      className={campoClass}
-                      value={formDirecto.telefono}
-                      onChange={(e) => setFormDirecto((a) => ({ ...a, telefono: e.target.value }))}
-                    />
-                  </label>
-                  <label className="text-sm">
-                    <span className="block text-slate-700">Colegio de procedencia</span>
-                    <input
-                      className={campoClass}
-                      value={formDirecto.colegio_procedencia}
-                      onChange={(e) =>
-                        setFormDirecto((a) => ({ ...a, colegio_procedencia: e.target.value }))
-                      }
-                    />
-                  </label>
-                  <label className="text-sm">
-                    <span className="block text-slate-700">Carrera *</span>
-                    <select
-                      required
-                      className={campoClass}
-                      value={formDirecto.id_carrera}
-                      onChange={(e) => {
-                        const idCarrera = e.target.value;
-                        const carreraSel = catalogo.carreras.find((c) => c.id_carrera === idCarrera);
-                        const requiereAnual = String(carreraSel?.tipo ?? 'SEMESTRAL').toUpperCase() === 'ANUAL';
-                        const gestionSugerida =
-                          catalogo.gestiones.find(
-                            (g) =>
-                              String(g.tipo ?? 'SEMESTRAL').toUpperCase() ===
-                              (requiereAnual ? 'ANUAL' : 'SEMESTRAL')
-                          ) || catalogo.gestiones[0];
-                        setFormDirecto((a) => ({
-                          ...a,
-                          id_carrera: idCarrera,
-                          id_gestion: gestionSugerida?.id_gestion ?? a.id_gestion,
-                        }));
-                        const sug = sugerirGabineteLocal(
-                          carreraSel,
-                          formDirecto.apellidos,
-                          fichaDirecta?.datos_personales?.apellido_paterno
-                        );
-                        setArchivoDirecto((prev) =>
-                          prev.editadoManual
-                            ? prev
-                            : {
-                                ...prev,
-                                gabinete: sug.gabinete,
-                                letra_seccion: sug.letra_seccion || prev.letra_seccion,
-                              }
-                        );
-                        setFichaDirecta((actual) => ({
-                          ...actual,
-                          carrera: {
-                            ...actual.carrera,
-                            codigo_carrera: carreraSel?.codigo ?? '',
-                            plan_carrera: carreraSel?.plan ?? '',
-                            nombre_carrera: carreraSel?.nombre ?? '',
-                            lugar_provincia_estudiar: actual.carrera?.lugar_provincia_estudiar || 'Camiri',
-                          },
-                        }));
-                      }}
-                    >
-                      <option value="">Seleccione una carrera</option>
-                      {catalogo.carreras.map((c) => (
-                        <option key={c.id_carrera} value={c.id_carrera}>
-                          {c.nombre}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="text-sm">
-                    <span className="block text-slate-700">Gestión *</span>
-                    <select
-                      required
-                      className={campoClass}
-                      value={formDirecto.id_gestion}
-                      onChange={(e) => setFormDirecto((a) => ({ ...a, id_gestion: e.target.value }))}
-                    >
-                      <option value="">Seleccione una gestión</option>
-                      {catalogo.gestiones.map((g) => (
-                        <option key={g.id_gestion} value={g.id_gestion}>
-                          {g.nombre}{g.tipo ? ` (${g.tipo === 'ANUAL' ? 'Anual' : 'Semestral'})` : ''}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <div className="md:col-span-2 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-sm text-blue-900">
-                    <span className="font-semibold">Trámite oficial:</span> Trámite Oficial de Ingreso Libre
-                  </div>
+                <form onSubmit={registrarDirectoEnVentanilla} noValidate className="space-y-4">
+                  <BarraPestanasFicha
+                    activa={tabDirecto}
+                    onChange={setTabDirecto}
+                    pestanas={PESTANAS_DIRECTO}
+                  />
 
-                  {formDirecto.id_carrera && (
-                    <div className="md:col-span-2 rounded-lg border border-slate-200 bg-slate-50 p-3.5 text-sm">
-                      <p className="font-semibold text-slate-800">
-                        Requisitos documentales exigidos para esta carrera
-                      </p>
-                      <p className="mt-1 rounded border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-950">
-                        {avisoFisicoDirecto}
-                      </p>
-                      {cargandoRequisitosDirecto ? (
-                        <p className="mt-2 text-xs text-slate-500">Cargando requisitos de la carrera…</p>
-                      ) : requisitosDirecto.length === 0 ? (
-                        <p className="mt-2 text-xs text-slate-500">No hay requisitos configurados para esta carrera.</p>
-                      ) : (
-                        <ul className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                          {requisitosDirecto.map((req) => (
-                            <li
-                              key={req.id_requisito}
-                              className="flex items-center justify-between gap-2 rounded border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                  {tabDirecto <= 6 ? (
+                    <FichaPostulanteForm
+                      section={tabDirecto}
+                      value={fichaDirecta}
+                      onChange={actualizarFichaDirecta}
+                      carreras={catalogo.carreras}
+                      idCarrera={carreraDirectaId}
+                      onCareerChange={seleccionarCarreraDirecta}
+                      extraSeccion2={(
+                        <>
+                          <label className="text-sm">
+                            <span className="mb-1 block font-medium text-current opacity-80">Gestión *</span>
+                            <select
+                              required
+                              disabled={sinGestionCompatibleDirecta}
+                              className="min-h-11 w-full rounded-md border border-slate-300 bg-transparent px-3 py-2 text-current disabled:bg-slate-100 disabled:text-slate-500"
+                              value={gestionDirectaId}
+                              onChange={(e) => setGestionDirectaId(e.target.value)}
                             >
-                              <span className="font-medium text-slate-800">{req.nombre}</span>
-                              <span
-                                className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                                  req.obligatorio
-                                    ? 'bg-rose-100 text-rose-800'
-                                    : 'bg-slate-100 text-slate-600'
-                                }`}
-                              >
-                                {req.obligatorio ? 'Obligatorio' : 'Opcional'}
+                              <option value="">
+                                {sinGestionCompatibleDirecta
+                                  ? 'Sin gestión compatible disponible'
+                                  : 'Seleccione una gestión'}
+                              </option>
+                              {gestionesDirectasCompatibles.map((g) => (
+                                <option key={g.id_gestion} value={g.id_gestion}>
+                                  {g.nombre} — {String(g.tipo || 'SEMESTRAL').toUpperCase() === 'ANUAL' ? 'Anualizada' : 'Semestralizada'} ({formatearRangoGestion(g)})
+                                  {esGestionVigente(g) ? ' · Vigente' : ' · No vigente'}
+                                </option>
+                              ))}
+                            </select>
+                            {sinGestionCompatibleDirecta && (
+                              <span role="alert" className="mt-1.5 block rounded border border-rose-300 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-900">
+                                {esCarreraDirectaSoloPrimerPeriodo
+                                  ? 'En el segundo semestre (2/YYYY) solo se habilitan carreras semestralizadas. No hay gestión 1/YYYY activa para carreras anualizadas o Medicina.'
+                                  : 'No hay una gestión académica compatible disponible para esta carrera.'}
                               </span>
-                            </li>
-                          ))}
-                        </ul>
+                            )}
+                            {gestionDirectaActual && (
+                              <span className="mt-1 block text-xs opacity-75">
+                                Vigencia:{' '}
+                                <span translate="no" className="notranslate">
+                                  {formatearRangoGestion(gestionDirectaActual)}
+                                </span>
+                                {esGestionVigente(gestionDirectaActual) ? ' · Vigente' : ' · Fuera de rango'}
+                              </span>
+                            )}
+                          </label>
+                          {carreraDirectaId && (
+                            <div className="md:col-span-2 lg:col-span-3 rounded-lg border border-slate-200 bg-slate-50 p-3.5 text-sm">
+                              <p className="font-semibold text-slate-800">
+                                Requisitos documentales exigidos para esta carrera
+                              </p>
+                              <p className="mt-1 rounded border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-950">
+                                {avisoFisicoDirecto}
+                              </p>
+                              {cargandoRequisitosDirecto ? (
+                                <p className="mt-2 text-xs text-slate-500">Cargando requisitos de la carrera…</p>
+                              ) : requisitosDirecto.length === 0 ? (
+                                <p className="mt-2 text-xs text-slate-500">No hay requisitos configurados para esta carrera.</p>
+                              ) : (
+                                <ul className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                                  {requisitosDirecto.map((req) => (
+                                    <li
+                                      key={req.id_requisito}
+                                      className="flex items-center justify-between gap-2 rounded border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                                    >
+                                      <span className="font-medium text-slate-800">{req.nombre}</span>
+                                      <span
+                                        className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                          req.obligatorio
+                                            ? 'bg-rose-100 text-rose-800'
+                                            : 'bg-slate-100 text-slate-600'
+                                        }`}
+                                      >
+                                        {req.obligatorio ? 'Obligatorio' : 'Opcional'}
+                                      </span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+                            </div>
+                          )}
+                        </>
                       )}
+                    />
+                  ) : (
+                    <section className="theme-surface rounded-xl border border-[var(--color-border)] p-4 shadow-sm sm:p-5">
+                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="text-base font-bold text-slate-800 sm:text-lg">
+                          <span className="mr-2 inline-flex h-7 w-7 items-center justify-center rounded-full bg-blue-100 text-sm text-blue-800">
+                            7
+                          </span>
+                          Requisitos Documentales (Digitalización en Ventanilla)
+                        </h3>
+                        <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
+                          {Object.values(archivosVentanilla).filter(Boolean).length} de {requisitosDirecto.length} seleccionados
+                        </span>
+                      </div>
+
+                      {!carreraDirectaId ? (
+                        <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+                          <p>Seleccione primero una carrera en la Sección 2 para cargar sus requisitos documentales.</p>
+                          <button
+                            type="button"
+                            onClick={() => setTabDirecto(2)}
+                            className="mt-2 inline-flex min-h-9 items-center rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
+                          >
+                            Ir a Sección 2 (Carrera)
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <p
+                            role="note"
+                            className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-950"
+                          >
+                            <strong>Importante:</strong> {avisoFisicoDirecto} Los archivos digitales seleccionados aquí se subirán automáticamente al crear el expediente.
+                          </p>
+                          {cargandoRequisitosDirecto ? (
+                            <p className="text-sm text-slate-500">Cargando requisitos de la carrera…</p>
+                          ) : requisitosDirecto.length === 0 ? (
+                            <p className="text-sm text-slate-500">No hay requisitos configurados para esta carrera.</p>
+                          ) : (
+                            <div className="space-y-3">
+                              {requisitosDirecto.map((req) => {
+                                const archivoSel = archivosVentanilla[req.id_requisito] ?? null;
+                                return (
+                                  <div
+                                    key={req.id_requisito}
+                                    className="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-white p-3 md:grid-cols-2 md:items-center"
+                                  >
+                                    <div className="min-w-0">
+                                      <div className="flex flex-wrap items-center gap-2 text-sm font-medium text-slate-800">
+                                        <span>{req.nombre}</span>
+                                        <span
+                                          className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                            req.obligatorio
+                                              ? 'bg-rose-100 text-rose-800'
+                                              : 'bg-slate-100 text-slate-600'
+                                          }`}
+                                        >
+                                          {req.obligatorio ? 'Obligatorio' : 'Opcional'}
+                                        </span>
+                                        {archivoSel && (
+                                          <button
+                                            type="button"
+                                            disabled={guardandoDirecto}
+                                            onClick={() => {
+                                              void seleccionarArchivoVentanilla(req, null);
+                                            }}
+                                            className="rounded border border-slate-300 px-2 py-0.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-100"
+                                          >
+                                            Quitar
+                                          </button>
+                                        )}
+                                      </div>
+                                      {req.descripcion && (
+                                        <p className="mt-1 text-xs text-slate-500">{req.descripcion}</p>
+                                      )}
+                                    </div>
+                                    <SelectorArchivoDoble
+                                      archivo={archivoSel}
+                                      optimizando={optimizandoReqId === req.id_requisito}
+                                      disabled={Boolean(optimizandoReqId) || guardandoDirecto}
+                                      textoAyuda="Opcional en ventanilla · PDF máx. 5 MB o imagen"
+                                      onSeleccionarArchivo={(file) => {
+                                        void seleccionarArchivoVentanilla(req, file);
+                                      }}
+                                    />
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </section>
+                  )}
+
+                  <NavegacionPestanasFicha
+                    activa={tabDirecto}
+                    onChange={setTabDirecto}
+                    pestanas={PESTANAS_DIRECTO}
+                  />
+
+                  <BloqueGabineteArchivo
+                    titulo="Anexo del Operador · Ubicación en Archivo Físico"
+                    value={archivoDirecto}
+                    onChange={setArchivoDirecto}
+                    disabled={guardandoDirecto}
+                  />
+
+                  {gestionDirectaActual && !gestionDirectaVigente && (
+                    <div
+                      role="alert"
+                      className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs font-medium text-amber-950"
+                    >
+                      La gestión{' '}
+                      <span translate="no" className="notranslate font-bold">{gestionDirectaActual.nombre}</span>{' '}
+                      no está vigente ({formatearRangoGestion(gestionDirectaActual)}). No se puede generar expediente hasta que esté vigente o cuente con override manual.
                     </div>
                   )}
 
-                  <div className="md:col-span-2">
-                    <FichaPostulanteForm value={fichaDirecta} onChange={actualizarFichaDirecta} />
-                  </div>
-
-                  <div className="md:col-span-2">
-                    <BloqueGabineteArchivo
-                      value={archivoDirecto}
-                      onChange={setArchivoDirecto}
-                      disabled={guardandoDirecto}
-                    />
-                  </div>
-
-                  <div className="flex flex-col gap-2 sm:flex-row sm:justify-end md:col-span-2">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
                     <button
                       type="button"
                       onClick={() => setMostrarRegistroDirecto(false)}
@@ -1078,10 +1559,16 @@ export default function VentanillaRapida() {
                     </button>
                     <button
                       type="submit"
-                      disabled={guardandoDirecto}
+                      disabled={
+                        guardandoDirecto ||
+                        Boolean(optimizandoReqId) ||
+                        sinGestionCompatibleDirecta ||
+                        (Boolean(carreraDirectaObj) && !gestionDirectaId) ||
+                        (Boolean(gestionDirectaActual) && !gestionDirectaVigente)
+                      }
                       className="min-h-11 rounded-md bg-green-600 px-5 py-2 text-sm font-semibold text-white hover:bg-green-700 disabled:opacity-60"
                     >
-                      {guardandoDirecto ? 'Registrando…' : 'Confirmar Entrega de Carpeta y Crear Expediente'}
+                      {guardandoDirecto ? 'Guardando y subiendo archivos…' : 'Guardar y Generar Expediente'}
                     </button>
                   </div>
                 </form>
@@ -1092,16 +1579,23 @@ export default function VentanillaRapida() {
           {expediente && (
             <div className="space-y-5 rounded-lg border bg-slate-50 p-3.5 sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-lg font-semibold text-slate-800">Datos del postulante y expediente</h2>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <BotonVolver onClick={handleVolverExpediente} />
+                  <h2 className="text-lg font-semibold text-slate-800">Ficha Oficial UAGRM y Expediente</h2>
+                </div>
                 <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
-                  <a
-                    href={urlConToken(`/expedientes/${expediente.id_expediente}/pdf`)}
-                    target="_blank"
-                    rel="noreferrer"
+                  <button
+                    type="button"
+                    onClick={() =>
+                      abrirPdfExpediente(
+                        `/expedientes/${expediente.id_expediente}/pdf`,
+                        `expediente-${expediente.codigo_expediente || expediente.id_expediente}.pdf`
+                      )
+                    }
                     className="inline-flex min-h-10 w-full items-center justify-center rounded-md bg-emerald-600 px-3 py-2 text-center text-xs font-semibold text-white hover:bg-emerald-700 sm:w-auto"
                   >
                     Imprimir / Descargar Resumen QR (PDF)
-                  </a>
+                  </button>
                   {expediente.codigo_preregistro && expediente.postulante?.ci && (
                     <a
                       href={urlComprobanteQr}
@@ -1112,109 +1606,64 @@ export default function VentanillaRapida() {
                       Comprobante Pre-Registro QR
                     </a>
                   )}
-                  <a
-                    href={urlConToken(`/expedientes/${expediente.id_expediente}/ficha-pdf`)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex min-h-10 w-full items-center justify-center rounded-md border border-blue-600 bg-white px-3 py-2 text-center text-xs font-semibold text-blue-700 hover:bg-blue-50 sm:w-auto"
-                  >
-                    Descargar Ficha Oficial UAGRM (PDF para Folder)
-                  </a>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                <p className="text-sm">
-                  <span className="font-medium">C.I.:</span>{' '}
-                  <span translate="no" className="notranslate">{expediente.postulante?.ci}</span>
+              <div className="grid grid-cols-1 gap-2 rounded-lg border border-slate-200 bg-white p-3.5 text-sm sm:grid-cols-2 lg:grid-cols-4">
+                <p>
+                  <span className="font-medium text-slate-500">C.I.:</span>{' '}
+                  <span translate="no" className="notranslate font-semibold text-slate-800">
+                    {expediente.postulante?.ci || '—'}
+                  </span>
                 </p>
-                <p className="text-sm">
-                  <span className="font-medium">Origen:</span>{' '}
+                <p>
+                  <span className="font-medium text-slate-500">Origen:</span>{' '}
                   <span className="rounded bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-700">
                     {expediente.origen || '—'}
                   </span>
                 </p>
-                <label className="text-sm">
-                  <span className="block text-slate-600">Nombres *</span>
-                  <input
-                    required
-                    disabled={cerrado}
-                    className={campoClass}
-                    value={formData.nombres}
-                    onChange={(evento) => actualizarCampo('nombres', evento.target.value)}
-                  />
-                </label>
-                <label className="text-sm">
-                  <span className="block text-slate-600">Apellidos *</span>
-                  <input
-                    required
-                    disabled={cerrado}
-                    className={campoClass}
-                    value={formData.apellidos}
-                    onChange={(evento) => actualizarCampo('apellidos', evento.target.value)}
-                  />
-                </label>
-                <label className="text-sm">
-                  <span className="block text-slate-600">Correo electrónico</span>
-                  <input
-                    type="email"
-                    disabled={cerrado}
-                    className={campoClass}
-                    value={formData.email}
-                    onChange={(evento) => actualizarCampo('email', evento.target.value)}
-                  />
-                </label>
-                <label className="text-sm">
-                  <span className="block text-slate-600">Teléfono</span>
-                  <input
-                    disabled={cerrado}
-                    className={campoClass}
-                    value={formData.telefono}
-                    onChange={(evento) => actualizarCampo('telefono', evento.target.value)}
-                  />
-                </label>
-                <label className="text-sm md:col-span-2">
-                  <span className="block text-slate-600">Colegio de procedencia</span>
-                  <input
-                    disabled={cerrado}
-                    className={campoClass}
-                    value={formData.colegio_procedencia}
-                    onChange={(evento) => actualizarCampo('colegio_procedencia', evento.target.value)}
-                  />
-                </label>
-                <div className="md:col-span-2">
-                  <FichaPostulanteForm
-                    value={fichaActual}
-                    onChange={actualizarFichaActual}
-                    disabled={cerrado}
-                  />
-                </div>
-                <p className="text-sm">
-                  <span className="font-medium">Carrera:</span> {expediente.carrera?.nombre}
-                </p>
-                <p className="text-sm">
-                  <span className="font-medium">Gestión:</span> {expediente.gestion?.nombre}
-                </p>
-                <p className="text-sm">
-                  <span className="font-medium">Tipo trámite:</span> Trámite Oficial de Ingreso Libre
-                </p>
-                <p className="text-sm">
-                  <span className="font-medium">Estado:</span>{' '}
+                <p>
+                  <span className="font-medium text-slate-500">Estado:</span>{' '}
                   <span className="rounded bg-blue-100 px-2 py-0.5 text-xs font-semibold text-blue-700">
                     {expediente.estado}
                   </span>
                 </p>
-                <p className="text-sm">
-                  <span className="font-medium">Formulario:</span>{' '}
-                  <span className="rounded bg-slate-200 px-2 py-0.5 text-xs font-medium text-slate-700">
-                    {expediente.formulario?.estado || 'PENDIENTE'}
+                <p>
+                  <span className="font-medium text-slate-500">Código pre-registro:</span>{' '}
+                  <span translate="no" className="notranslate font-mono text-xs font-semibold text-slate-800">
+                    {expediente.codigo_preregistro || '—'}
                   </span>
                 </p>
-                <p className="text-sm">
-                  <span className="font-medium">Código pre-registro:</span>{' '}
-                  <span translate="no" className="notranslate">{expediente.codigo_preregistro || '—'}</span>
-                </p>
               </div>
+
+              <p className="rounded-lg border border-sky-200 bg-sky-50 px-3.5 py-2 text-xs text-sky-900">
+                Los datos recuperados de la base de datos por C.I. (Secciones 3, 4 y registros previos) se muestran bloqueados en modo lectura para evitar sobrescrituras accidentales; puede completar los campos vacíos en cada pestaña.
+              </p>
+
+              <BarraPestanasFicha activa={tabExpediente} onChange={setTabExpediente} />
+
+              <FichaPostulanteForm
+                section={tabExpediente}
+                value={fichaActual}
+                onChange={actualizarFichaActual}
+                carreras={catalogo.carreras}
+                idCarrera={carreraConfirmarId || expediente.id_carrera || ''}
+                onCareerChange={cambiarCarreraConfirmar}
+                disabled={cerrado}
+                camposBloqueados={camposBloqueadosExpediente}
+                extraSeccion2={(
+                  <label className="text-sm">
+                    <span className="mb-1 block font-medium text-current opacity-80">Gestión</span>
+                    <input
+                      readOnly
+                      value={expediente.gestion?.nombre ?? '—'}
+                      className="min-h-11 w-full cursor-not-allowed rounded-md border border-slate-300 bg-slate-100 px-3 py-2 text-slate-600"
+                    />
+                  </label>
+                )}
+              />
+
+              <NavegacionPestanasFicha activa={tabExpediente} onChange={setTabExpediente} />
 
               {expediente.codigo_expediente && (
                 <div className="rounded-md border border-green-200 bg-green-50 p-3">
@@ -1271,54 +1720,92 @@ export default function VentanillaRapida() {
                         doc.requisito?.obligatorio ??
                         false;
                       const tieneDigital = Boolean(doc.archivo_digital);
+                      const puedeAdjuntar =
+                        !cerrado && (doc.estado === 'PENDIENTE' || doc.estado === 'RECIBIDO');
+                      const abiertoAdjuntar = docAdjuntandoId === doc.id_documento;
 
                       return (
                         <li
                           key={doc.id_documento}
-                          className="flex flex-wrap items-center justify-between gap-3 py-2.5"
+                          className="space-y-2.5 py-2.5"
                         >
-                          <div className="min-w-0 flex-1">
-                            <span className="break-words font-medium text-slate-800">{nombreReq}</span>
-                            <span
-                              className={`ml-2 rounded px-1.5 py-0.5 text-[11px] ${
-                                obligatorio
-                                  ? 'bg-amber-100 text-amber-800'
-                                  : 'bg-slate-100 text-slate-600'
-                              }`}
-                            >
-                              {obligatorio ? 'Obligatorio' : 'Opcional'}
-                            </span>
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-2">
-                            {tieneDigital ? (
-                              <>
-                                <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-800">
-                                  Digital subido
-                                </span>
-                                <a
-                                  href={urlArchivoDigital(doc.archivo_digital)}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="rounded border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100"
-                                >
-                                  Ver / Descargar
-                                </a>
-                              </>
-                            ) : (
-                              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-600">
-                                Sin archivo digital
+                          <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div className="min-w-0 flex-1">
+                              <span className="break-words font-medium text-slate-800">{nombreReq}</span>
+                              <span
+                                className={`ml-2 rounded px-1.5 py-0.5 text-[11px] ${
+                                  obligatorio
+                                    ? 'bg-amber-100 text-amber-800'
+                                    : 'bg-slate-100 text-slate-600'
+                                }`}
+                              >
+                                {obligatorio ? 'Obligatorio' : 'Opcional'}
                               </span>
-                            )}
+                            </div>
 
-                            <span
-                              className={`rounded px-2 py-0.5 text-xs font-semibold ${
-                                ESTADO_DOC_CLASE[doc.estado] ?? 'bg-slate-100 text-slate-700'
-                              }`}
-                            >
-                              {doc.estado}
-                            </span>
+                            <div className="flex flex-wrap items-center gap-2">
+                              {tieneDigital ? (
+                                <>
+                                  <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-800">
+                                    Digital subido
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => abrirDocumentoPrivado(doc)}
+                                    className="rounded border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100"
+                                  >
+                                    Ver / Descargar
+                                  </button>
+                                </>
+                              ) : (
+                                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-600">
+                                  Sin archivo digital
+                                </span>
+                              )}
+
+                              {puedeAdjuntar && (
+                                <button
+                                  type="button"
+                                  disabled={Boolean(subiendoDocId)}
+                                  onClick={() =>
+                                    setDocAdjuntandoId(abiertoAdjuntar ? '' : doc.id_documento)
+                                  }
+                                  className="min-h-8 rounded border border-indigo-300 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
+                                >
+                                  {abiertoAdjuntar
+                                    ? 'Cancelar'
+                                    : tieneDigital
+                                      ? 'Reemplazar Archivo'
+                                      : 'Adjuntar Archivo'}
+                                </button>
+                              )}
+
+                              <span
+                                className={`rounded px-2 py-0.5 text-xs font-semibold ${
+                                  ESTADO_DOC_CLASE[doc.estado] ?? 'bg-slate-100 text-slate-700'
+                                }`}
+                              >
+                                {doc.estado}
+                              </span>
+                            </div>
                           </div>
+
+                          {abiertoAdjuntar && puedeAdjuntar && (
+                            <div className="rounded-lg border border-indigo-200 bg-indigo-50/50 p-3">
+                              <SelectorArchivoDoble
+                                optimizando={subiendoDocId === doc.id_documento}
+                                disabled={Boolean(subiendoDocId)}
+                                textoAyuda={
+                                  subiendoDocId === doc.id_documento
+                                    ? 'Subiendo archivo…'
+                                    : 'PDF máx. 5 MB o imagen · se guarda de inmediato'
+                                }
+                                onSeleccionarArchivo={(file) => {
+                                  void adjuntarArchivoExistente(doc, file);
+                                }}
+                              />
+                            </div>
+                          )}
                         </li>
                       );
                     })}
@@ -1328,10 +1815,31 @@ export default function VentanillaRapida() {
 
               {!cerrado && (
                 <BloqueGabineteArchivo
+                  titulo="Anexo del Operador · Ubicación en Archivo Físico"
                   value={archivoConfirmar}
                   onChange={setArchivoConfirmar}
                   disabled={confirmando}
                 />
+              )}
+
+              {!cerrado && !confirmado && gestionExp && !gestionExpVigente && (
+                <div
+                  role="alert"
+                  className="rounded-lg border border-amber-300 bg-amber-50 p-3.5 text-sm text-amber-950"
+                >
+                  <p className="font-semibold">
+                    La gestión{' '}
+                    <span translate="no" className="notranslate">{gestionExp.nombre}</span>{' '}
+                    no está vigente ({formatearRangoGestion(gestionExp)}).
+                  </p>
+                  <p className="mt-1 text-xs">
+                    No se puede confirmar y generar expediente hasta el{' '}
+                    <span translate="no" className="notranslate font-semibold">
+                      {formatearFechaCorta(gestionExp.fecha_inicio)}
+                    </span>{' '}
+                    o hasta activar el override manual en Catálogo Académico.
+                  </p>
+                </div>
               )}
 
               <div className="flex flex-wrap gap-3 pt-1">
@@ -1339,10 +1847,10 @@ export default function VentanillaRapida() {
                   <button
                     type="button"
                     onClick={confirmar}
-                    disabled={confirmando}
+                    disabled={confirmando || !gestionExpVigente}
                     className="w-full min-h-11 rounded-md bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-700 disabled:opacity-60 sm:w-auto"
                   >
-                    {confirmando ? 'Guardando...' : 'Confirmar Entrega de Carpeta y Crear Expediente'}
+                    {confirmando ? 'Guardando...' : 'Confirmar y Generar Expediente'}
                   </button>
                 )}
                 <button

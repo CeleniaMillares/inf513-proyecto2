@@ -14,8 +14,9 @@ class PermisosSeeder extends Seeder
             'ver_dashboard' => 'Acceder al Dashboard principal con métricas adaptadas al rol.',
             'ver_catalogo' => 'Ver catálogo académico, postulantes y conceptos de pago.',
             'gestionar_catalogo' => 'Crear, editar y eliminar catálogo académico y conceptos de pago.',
-            'ver_ventanilla' => 'Atender ventanilla, cotejo, archivo físico y seguimiento.',
-            'validar_documentos' => 'Validar documentos físicos y digitales y aprobar formularios en cotejo.',
+            'ver_ventanilla' => 'Consultar ventanilla, expedientes, documentos, archivo físico y seguimiento.',
+            'operar_ventanilla' => 'Confirmar expedientes, editar formularios, adjuntar/observar documentos y registrar movimientos de archivo físico.',
+            'validar_documentos' => 'Validar documentos físicos y digitales y aprobar formularios en revisión de documentos.',
             'gestionar_pagos' => 'Generar órdenes de pago, descargar PDFs y administrar conceptos.',
             'registrar_recibos' => 'Registrar recibos de órdenes de pago desde ventanilla.',
             'validar_recibos' => 'Validar y observar recibos de pago desde ventanilla.',
@@ -38,50 +39,28 @@ class PermisosSeeder extends Seeder
             $ids[$nombre] = $permiso->id_permiso;
         }
 
+        $permisosAutoridad = [
+            $ids['ver_dashboard'],
+            $ids['ver_catalogo'],
+            $ids['ver_reportes_operativos'],
+            $ids['ver_reportes_financieros'],
+            $ids['ver_reportes_accesos'],
+            $ids['ver_auditoria'],
+        ];
+
         $asignaciones = [
-            'Administrador' => [
-                $ids['ver_dashboard'],
-                $ids['gestionar_usuarios'],
-                $ids['ver_auditoria'],
-                $ids['ver_reportes_accesos'],
-            ],
-            'Encargado' => [
+            'Decano' => $permisosAutoridad,
+            'Vicedecano' => $permisosAutoridad,
+            'Encargado' => array_values($ids),
+            'Apoyo Técnico' => [
                 $ids['ver_dashboard'],
                 $ids['ver_catalogo'],
-                $ids['gestionar_catalogo'],
                 $ids['ver_ventanilla'],
+                $ids['operar_ventanilla'],
                 $ids['validar_documentos'],
-                $ids['gestionar_pagos'],
-                $ids['registrar_recibos'],
-                $ids['validar_recibos'],
-                $ids['anular_ordenes'],
-                $ids['cerrar_expedientes'],
-                $ids['reabrir_expedientes'],
-                $ids['ver_reportes_operativos'],
-                $ids['ver_reportes_financieros'],
-            ],
-            'Apoyo Técnico 1' => [
-                $ids['ver_dashboard'],
-                $ids['ver_catalogo'],
-                $ids['gestionar_catalogo'],
-                $ids['ver_ventanilla'],
-                $ids['validar_documentos'],
-                $ids['gestionar_pagos'],
-                $ids['registrar_recibos'],
-                $ids['validar_recibos'],
-                $ids['anular_ordenes'],
-                $ids['cerrar_expedientes'],
-                $ids['ver_reportes_operativos'],
-                $ids['ver_reportes_financieros'],
-            ],
-            'Apoyo Técnico 2' => [
-                $ids['ver_dashboard'],
-                $ids['ver_catalogo'],
-                $ids['ver_ventanilla'],
                 $ids['registrar_recibos'],
                 $ids['ver_reportes_operativos'],
             ],
-            'Postulante' => [],
         ];
 
         foreach ($asignaciones as $nombreRol => $idPermisos) {

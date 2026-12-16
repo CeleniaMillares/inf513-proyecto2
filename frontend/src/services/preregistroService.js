@@ -52,9 +52,6 @@ export const consultarEstadoPorCodigo = (codigo, ci) =>
 export const urlComprobantePublico = (codigo, ci) =>
   `${API_BASE_URL}/consulta/${encodeURIComponent(codigo)}/pdf?ci=${encodeURIComponent(ci ?? '')}`;
 
-export const urlFichaPublica = (codigo, ci) =>
-  `${API_BASE_URL}/preregistro/${encodeURIComponent(codigo)}/ficha-pdf?ci=${encodeURIComponent(ci ?? '')}`;
-
 export const simularPagoPublico = ({ ci, codigo, id_orden_pago, numero_orden }) =>
   api
     .post('/consulta/simular-pago', {

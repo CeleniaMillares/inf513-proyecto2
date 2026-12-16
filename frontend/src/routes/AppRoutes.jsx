@@ -10,7 +10,6 @@ const Perfil = lazy(() => import('../pages/admin/Perfil'));
 const Auditoria = lazy(() => import('../pages/admin/Auditoria'));
 const Usuarios = lazy(() => import('../pages/admin/Usuarios'));
 const Catalogo = lazy(() => import('../pages/admin/Catalogo'));
-const GestionConceptos = lazy(() => import('../pages/admin/GestionConceptos'));
 const Expedientes = lazy(() => import('../pages/admin/Expedientes'));
 const VentanillaRapida = lazy(() => import('../pages/admin/VentanillaRapida'));
 const RevisionDocumentos = lazy(() => import('../pages/admin/RevisionDocumentos'));
@@ -79,7 +78,6 @@ export default function AppRoutes() {
         <Route element={<ProtectedRoute requiredPermiso="ver_catalogo" />}>
           <Route element={<AdminLayout />}>
             <Route path="/admin/catalogo" element={<Catalogo />} />
-            <Route path="/admin/conceptos" element={<GestionConceptos />} />
           </Route>
         </Route>
 
@@ -87,8 +85,11 @@ export default function AppRoutes() {
           <Route element={<AdminLayout />}>
             <Route path="/admin/ventanilla" element={<VentanillaRapida />} />
             <Route path="/admin/expedientes" element={<Expedientes />} />
+            <Route path="/admin/revision" element={<RevisionDocumentos />} />
+            <Route path="/admin/revision/:id" element={<RevisionDocumentos />} />
             <Route path="/admin/revision-documentos" element={<RevisionDocumentos />} />
             <Route path="/admin/revision-documentos/:id" element={<RevisionDocumentos />} />
+            <Route path="/admin/archivo" element={<ArchivoFisico />} />
             <Route path="/admin/archivo-fisico" element={<ArchivoFisico />} />
             <Route path="/admin/seguimiento" element={<Seguimiento />} />
           </Route>
@@ -96,9 +97,12 @@ export default function AppRoutes() {
 
         <Route element={<ProtectedRoute requiredPermiso={['gestionar_pagos', 'registrar_recibos']} />}>
           <Route element={<AdminLayout />}>
+            <Route path="/admin/pagos" element={<OrdenesPago />} />
             <Route path="/admin/ordenes-pago" element={<OrdenesPago />} />
           </Route>
         </Route>
+
+        <Route path="/admin/conceptos" element={<Navigate to="/admin/pagos" replace />} />
 
         <Route element={<ProtectedRoute requiredPermiso={[
           'ver_reportes_operativos',

@@ -10,13 +10,26 @@ export const buscarPorCi = (ci) =>
 export const confirmarExpediente = (data) =>
   api.post('/expedientes/confirmar', data).then((r) => r.data);
 
-export const getPreregistrosVentanilla = (q = '') =>
-  api
-    .get('/ventanilla/preregistros', { params: q ? { q } : {} })
-    .then((r) => r.data);
+export const getPreregistrosVentanilla = (q = '', opciones = {}) => {
+  const params = {};
+  if (q) params.q = q;
+  if (opciones?.pendientes) params.pendientes = 1;
 
-export const getExpedientes = (q = '') =>
-  api.get('/expedientes', { params: q ? { q } : {} }).then((r) => r.data);
+  return api.get('/ventanilla/preregistros', { params }).then((r) => r.data);
+};
+
+export const getExpedientes = (filtros = '') => {
+  const paramsCrudos =
+    typeof filtros === 'string'
+      ? { q: filtros }
+      : { ...(filtros || {}) };
+
+  const params = Object.fromEntries(
+    Object.entries(paramsCrudos).filter(([, valor]) => valor !== '' && valor !== null && valor !== undefined)
+  );
+
+  return api.get('/expedientes', { params }).then((r) => r.data);
+};
 
 export const getOpcionesVentanilla = () => {
   if (cacheOpcionesVentanilla && Date.now() - cacheOpcionesVentanilla.ts < TTL_OPCIONES_MS) {

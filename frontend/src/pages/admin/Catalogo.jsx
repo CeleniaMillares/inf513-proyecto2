@@ -7,8 +7,10 @@ import {
   getGestionesAdmin, crearGestion, actualizarGestion, desactivarGestion,
   getRequisitosAdmin, crearRequisito, actualizarRequisito, desactivarRequisito,
   getRequisitosCarreraAdmin, sincronizarRequisitosCarrera,
+  getVigenteCalendario, sincronizarVigente,
 } from '../../services/catalogoService';
 import { formatearFecha } from '../../utils/fechas';
+import { esGestionVigente, formatearFechaCorta } from '../../utils/gestionCalendario';
 
 const tabs = ['Carreras', 'Periodos Académicos', 'Requisitos por Carrera'];
 const tiposCarrera = ['SEMESTRAL', 'ANUAL'];
@@ -61,6 +63,8 @@ export default function Catalogo() {
 
   const [loading, setLoading] = useState(false);
   const [guardando, setGuardando] = useState(false);
+  const [vigenteCalendario, setVigenteCalendario] = useState(null);
+  const [sincronizandoVigente, setSincronizandoVigente] = useState(false);
   const [error, setError] = useState('');
   const [mensaje, setMensaje] = useState('');
   const [modal, setModal] = useState({ open: false, item: null });
@@ -108,7 +112,12 @@ export default function Catalogo() {
         setItems(listaCarreras);
         setCarrerasCatalogo(listaCarreras);
       } else if (tab === 'Periodos Académicos') {
-        setItems(await getGestionesAdmin());
+        const [listaGestiones, infoVigente] = await Promise.all([
+          getGestionesAdmin(),
+          getVigenteCalendario().catch(() => null),
+        ]);
+        setItems(listaGestiones);
+        setVigenteCalendario(infoVigente);
       } else {
         const [listaCarreras, listaRequisitos] = await Promise.all([
           getCarrerasAdmin(),
@@ -133,7 +142,9 @@ export default function Catalogo() {
         }
       }
     } catch (e) {
-      console.error('[Catalogo] Error al cargar', { tab, status: e.response?.status, data: e.response?.data });
+      if (import.meta.env.DEV) {
+        console.error('[Catalogo] Error al cargar', { tab, status: e.response?.status });
+      }
       setError(mensajeBackend(e, 'Error al cargar el catálogo.'));
     } finally {
       setLoading(false);
@@ -153,7 +164,7 @@ export default function Catalogo() {
       tab === 'Carreras'
         ? { nombre: '', codigo: '', plan: '', tipo: carreraTipo, descripcion: '', activo: true }
         : tab === 'Periodos Académicos'
-          ? { nombre: '', tipo: 'SEMESTRAL', fecha_inicio: '', fecha_fin: '', activa: true }
+          ? { nombre: '', tipo: 'SEMESTRAL', fecha_inicio: '', fecha_fin: '', activa: true, es_vigente_manual: false }
           : { nombre: '', descripcion: '', obligatorio: true, activo: true }
     );
     setModal({ open: true, item: null });
@@ -170,6 +181,7 @@ export default function Catalogo() {
         tipo: item.tipo || 'SEMESTRAL',
         fecha_inicio: item.fecha_inicio ? String(item.fecha_inicio).slice(0, 10) : '',
         fecha_fin: item.fecha_fin ? String(item.fecha_fin).slice(0, 10) : '',
+        es_vigente_manual: Boolean(item.es_vigente_manual),
       });
     } else {
       setForm({ ...item });
@@ -269,6 +281,7 @@ export default function Catalogo() {
         tipo: form.tipo || 'SEMESTRAL',
         fecha_inicio: form.fecha_inicio || null,
         fecha_fin: form.fecha_fin || null,
+        es_vigente_manual: Boolean(form.es_vigente_manual),
       };
     } else if (tab === 'Carreras') {
       payload = {
@@ -307,6 +320,21 @@ export default function Catalogo() {
     }
   };
 
+  const handleSincronizarVigente = async () => {
+    setError('');
+    setMensaje('');
+    setSincronizandoVigente(true);
+    try {
+      const res = await sincronizarVigente();
+      setMensaje(res?.mensaje || 'Sincronización de gestión vigente completada.');
+      await load();
+    } catch (e) {
+      setError(mensajeBackend(e, 'No se pudo sincronizar la gestión vigente.'));
+    } finally {
+      setSincronizandoVigente(false);
+    }
+  };
+
   const isActive = (it) => it.activo ?? it.activa;
   const itemsVisibles = tab === 'Carreras' ? items.filter((it) => it.tipo === carreraTipo) : items;
   const carreraSeleccionadaObj = carrerasCatalogo.find((c) => c.id_carrera === carreraSeleccionadaId);
@@ -315,10 +343,11 @@ export default function Catalogo() {
   ).length;
 
   return (
-    <div className="flex-1 bg-slate-100 flex">
+    <div className="flex w-full min-w-0 flex-1 bg-slate-100">
       <Sidebar />
-      <main className="min-w-0 flex-1 p-4 md:p-8">
-        <div className="rounded-xl bg-white p-4 shadow-sm sm:p-6">
+      <main className="w-full min-w-0 flex-1 p-4 md:p-8">
+        <div className="mx-auto w-full max-w-7xl space-y-6">
+          <div className="rounded-xl bg-white p-4 shadow-sm sm:p-6">
           <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h1 className="text-2xl font-bold text-slate-800">Catálogo Académico</h1>
@@ -363,6 +392,52 @@ export default function Catalogo() {
                   {tipo === 'SEMESTRAL' ? 'Semestralizadas' : 'Anualizadas'}
                 </button>
               ))}
+            </div>
+          )}
+
+          {tab === 'Periodos Académicos' && (
+            <div
+              className={`mb-4 flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-center sm:justify-between ${
+                vigenteCalendario?.tiene_vigente
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-950'
+                  : 'border-amber-300 bg-amber-50 text-amber-950'
+              }`}
+            >
+              <div className="min-w-0 text-sm">
+                {vigenteCalendario?.tiene_vigente && vigenteCalendario?.gestion_vigente ? (
+                  <>
+                    <p className="font-semibold">
+                      Gestión vigente:{' '}
+                      <span translate="no" className="notranslate">
+                        {vigenteCalendario.gestion_vigente.nombre}
+                      </span>{' '}
+                      ({formatearFechaCorta(vigenteCalendario.gestion_vigente.fecha_inicio)} –{' '}
+                      {formatearFechaCorta(vigenteCalendario.gestion_vigente.fecha_fin)})
+                    </p>
+                    {Array.isArray(vigenteCalendario.gestiones_vigentes) &&
+                      vigenteCalendario.gestiones_vigentes.length > 1 && (
+                        <p className="mt-0.5 text-xs opacity-85">
+                          Vigentes activas:{' '}
+                          <span translate="no" className="notranslate">{vigenteCalendario.etiqueta}</span>
+                        </p>
+                      )}
+                  </>
+                ) : (
+                  <p className="font-semibold">
+                    Sin gestión vigente para la fecha actual. Configure fechas o marque vigencia manual (override).
+                  </p>
+                )}
+              </div>
+              {puedeGestionar && (
+                <button
+                  type="button"
+                  disabled={sincronizandoVigente}
+                  onClick={handleSincronizarVigente}
+                  className="min-h-10 shrink-0 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+                >
+                  {sincronizandoVigente ? 'Sincronizando…' : 'Sincronizar gestión vigente'}
+                </button>
+              )}
             </div>
           )}
 
@@ -688,6 +763,24 @@ export default function Catalogo() {
                               <dt className="font-semibold uppercase tracking-wide text-slate-500">Fin</dt>
                               <dd translate="no" className="notranslate text-slate-700">{formatearFecha(it.fecha_fin)}</dd>
                             </div>
+                            <div>
+                              <dt className="font-semibold uppercase tracking-wide text-slate-500">Override manual</dt>
+                              <dd className="text-slate-700">{it.es_vigente_manual ? 'Sí (Manual)' : 'No'}</dd>
+                            </div>
+                            <div>
+                              <dt className="font-semibold uppercase tracking-wide text-slate-500">Vigencia</dt>
+                              <dd>
+                                <span
+                                  className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${
+                                    esGestionVigente(it)
+                                      ? 'bg-emerald-100 text-emerald-800'
+                                      : 'bg-slate-200 text-slate-600'
+                                  }`}
+                                >
+                                  {esGestionVigente(it) ? 'Vigente' : 'No vigente'}
+                                </span>
+                              </dd>
+                            </div>
                           </>
                         )}
                       </dl>
@@ -729,6 +822,8 @@ export default function Catalogo() {
                           <th className="whitespace-nowrap p-3">Régimen / Modalidad</th>
                           <th className="whitespace-nowrap p-3">Inicio</th>
                           <th className="whitespace-nowrap p-3">Fin</th>
+                          <th className="whitespace-nowrap p-3">Override manual</th>
+                          <th className="whitespace-nowrap p-3">Vigencia</th>
                         </>
                       )}
                       <th className="whitespace-nowrap p-3">Estado</th>
@@ -772,6 +867,26 @@ export default function Catalogo() {
                             </td>
                             <td translate="no" className="notranslate whitespace-nowrap p-3">{formatearFecha(it.fecha_inicio)}</td>
                             <td translate="no" className="notranslate whitespace-nowrap p-3">{formatearFecha(it.fecha_fin)}</td>
+                            <td className="whitespace-nowrap p-3">
+                              {it.es_vigente_manual ? (
+                                <span className="inline-flex rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+                                  Sí (Manual)
+                                </span>
+                              ) : (
+                                <span className="text-xs text-slate-500">No</span>
+                              )}
+                            </td>
+                            <td className="whitespace-nowrap p-3">
+                              <span
+                                className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                                  esGestionVigente(it)
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : 'bg-slate-200 text-slate-600'
+                                }`}
+                              >
+                                {esGestionVigente(it) ? 'Vigente' : 'No vigente'}
+                              </span>
+                            </td>
                           </>
                         )}
                         <td className="whitespace-nowrap p-3">
@@ -809,7 +924,7 @@ export default function Catalogo() {
                     ))}
                     {!itemsVisibles.length && (
                       <tr>
-                        <td className="p-4 text-slate-500" colSpan={tab === 'Carreras' ? 5 : 6}>
+                        <td className="p-4 text-slate-500" colSpan={tab === 'Carreras' ? 5 : 8}>
                           No hay registros.
                         </td>
                       </tr>
@@ -930,6 +1045,14 @@ export default function Catalogo() {
                     onChange={(e) => setForm({ ...form, fecha_fin: e.target.value })}
                   />
                 </div>
+                <label className="flex items-center gap-2 text-sm md:col-span-2">
+                  <input
+                    type="checkbox"
+                    checked={!!form.es_vigente_manual}
+                    onChange={(e) => setForm({ ...form, es_vigente_manual: e.target.checked })}
+                  />{' '}
+                  Marcar como vigente manual (override)
+                </label>
                 <p className="text-xs text-slate-500 md:col-span-2">
                   Puedes mantener 1 periodo Semestralizado y 1 periodo Anualizado activos al mismo tiempo; al activar uno, solo se desactiva el periodo anterior de su mismo régimen.
                 </p>
@@ -990,6 +1113,7 @@ export default function Catalogo() {
             </div>
           </form>
         </Modal>
+        </div>
       </main>
     </div>
   );

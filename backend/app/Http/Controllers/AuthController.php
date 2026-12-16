@@ -7,6 +7,8 @@ use App\Models\Usuario;
 use Hash;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 
 class AuthController extends Controller
 {
@@ -20,11 +22,33 @@ class AuthController extends Controller
             'password.required' => 'La contraseña es obligatoria.',
         ]);
 
+        // Nota de deuda técnica para producción: implementar bloqueo persistente por cuenta en BD tras N fallos.
+        $claveRateLimit = 'login:'.Str::lower(trim($credenciales['ci'])).'|'.($request->ip() ?? '0.0.0.0');
+
+        if (RateLimiter::tooManyAttempts($claveRateLimit, 5)) {
+            $segundos = RateLimiter::availableIn($claveRateLimit);
+
+            Auditoria::registrar(
+                'login_bloqueado',
+                'usuarios',
+                $credenciales['ci'],
+                "Bloqueo temporal por exceso de intentos fallidos para C.I. {$credenciales['ci']} desde IP {$request->ip()}.",
+                null,
+                'FALLO'
+            );
+
+            return response()->json([
+                'mensaje' => "Demasiados intentos fallidos de inicio de sesión. Intente nuevamente en {$segundos} segundos.",
+            ], 429);
+        }
+
         $usuario = Usuario::with(['rol.permisos', 'preferencia'])
             ->where('ci', $credenciales['ci'])
             ->first();
 
         if (! $usuario || ! $usuario->activo || ! Hash::check($credenciales['password'], $usuario->password_hash)) {
+            RateLimiter::hit($claveRateLimit, 60);
+
             $motivo = ! $usuario
                 ? 'Usuario no encontrado'
                 : (! $usuario->activo ? 'Usuario inactivo' : 'Contraseña incorrecta');
@@ -40,8 +64,12 @@ class AuthController extends Controller
             return response()->json(['mensaje' => 'Credenciales inválidas o usuario inactivo.'], 401);
         }
 
+        RateLimiter::clear($claveRateLimit);
         $usuario->tokens()->where('name', 'auth-token')->delete();
-        $token = $usuario->createToken('auth-token')->plainTextToken;
+        $expiraEn = ($minutos = config('sanctum.expiration'))
+            ? now()->addMinutes((int) $minutos)
+            : null;
+        $token = $usuario->createToken('auth-token', ['*'], $expiraEn)->plainTextToken;
         $roles = $usuario->todosLosRoles();
         $permisos = $usuario->nombresPermisos();
         $usuario->setAttribute('permisos', $permisos);

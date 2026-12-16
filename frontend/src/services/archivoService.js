@@ -62,3 +62,8 @@ export async function registrarDevolucion(idPrestamo) {
   const { data } = await api.put(`/archivo/devolucion/${idPrestamo}`);
   return data;
 }
+
+export async function getMovimientosArchivo() {
+  const { data } = await api.get('/archivo/movimientos');
+  return data.movimientos ?? [];
+}

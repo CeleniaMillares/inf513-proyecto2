@@ -6,7 +6,6 @@ import {
   corregirObservacionPublica,
   simularPagoPublico,
   urlComprobantePublico,
-  urlFichaPublica,
 } from '../../services/preregistroService';
 import SelectorArchivoDoble from '../../components/formularios/SelectorArchivoDoble';
 import { prepararArchivoSubida } from '../../utils/archivoSubida';
@@ -831,14 +830,6 @@ export default function ConsultaEstado() {
               >
                 Descargar Comprobante con QR (PDF)
               </a>
-              <a
-                href={urlFichaPublica(resultadoCodigo.codigo, ciPublico.trim())}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex min-h-11 w-full items-center justify-center rounded-md border border-blue-600 bg-white px-4 py-2.5 text-center font-semibold text-blue-700 hover:bg-blue-50 sm:w-auto"
-              >
-                Descargar Ficha Oficial UAGRM (PDF)
-              </a>
             </div>
           </div>
         )}
@@ -859,14 +850,6 @@ export default function ConsultaEstado() {
                     className="inline-flex min-h-10 w-full items-center justify-center rounded-md bg-emerald-600 px-3 py-2 text-center text-xs font-semibold text-white hover:bg-emerald-700 sm:w-auto"
                   >
                     Descargar Comprobante con QR (PDF)
-                  </a>
-                  <a
-                    href={urlFichaPublica(codigoParaPdf, ci.trim())}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex min-h-10 w-full items-center justify-center rounded-md border border-blue-600 bg-white px-3 py-2 text-center text-xs font-semibold text-blue-700 hover:bg-blue-50 sm:w-auto"
-                  >
-                    Descargar Ficha Oficial UAGRM (PDF)
                   </a>
                 </div>
               )}

@@ -1,8 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import Sidebar from '../../components/layout/Sidebar';
+import { useAuth } from '../../context/AuthContext';
 import { descargarAuditoriaPdf, getAuditoria } from '../../services/auditoriaService';
-import { getGestiones } from '../../services/catalogoService';
+import { getGestiones, getGestionesAdmin } from '../../services/catalogoService';
 import { formatearFecha } from '../../utils/fechas';
+import {
+  etiquetaGestionFiltro,
+  PERMISOS_CONSULTA_GESTIONES,
+} from '../../utils/gestionCalendario';
 
 const filtrosIniciales = {
   q: '',
@@ -32,6 +37,8 @@ function truncarUserAgent(userAgent, limite = 30) {
 }
 
 export default function Auditoria() {
+  const { hasPermiso } = useAuth();
+  const puedeConsultarGestiones = hasPermiso(PERMISOS_CONSULTA_GESTIONES);
   const [filtros, setFiltros] = useState(filtrosIniciales);
   const [pagina, setPagina] = useState(1);
   const [gestiones, setGestiones] = useState([]);
@@ -59,10 +66,10 @@ export default function Auditoria() {
 
   useEffect(() => {
     cargar(filtrosIniciales, 1);
-    getGestiones()
+    (puedeConsultarGestiones ? getGestionesAdmin() : getGestiones())
       .then(setGestiones)
       .catch(() => setError('No se pudo cargar el catálogo de gestiones académicas.'));
-  }, [cargar]);
+  }, [cargar, puedeConsultarGestiones]);
 
   const rangoValido = () => {
     if (filtros.fecha_inicio && filtros.fecha_fin && filtros.fecha_inicio > filtros.fecha_fin) {
@@ -117,10 +124,11 @@ export default function Auditoria() {
   };
 
   return (
-    <div className="flex-1 bg-slate-100 flex">
+    <div className="flex w-full min-w-0 flex-1 bg-slate-100">
       <Sidebar />
-      <main className="min-w-0 flex-1 space-y-6 p-4 md:p-8">
-        <div className="rounded-xl bg-white p-4 shadow-sm sm:p-6">
+      <main className="w-full min-w-0 flex-1 p-4 md:p-8">
+        <div className="mx-auto w-full max-w-7xl space-y-6">
+          <div className="rounded-xl bg-white p-4 shadow-sm sm:p-6">
           <h1 className="text-2xl font-bold text-slate-800">Auditoría del Sistema</h1>
           <p className="mt-2 text-sm text-slate-600">
             Consulte la bitácora por rangos de fecha y gestión, con 50 registros por página.
@@ -356,7 +364,7 @@ export default function Auditoria() {
                 <option value="">Todas</option>
                 {gestiones.map((gestion) => (
                   <option key={gestion.id_gestion} value={gestion.id_gestion}>
-                    {gestion.nombre}
+                    {etiquetaGestionFiltro(gestion)}
                   </option>
                 ))}
               </select>
@@ -542,6 +550,7 @@ export default function Auditoria() {
             </div>
           )}
         </section>
+        </div>
       </main>
     </div>
   );

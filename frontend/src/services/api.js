@@ -1,10 +1,14 @@
 import axios from 'axios';
 
-export const API_BASE_URL = 'http://127.0.0.1:8001/api';
+const API_URL = (import.meta.env.VITE_API_URL || 'http://127.0.0.1:8001/api').replace(/\/+$/, '');
+
+export const API_BASE_URL = API_URL;
+export const BACKEND_BASE_URL = API_URL.replace(/\/api$/i, '');
+export const STORAGE_BASE_URL = `${BACKEND_BASE_URL}/storage/`;
 
 const api = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 30000,
+  timeout: 60000,
   timeoutErrorMessage: 'El servidor no respondió a tiempo.',
   headers: {
     Accept: 'application/json',
@@ -12,7 +16,7 @@ const api = axios.create({
   },
 });
 
-const MAX_PETICIONES_ACTIVAS = 6;
+const MAX_PETICIONES_ACTIVAS = 2;
 const colaPeticiones = [];
 let peticionesActivas = 0;
 
@@ -40,7 +44,9 @@ function ejecutarSiguientePeticion() {
   }
 }
 
-function liberarPeticion() {
+function liberarPeticion(config) {
+  if (!config?._slotAdquirido) return;
+  config._slotAdquirido = false;
   peticionesActivas = Math.max(0, peticionesActivas - 1);
   ejecutarSiguientePeticion();
 }
@@ -53,10 +59,12 @@ if (tokenInicial) {
 api.interceptors.request.use(
   (config) => new Promise((resolve) => {
     colaPeticiones.push(() => {
+      config._slotAdquirido = true;
       const token = localStorage.getItem('token');
       if (token) {
         config.headers.Authorization = `Bearer ${token}`;
       } else {
+        delete config.headers.Authorization;
         config.headers['X-Visit-Session'] = idSesionVisita();
       }
       resolve(config);
@@ -68,27 +76,79 @@ api.interceptors.request.use(
 
 api.interceptors.response.use(
   (response) => {
-    liberarPeticion();
+    liberarPeticion(response.config);
     return response;
   },
   (error) => {
-    liberarPeticion();
-    console.error('[API] Error de respuesta', {
-      url: error.config?.url,
-      baseURL: error.config?.baseURL,
-      code: error.code,
-      status: error.response?.status,
-      data: error.response?.data,
-      message: error.message,
-    });
+    liberarPeticion(error?.config);
+    if (import.meta.env.DEV) {
+      console.error('[API] Error de respuesta', {
+        url: error.config?.url,
+        code: error.code,
+        isTimeout: error?.code === 'ECONNABORTED',
+        status: error.response?.status,
+        message: error.message,
+      });
+    }
     return Promise.reject(error);
   }
 );
 
-export function urlConToken(path) {
-  const token = localStorage.getItem('token') ?? '';
-  const separador = path.includes('?') ? '&' : '?';
-  return `${API_BASE_URL}${path}${separador}token=${encodeURIComponent(token)}`;
+async function extraerErrorBlob(error) {
+  if (error?.response?.data instanceof Blob) {
+    try {
+      const texto = await error.response.data.text();
+      const json = JSON.parse(texto);
+      if (json?.mensaje) {
+        return new Error(json.mensaje);
+      }
+    } catch (parseError) {
+      if (parseError instanceof Error && parseError.message && !parseError.message.includes('JSON')) {
+        return parseError;
+      }
+    }
+  }
+  return error;
+}
+
+export async function obtenerBlobAutenticado(path, tipoFallback = 'application/pdf') {
+  try {
+    const respuesta = await api.get(path, { responseType: 'blob' });
+    const tipo = respuesta.headers?.['content-type'] || tipoFallback;
+    return respuesta.data instanceof Blob ? respuesta.data : new Blob([respuesta.data], { type: tipo });
+  } catch (error) {
+    throw await extraerErrorBlob(error);
+  }
+}
+
+function descargarBlobEnNavegador(blob, nombreArchivo) {
+  const url = URL.createObjectURL(blob);
+  const enlace = document.createElement('a');
+  enlace.href = url;
+  enlace.download = nombreArchivo;
+  document.body.appendChild(enlace);
+  enlace.click();
+  enlace.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+export async function abrirArchivoAutenticado(path, nombreFallback = 'documento.pdf') {
+  const blob = await obtenerBlobAutenticado(path);
+  const url = URL.createObjectURL(blob);
+  const ventana = window.open(url, '_blank', 'noopener,noreferrer');
+
+  if (!ventana) {
+    descargarBlobEnNavegador(blob, nombreFallback);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return;
+  }
+
+  window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+export async function descargarArchivoAutenticado(path, nombreArchivo = 'documento.pdf') {
+  const blob = await obtenerBlobAutenticado(path);
+  descargarBlobEnNavegador(blob, nombreArchivo);
 }
 
 export default api;

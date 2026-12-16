@@ -46,7 +46,6 @@ class VisitaController extends Controller
             '/admin/archivo-fisico' => 'Archivo Físico por Gabinete',
             '/admin/seguimiento' => 'Seguimiento y Cierre',
             '/admin/catalogo' => 'Catálogo Académico',
-            '/admin/conceptos' => 'Conceptos de Pago',
             '/admin/reportes' => 'Reportes Operativos y Financieros',
             '/admin/auditoria' => 'Bitácora de Auditoría',
             '/admin/usuarios' => 'Usuarios y Roles',

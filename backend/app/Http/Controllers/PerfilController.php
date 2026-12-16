@@ -21,11 +21,11 @@ class PerfilController extends Controller
         $usuario->loadMissing(['rol.permisos', 'preferencia']);
         $roles = $usuario->todosLosRoles();
         $permisos = $usuario->nombresPermisos();
-        $usuario->setAttribute('permisos', $permisos);
+        $usuarioSerializado = array_merge($usuario->toArray(), ['permisos' => $permisos]);
 
         return response()->json([
-            'user' => $usuario,
-            'usuario' => $usuario,
+            'user' => $usuarioSerializado,
+            'usuario' => $usuarioSerializado,
             'rol' => $usuario->rol,
             'roles' => $roles,
             'permisos' => $permisos,
@@ -85,12 +85,12 @@ class PerfilController extends Controller
 
         $roles = $usuario->todosLosRoles();
         $permisos = $usuario->nombresPermisos();
-        $usuario->setAttribute('permisos', $permisos);
+        $usuarioSerializado = array_merge($usuario->toArray(), ['permisos' => $permisos]);
 
         return response()->json([
             'mensaje' => 'Perfil actualizado correctamente.',
-            'user' => $usuario,
-            'usuario' => $usuario,
+            'user' => $usuarioSerializado,
+            'usuario' => $usuarioSerializado,
             'rol' => $usuario->rol,
             'roles' => $roles,
             'permisos' => $permisos,

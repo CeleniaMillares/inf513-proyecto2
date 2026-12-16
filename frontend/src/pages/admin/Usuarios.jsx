@@ -1,18 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import Sidebar from '../../components/layout/Sidebar';
+import BotonVolver from '../../components/layout/BotonVolver';
+import { useAuth } from '../../context/AuthContext';
+import { STORAGE_BASE_URL } from '../../services/api';
 import {
-  actualizarRol,
   actualizarUsuario,
-  crearRol,
   crearUsuario,
   desactivarUsuario,
-  eliminarRol,
   getRoles,
   getUsuarios,
 } from '../../services/usuarioService';
-import { getPermisos } from '../../services/permisoService';
-
-const STORAGE_BASE_URL = 'http://127.0.0.1:8001/storage/';
 
 const formularioVacio = {
   nombres: '',
@@ -26,8 +23,6 @@ const formularioVacio = {
   fotoArchivo: null,
   activo: true,
 };
-
-const rolVacio = { nombre: '', descripcion: '', id_permisos: [] };
 
 function mensajeBackend(error, porDefecto) {
   const data = error?.response?.data;
@@ -67,9 +62,9 @@ function extraerLista(responseData, claves = []) {
 }
 
 export default function Usuarios() {
+  const { authLoading, token, isAuthenticated } = useAuth();
   const [usuarios, setUsuarios] = useState([]);
   const [roles, setRoles] = useState([]);
-  const [permisos, setPermisos] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [guardando, setGuardando] = useState(false);
   const [desactivando, setDesactivando] = useState('');
@@ -79,16 +74,15 @@ export default function Usuarios() {
   const [modal, setModal] = useState({ open: false, usuario: null });
   const [form, setForm] = useState(formularioVacio);
   const [vista, setVista] = useState('usuarios');
-  const [rolForm, setRolForm] = useState(rolVacio);
-  const [rolEditando, setRolEditando] = useState(null);
-  const [guardandoRol, setGuardandoRol] = useState(false);
 
   const cargarUsuarios = useCallback(async () => {
     setCargando(true);
     setErrorDetalle('');
     if (!localStorage.getItem('token')) {
       const detalle = '[SIN_TOKEN] No hay token en localStorage. Inicie sesión nuevamente.';
-      console.error('Error al cargar usuarios:', detalle);
+      if (import.meta.env.DEV) {
+        console.error('Error al cargar usuarios:', detalle);
+      }
       setError(detalle);
       setErrorDetalle(detalle);
       setCargando(false);
@@ -100,7 +94,9 @@ export default function Usuarios() {
       setUsuarios(lista);
     } catch (err) {
       const detalle = detalleError(err, 'No se pudo cargar la lista de usuarios.');
-      console.error('Error al cargar usuarios:', err.response?.data || err.message, detalle);
+      if (import.meta.env.DEV) {
+        console.error('Error al cargar usuarios:', err.response?.status, err.message);
+      }
       setError(detalle);
       setErrorDetalle(detalle);
     } finally {
@@ -112,7 +108,9 @@ export default function Usuarios() {
     setErrorDetalle('');
     if (!localStorage.getItem('token')) {
       const detalle = '[SIN_TOKEN] No hay token en localStorage. Inicie sesión nuevamente.';
-      console.error('Error al cargar roles:', detalle);
+      if (import.meta.env.DEV) {
+        console.error('Error al cargar roles:', detalle);
+      }
       setError(detalle);
       setErrorDetalle(detalle);
       return;
@@ -123,38 +121,33 @@ export default function Usuarios() {
       setRoles(lista);
     } catch (err) {
       const detalle = detalleError(err, 'No se pudo cargar la lista de roles.');
-      console.error('Error al cargar roles:', err.response?.data || err.message, detalle);
-      setError(detalle);
-      setErrorDetalle(detalle);
-    }
-  }, []);
-
-  const cargarPermisos = useCallback(async () => {
-    setErrorDetalle('');
-    if (!localStorage.getItem('token')) {
-      const detalle = '[SIN_TOKEN] No hay token en localStorage. Inicie sesión nuevamente.';
-      console.error('Error al cargar permisos:', detalle);
-      setError(detalle);
-      setErrorDetalle(detalle);
-      return;
-    }
-    try {
-      const response = await getPermisos();
-      const lista = extraerLista(response?.data ?? response, ['permisos']);
-      setPermisos(lista);
-    } catch (err) {
-      const detalle = detalleError(err, 'No se pudo cargar la lista de permisos.');
-      console.error('Error al cargar permisos:', err.response?.data || err.message, detalle);
+      if (import.meta.env.DEV) {
+        console.error('Error al cargar roles:', err.response?.status, err.message);
+      }
       setError(detalle);
       setErrorDetalle(detalle);
     }
   }, []);
 
   useEffect(() => {
-    cargarUsuarios();
-    cargarRoles();
-    cargarPermisos();
-  }, [cargarUsuarios, cargarRoles, cargarPermisos]);
+    if (authLoading || !isAuthenticated() || !Boolean(token || localStorage.getItem('token'))) {
+      return undefined;
+    }
+
+    let activo = true;
+
+    const inicializar = async () => {
+      await cargarUsuarios();
+      if (!activo) return;
+      await cargarRoles();
+    };
+
+    inicializar();
+
+    return () => {
+      activo = false;
+    };
+  }, [authLoading, isAuthenticated, token, cargarUsuarios, cargarRoles]);
 
   const abrirNuevo = () => {
     const rolInicial = roles[0]?.id_rol ?? '';
@@ -236,11 +229,12 @@ export default function Usuarios() {
       setMensaje(respuesta.mensaje ?? 'Usuario guardado correctamente.');
       await cargarUsuarios();
     } catch (err) {
-      console.error('[Usuarios] Error al guardar usuario', {
-        status: err.response?.status,
-        data: err.response?.data,
-        message: err.message,
-      });
+      if (import.meta.env.DEV) {
+        console.error('[Usuarios] Error al guardar usuario', {
+          status: err.response?.status,
+          message: err.message,
+        });
+      }
       setError(mensajeBackend(err, 'No se pudo guardar el usuario.'));
     } finally {
       setGuardando(false);
@@ -259,11 +253,12 @@ export default function Usuarios() {
       setMensaje(respuesta.mensaje ?? 'Usuario desactivado correctamente.');
       await cargarUsuarios();
     } catch (err) {
-      console.error('[Usuarios] Error al desactivar usuario', {
-        status: err.response?.status,
-        data: err.response?.data,
-        message: err.message,
-      });
+      if (import.meta.env.DEV) {
+        console.error('[Usuarios] Error al desactivar usuario', {
+          status: err.response?.status,
+          message: err.message,
+        });
+      }
       setError(mensajeBackend(err, 'No se pudo desactivar el usuario.'));
     } finally {
       setDesactivando('');
@@ -273,175 +268,57 @@ export default function Usuarios() {
   const abrirGestionRoles = () => {
     setError('');
     setMensaje('');
-    setRolEditando(null);
-    setRolForm(rolVacio);
     setVista('roles');
-  };
-
-  const abrirNuevoRol = () => {
-    setError('');
-    setMensaje('');
-    setRolEditando(null);
-    setRolForm(rolVacio);
-    setVista('rol_form');
-  };
-
-  const abrirEditarRol = (rol) => {
-    setError('');
-    setMensaje('');
-    setRolEditando(rol);
-    setRolForm({
-      nombre: rol.nombre ?? '',
-      descripcion: rol.descripcion ?? '',
-      id_permisos: (rol.permisos ?? []).map((permiso) => permiso.id_permiso).filter(Boolean),
-    });
-    setVista('rol_form');
-  };
-
-  const cancelarFormularioRol = () => {
-    setError('');
-    setRolEditando(null);
-    setRolForm(rolVacio);
-    setVista('roles');
-  };
-
-  const todosPermisosSeleccionados =
-    permisos.length > 0 && permisos.every((p) => (rolForm.id_permisos ?? []).includes(p.id_permiso));
-
-  const alternarTodosPermisos = () => {
-    setRolForm((actual) => ({
-      ...actual,
-      id_permisos: todosPermisosSeleccionados ? [] : permisos.map((p) => p.id_permiso),
-    }));
-  };
-
-  const guardarRol = async (evento) => {
-    evento.preventDefault();
-    setError('');
-    setMensaje('');
-
-    const idsSeleccionados = Array.from(new Set(rolForm.id_permisos ?? [])).filter(Boolean);
-    if (idsSeleccionados.length === 0) {
-      setError('Debe seleccionar al menos un permiso para el rol.');
-      return;
-    }
-
-    setGuardandoRol(true);
-    const payloadRol = {
-      nombre: rolForm.nombre.trim(),
-      descripcion: rolForm.descripcion.trim() || null,
-      id_permisos: idsSeleccionados,
-      permisos: idsSeleccionados,
-    };
-
-    try {
-      const respuesta = rolEditando
-        ? await actualizarRol(rolEditando.id_rol, payloadRol)
-        : await crearRol(payloadRol);
-      setRolForm(rolVacio);
-      setRolEditando(null);
-      setVista('roles');
-      setMensaje(respuesta.mensaje ?? 'Rol guardado correctamente.');
-      await cargarRoles();
-    } catch (err) {
-      console.error('[Usuarios] Error al guardar rol', {
-        status: err.response?.status,
-        data: err.response?.data,
-        message: err.message,
-      });
-      setError(mensajeBackend(err, 'No se pudo guardar el rol.'));
-    } finally {
-      setGuardandoRol(false);
-    }
-  };
-
-  const eliminarRolSeleccionado = async (rol) => {
-    if (!window.confirm(`¿Desea eliminar el rol ${rol.nombre}?`)) return;
-
-    setError('');
-    setMensaje('');
-
-    try {
-      const respuesta = await eliminarRol(rol.id_rol);
-      if (rolEditando?.id_rol === rol.id_rol) {
-        setRolEditando(null);
-        setRolForm(rolVacio);
-      }
-      setMensaje(respuesta.mensaje ?? 'Rol eliminado correctamente.');
-      await cargarRoles();
-    } catch (err) {
-      console.error('[Usuarios] Error al eliminar rol', {
-        status: err.response?.status,
-        data: err.response?.data,
-        message: err.message,
-      });
-      setError(mensajeBackend(err, 'No se pudo eliminar el rol.'));
-    }
   };
 
   return (
-    <div className="flex-1 bg-slate-100 flex">
+    <div className="flex w-full min-w-0 flex-1 bg-slate-100">
       <Sidebar />
-      <main className="min-w-0 flex-1 space-y-6 p-4 md:p-8">
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white p-4 shadow-sm sm:p-6">
+      <main className="w-full min-w-0 flex-1 p-4 md:p-8">
+        <div className="mx-auto w-full max-w-7xl space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white p-4 shadow-sm sm:p-6">
           <div>
-            <h1 className="text-2xl font-bold text-slate-800">
-              {vista === 'usuarios' ? 'Gestión de Usuarios' : 'Gestionar Roles'}
-            </h1>
+            <div className="flex flex-wrap items-center gap-2.5">
+              {vista !== 'usuarios' && (
+                <BotonVolver
+                  onClick={() => {
+                    setError('');
+                    setMensaje('');
+                    setVista('usuarios');
+                  }}
+                />
+              )}
+              <h1 className="text-2xl font-bold text-slate-800">
+                {vista === 'usuarios' ? 'Gestión de Usuarios' : 'Roles del Sistema'}
+              </h1>
+            </div>
             <p className="mt-2 text-sm text-slate-600">
               {vista === 'usuarios'
                 ? 'Administre usuarios, roles asignados y estado de acceso al sistema.'
-                : 'Revise los roles del sistema, sus permisos asignados o cree nuevos roles personalizados.'}
+                : 'Los 4 roles institucionales son fijos (solo lectura). Consulte aquí sus permisos asignados.'}
             </p>
             {errorDetalle && (
               <p className="mt-2 text-sm font-medium text-red-600">{errorDetalle}</p>
             )}
           </div>
-          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-            {vista === 'usuarios' ? (
-              <>
-                <button
-                  type="button"
-                  onClick={abrirGestionRoles}
-                  className="w-full min-h-11 rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 sm:w-auto"
-                >
-                  Gestionar Roles
-                </button>
-                <button
-                  type="button"
-                  onClick={abrirNuevo}
-                  className="w-full min-h-11 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 sm:w-auto"
-                >
-                  Nuevo Usuario
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setError('');
-                    setMensaje('');
-                    setRolEditando(null);
-                    setRolForm(rolVacio);
-                    setVista('usuarios');
-                  }}
-                  className="w-full min-h-11 rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 sm:w-auto"
-                >
-                  Volver a Usuarios
-                </button>
-                {vista === 'roles' && (
-                  <button
-                    type="button"
-                    onClick={abrirNuevoRol}
-                    className="w-full min-h-11 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 sm:w-auto"
-                  >
-                    + Crear Rol
-                  </button>
-                )}
-              </>
-            )}
-          </div>
+          {vista === 'usuarios' && (
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+              <button
+                type="button"
+                onClick={abrirGestionRoles}
+                className="w-full min-h-11 rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 sm:w-auto"
+              >
+                Ver Roles
+              </button>
+              <button
+                type="button"
+                onClick={abrirNuevo}
+                className="w-full min-h-11 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 sm:w-auto"
+              >
+                Nuevo Usuario
+              </button>
+            </div>
+          )}
         </div>
 
         {error && (
@@ -499,138 +376,11 @@ export default function Usuarios() {
                           </div>
                         </div>
                       </div>
-
-                      <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-4">
-                        <button
-                          type="button"
-                          onClick={() => abrirEditarRol(rol)}
-                          className="min-h-10 rounded-md bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
-                        >
-                          Editar
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => eliminarRolSeleccionado(rol)}
-                          disabled={totalUsuarios > 0}
-                          title={totalUsuarios > 0 ? 'No se puede eliminar un rol con usuarios asignados' : undefined}
-                          className="min-h-10 rounded-md bg-red-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600"
-                        >
-                          Eliminar
-                        </button>
-                      </div>
                     </article>
                   );
                 })}
               </div>
             )}
-          </section>
-        )}
-
-        {vista === 'rol_form' && (
-          <section className="rounded-xl bg-white p-6 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
-              <div>
-                <h2 className="text-lg font-bold text-slate-800">
-                  {rolEditando ? `Editar Rol: ${rolEditando.nombre}` : 'Crear Nuevo Rol'}
-                </h2>
-                <p className="mt-1 text-sm text-slate-600">
-                  Defina el nombre, descripción y los permisos habilitados para este rol.
-                </p>
-              </div>
-            </div>
-
-            <form onSubmit={guardarRol} className="mt-5 space-y-5">
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <label className="text-sm md:col-span-2">
-                  <span className="block font-medium text-slate-700">Nombre del Rol *</span>
-                  <input
-                    required
-                    maxLength={50}
-                    value={rolForm.nombre}
-                    onChange={(evento) => setRolForm((actual) => ({ ...actual, nombre: evento.target.value }))}
-                    placeholder="Ej. Coordinador de Carrera"
-                    className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2"
-                  />
-                </label>
-                <label className="text-sm md:col-span-2">
-                  <span className="block font-medium text-slate-700">Descripción</span>
-                  <textarea
-                    rows={3}
-                    maxLength={500}
-                    value={rolForm.descripcion}
-                    onChange={(evento) => setRolForm((actual) => ({ ...actual, descripcion: evento.target.value }))}
-                    placeholder="Describa las responsabilidades de este rol"
-                    className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2"
-                  />
-                </label>
-              </div>
-
-              <fieldset className="text-sm">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <legend className="font-medium text-slate-700">
-                    Selección de Permisos * ({(rolForm.id_permisos ?? []).length} de {permisos.length})
-                  </legend>
-                  {permisos.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={alternarTodosPermisos}
-                      className="rounded-md border border-slate-300 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                    >
-                      {todosPermisosSeleccionados ? 'Limpiar' : 'Seleccionar todos'}
-                    </button>
-                  )}
-                </div>
-                <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                  {permisos.map((permiso) => {
-                    const marcado = (rolForm.id_permisos ?? []).includes(permiso.id_permiso);
-                    return (
-                      <label
-                        key={permiso.id_permiso}
-                        className={`flex cursor-pointer items-start gap-2 rounded-md border p-2.5 transition ${
-                          marcado
-                            ? 'border-blue-500 bg-blue-50'
-                            : 'border-slate-200 hover:bg-slate-50'
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={marcado}
-                          onChange={(evento) => {
-                            const seleccionados = evento.target.checked
-                              ? [...(rolForm.id_permisos ?? []), permiso.id_permiso]
-                              : (rolForm.id_permisos ?? []).filter((id) => id !== permiso.id_permiso);
-                            setRolForm((actual) => ({ ...actual, id_permisos: seleccionados }));
-                          }}
-                          className="mt-0.5"
-                        />
-                        <span>
-                          <span className="block font-medium text-slate-800">{permiso.nombre}</span>
-                          <span className="block text-xs text-slate-500">{permiso.descripcion}</span>
-                        </span>
-                      </label>
-                    );
-                  })}
-                  {!permisos.length && <span className="text-slate-500">No hay permisos disponibles.</span>}
-                </div>
-              </fieldset>
-
-              <div className="flex flex-col gap-2 border-t border-slate-200 pt-4 sm:flex-row sm:justify-end">
-                <button
-                  type="button"
-                  onClick={cancelarFormularioRol}
-                  className="w-full min-h-11 rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 sm:w-auto"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={guardandoRol}
-                  className="w-full min-h-11 rounded-md bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
-                >
-                  {guardandoRol ? 'Guardando…' : 'Guardar Rol'}
-                </button>
-              </div>
-            </form>
           </section>
         )}
 
@@ -814,6 +564,7 @@ export default function Usuarios() {
             </div>
           </div>
         )}
+        </div>
       </main>
 
       {modal.open && (

@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import Sidebar from '../../components/layout/Sidebar';
+import BotonVolver from '../../components/layout/BotonVolver';
 import { useAuth } from '../../context/AuthContext';
-import { urlConToken } from '../../services/api';
-import { getExpediente } from '../../services/expedienteService';
+import { abrirArchivoAutenticado } from '../../services/api';
+import { getExpediente, getExpedientes } from '../../services/expedienteService';
 import {
   buscarExpediente,
   cerrarExpediente,
@@ -62,6 +63,13 @@ function estadoLegible(estado) {
   return ESTADOS_LEGIBLES[estado] ?? String(estado ?? '—').replaceAll('_', ' ');
 }
 
+function classEstadoBadge(estado) {
+  if (estado === 'LISTO_REGISTRO') return 'bg-emerald-100 text-emerald-800';
+  if (estado === 'APROBADO') return 'bg-green-100 text-green-800';
+  if (estado === 'OBSERVADO') return 'bg-rose-100 text-rose-800';
+  return 'bg-blue-100 text-blue-800';
+}
+
 function accionLegible(accion) {
   return ACCIONES_HISTORIAL[accion] ?? String(accion ?? 'Evento').replaceAll('_', ' ');
 }
@@ -81,7 +89,8 @@ function mensajeError(error, porDefecto) {
 }
 
 export default function Seguimiento() {
-  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const expedienteInicial = searchParams.get('codigo') ?? '';
   const expedienteInicialId = searchParams.get('expediente') ?? '';
   const { hasPermiso } = useAuth();
@@ -95,7 +104,19 @@ export default function Seguimiento() {
 
   const [buscando, setBuscando] = useState(false);
   const [cargando, setCargando] = useState(false);
+  const [cargandoRecientes, setCargandoRecientes] = useState(true);
   const [cargandoAlertas, setCargandoAlertas] = useState(false);
+  const [recientes, setRecientes] = useState([]);
+  const [resumenKpis, setResumenKpis] = useState(null);
+  const [filtroActivo, setFiltroActivo] = useState('');
+  const [metaPaginacion, setMetaPaginacion] = useState({
+    current_page: 1,
+    last_page: 1,
+    per_page: 12,
+    total: 0,
+    from: 0,
+    to: 0,
+  });
   const [cerrando, setCerrando] = useState(false);
   const [reabriendo, setReabriendo] = useState(false);
   const [alertaResolviendo, setAlertaResolviendo] = useState(null);
@@ -107,6 +128,71 @@ export default function Seguimiento() {
   const [error, setError] = useState('');
   const [errorAlertas, setErrorAlertas] = useState('');
   const [mensaje, setMensaje] = useState('');
+
+  const cargarResumenYRecientes = useCallback(async (page = 1, estado = '') => {
+    setCargandoRecientes(true);
+    try {
+      const datos = await getExpedientes({ page, estado });
+      const items = datos?.data ?? datos?.expedientes ?? [];
+      setRecientes(items);
+      setMetaPaginacion(
+        datos?.meta ?? {
+          current_page: page,
+          last_page: 1,
+          per_page: 12,
+          total: items.length,
+          from: items.length ? 1 : 0,
+          to: items.length,
+        }
+      );
+      setResumenKpis(datos?.resumen ?? null);
+    } catch (err) {
+      setError(mensajeError(err, 'No se pudo cargar el listado de expedientes de seguimiento.'));
+    } finally {
+      setCargandoRecientes(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void cargarResumenYRecientes(1, '');
+  }, [cargarResumenYRecientes]);
+
+  const cambiarPagina = (nuevaPagina) => {
+    if (cargandoRecientes) return;
+    if (nuevaPagina < 1 || nuevaPagina > (metaPaginacion.last_page || 1)) return;
+    void cargarResumenYRecientes(nuevaPagina, filtroActivo);
+  };
+
+  const aplicarFiltroKpi = (estadoObjetivo) => {
+    const siguiente = filtroActivo === estadoObjetivo ? '' : estadoObjetivo;
+    setFiltroActivo(siguiente);
+    void cargarResumenYRecientes(1, siguiente);
+  };
+
+  const limpiarFiltroKpi = () => {
+    setFiltroActivo('');
+    void cargarResumenYRecientes(1, '');
+  };
+
+  const handleVolver = () => {
+    const vienePorUrl = Boolean(expedienteInicialId.trim() || expedienteInicial.trim());
+    if (vienePorUrl && window.history.state?.idx > 0) {
+      navigate(-1);
+      return;
+    }
+    if (vienePorUrl) {
+      setSearchParams({}, { replace: true });
+    }
+    setExpediente(null);
+    setSeguimiento(null);
+    setAlertas([]);
+    setCerrado(false);
+    setTermino('');
+    setError('');
+    setErrorBusqueda('');
+    setErrorAlertas('');
+    setMensaje('');
+  };
 
   const cargarSeguimiento = async (idExpediente) => {
     setCargando(true);
@@ -181,6 +267,31 @@ export default function Seguimiento() {
     }
   };
 
+  const seleccionarExpedienteRapido = async (item) => {
+    if (!item?.id_expediente) return;
+    setTermino(item.codigo_expediente || item.codigo_preregistro || item.ci || '');
+    setBuscando(true);
+    setErrorBusqueda('');
+    setError('');
+    setMensaje('');
+    setErrorAlertas('');
+
+    try {
+      const encontrado = await getExpediente(item.id_expediente);
+      if (!encontrado) {
+        setErrorBusqueda('No se encontró el expediente seleccionado.');
+        return;
+      }
+      setExpediente(encontrado);
+      await cargarSeguimiento(encontrado.id_expediente);
+      await cargarAlertas(encontrado.id_expediente);
+    } catch (err) {
+      setErrorBusqueda(mensajeError(err, 'No se pudo cargar el expediente seleccionado.'));
+    } finally {
+      setBuscando(false);
+    }
+  };
+
   useEffect(() => {
     const idObjetivo = expedienteInicialId.trim();
     const codigoObjetivo = expedienteInicial.trim();
@@ -232,6 +343,7 @@ export default function Seguimiento() {
       const datos = await cerrarExpediente(expediente.id_expediente);
 
       await cargarSeguimiento(expediente.id_expediente);
+      void cargarResumenYRecientes(metaPaginacion.current_page || 1, filtroActivo);
       setMensaje(datos.mensaje);
     } catch (err) {
       setError(mensajeError(err, 'No se pudo cerrar el expediente.'));
@@ -256,6 +368,7 @@ export default function Seguimiento() {
       const datos = await resolverAlerta(idAlerta);
       await cargarAlertas(expediente.id_expediente);
       await cargarSeguimiento(expediente.id_expediente);
+      void cargarResumenYRecientes(metaPaginacion.current_page || 1, filtroActivo);
       setMensaje(datos.mensaje);
     } catch (err) {
       setErrorAlertas(mensajeError(err, 'No se pudo resolver la alerta.'));
@@ -275,6 +388,7 @@ export default function Seguimiento() {
     try {
       const datos = await reabrirExpediente(expediente.id_expediente, motivoReapertura);
       await cargarSeguimiento(expediente.id_expediente);
+      void cargarResumenYRecientes(metaPaginacion.current_page || 1, filtroActivo);
       setModalReapertura(false);
       setMotivoReapertura('');
       setMensaje(datos.mensaje);
@@ -296,16 +410,17 @@ export default function Seguimiento() {
         .map((tarjeta) => tarjeta.detalle);
 
   return (
-    <div className="flex min-h-screen bg-slate-100">
+    <div className="flex min-h-screen w-full min-w-0 flex-1 bg-slate-100">
       <Sidebar />
 
-      <main className="min-w-0 flex-1 space-y-6 p-4 md:p-8">
-        <header>
-          <h1 className="text-2xl font-bold text-slate-800">Seguimiento y Cierre</h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Verificación de requisitos antes del registro institucional.
-          </p>
-        </header>
+      <main className="w-full min-w-0 flex-1 p-4 md:p-8">
+        <div className="mx-auto w-full max-w-7xl space-y-6">
+          <header className="rounded-xl bg-white p-4 shadow-sm sm:p-6">
+            <h1 className="text-2xl font-bold text-slate-800">Seguimiento y Cierre</h1>
+            <p className="mt-1 text-sm text-slate-600">
+              Verificación de requisitos antes del registro institucional.
+            </p>
+          </header>
 
         {mensaje && (
           <div className="rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">
@@ -348,9 +463,12 @@ export default function Seguimiento() {
 
           {expediente && (
             <div className="mt-4 rounded-lg border border-slate-200 p-4 text-sm">
-              <p translate="no" className="notranslate font-semibold text-slate-800">
-                {expediente.codigo_expediente ?? expediente.codigo_preregistro ?? '—'}
-              </p>
+              <div className="mb-2 flex flex-wrap items-center gap-2.5">
+                <BotonVolver onClick={handleVolver} />
+                <p translate="no" className="notranslate font-semibold text-slate-800">
+                  {expediente.codigo_expediente ?? expediente.codigo_preregistro ?? '—'}
+                </p>
+              </div>
               {expediente.codigo_preregistro && (
                 <p className="text-slate-600">
                   Pre-registro: <span translate="no" className="notranslate">{expediente.codigo_preregistro}</span>
@@ -368,19 +486,296 @@ export default function Seguimiento() {
               </p>
               <button
                 type="button"
-                onClick={() =>
-                  window.open(
-                    urlConToken(`/expedientes/${expediente.id_expediente}/pdf`),
-                    '_blank',
-                    'noopener,noreferrer'
-                  )
-                }
+                onClick={async () => {
+                  setError('');
+                  try {
+                    await abrirArchivoAutenticado(
+                      `/expedientes/${expediente.id_expediente}/pdf`,
+                      `expediente-${expediente.codigo_expediente || expediente.id_expediente}.pdf`
+                    );
+                  } catch (err) {
+                    setError(mensajeError(err, 'No se pudo descargar el resumen PDF del expediente.'));
+                  }
+                }}
                 className="mt-3 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
               >
                 Descargar resumen PDF
               </button>
             </div>
           )}
+        </section>
+
+        <section aria-label="Resumen de seguimiento" className="grid w-full grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
+          <button
+            type="button"
+            onClick={() => aplicarFiltroKpi('PRE_REGISTRADO')}
+            aria-pressed={filtroActivo === 'PRE_REGISTRADO'}
+            className={`flex w-full cursor-pointer items-center justify-between rounded-2xl border bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${
+              filtroActivo === 'PRE_REGISTRADO'
+                ? 'border-blue-500 ring-2 ring-blue-200'
+                : 'border-blue-100 hover:border-blue-300'
+            }`}
+          >
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Expedientes en Proceso</p>
+              <p className="mt-1.5 text-3xl font-bold text-blue-700">{resumenKpis?.en_proceso ?? 0}</p>
+              <p className="mt-1 text-xs text-slate-500">En revisión de datos y documentos</p>
+            </div>
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-6 w-6" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 7v5l3 2" />
+              </svg>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => aplicarFiltroKpi('APROBADO')}
+            aria-pressed={filtroActivo === 'APROBADO'}
+            className={`flex w-full cursor-pointer items-center justify-between rounded-2xl border bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${
+              filtroActivo === 'APROBADO'
+                ? 'border-emerald-500 ring-2 ring-emerald-200'
+                : 'border-emerald-100 hover:border-emerald-300'
+            }`}
+          >
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Listos para Cierre</p>
+              <p className="mt-1.5 text-3xl font-bold text-emerald-700">{resumenKpis?.listos_cierre ?? 0}</p>
+              <p className="mt-1 text-xs text-slate-500">Documentos aprobados en trámite</p>
+            </div>
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-6 w-6" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" d="m9 12 2 2 4-4m6 2a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+              </svg>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => aplicarFiltroKpi('OBSERVADO')}
+            aria-pressed={filtroActivo === 'OBSERVADO'}
+            className={`flex w-full cursor-pointer items-center justify-between rounded-2xl border bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${
+              filtroActivo === 'OBSERVADO'
+                ? 'border-rose-500 ring-2 ring-rose-200'
+                : 'border-rose-100 hover:border-rose-300'
+            }`}
+          >
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Documentos Observados</p>
+              <p className="mt-1.5 text-3xl font-bold text-rose-600">{resumenKpis?.observados ?? 0}</p>
+              <p className="mt-1 text-xs text-slate-500">Requieren subsanación</p>
+            </div>
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-6 w-6" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
+              </svg>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => aplicarFiltroKpi('LISTO_REGISTRO')}
+            aria-pressed={filtroActivo === 'LISTO_REGISTRO'}
+            className={`flex w-full cursor-pointer items-center justify-between rounded-2xl border bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${
+              filtroActivo === 'LISTO_REGISTRO'
+                ? 'border-slate-600 ring-2 ring-slate-300'
+                : 'border-slate-200 hover:border-slate-400'
+            }`}
+          >
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Expedientes Cerrados</p>
+              <p className="mt-1.5 text-3xl font-bold text-slate-800">{resumenKpis?.cerrados ?? 0}</p>
+              <p className="mt-1 text-xs text-slate-500">Listos para registro oficial</p>
+            </div>
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-6 w-6" aria-hidden="true">
+                <rect x="4" y="10" width="16" height="10" rx="2" />
+                <path strokeLinecap="round" d="M8 10V7a4 4 0 1 1 8 0v3" />
+              </svg>
+            </div>
+          </button>
+        </section>
+
+        <section className="w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3.5 sm:px-6">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-semibold text-slate-800">Atención Rápida · Expedientes</h2>
+                {filtroActivo && (
+                  <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${classEstadoBadge(filtroActivo)}`}>
+                    Filtro: {estadoLegible(filtroActivo)}
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-slate-500">
+                Seleccione un expediente o haga clic en una tarjeta superior para filtrar por estado.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {filtroActivo && (
+                <button
+                  type="button"
+                  onClick={limpiarFiltroKpi}
+                  disabled={cargandoRecientes}
+                  className="min-h-9 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 disabled:opacity-50"
+                >
+                  Limpiar filtros · Ver Todos
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => void cargarResumenYRecientes(metaPaginacion.current_page || 1, filtroActivo)}
+                disabled={cargandoRecientes}
+                className="min-h-9 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                {cargandoRecientes ? 'Actualizando…' : 'Actualizar lista'}
+              </button>
+            </div>
+          </div>
+
+          {cargandoRecientes ? (
+            <>
+              <div className="space-y-3 p-4 md:hidden">
+                {Array.from({ length: 5 }).map((_, idx) => (
+                  <div key={`skeleton-seg-card-${idx}`} className="animate-pulse rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+                    <div className="flex justify-between gap-2">
+                      <div className="h-4 w-28 rounded bg-slate-200" />
+                      <div className="h-5 w-20 rounded-full bg-slate-200" />
+                    </div>
+                    <div className="mt-2 h-4 w-2/3 rounded bg-slate-200" />
+                    <div className="mt-1.5 h-3 w-1/2 rounded bg-slate-200" />
+                    <div className="mt-3 h-9 w-full rounded-lg bg-slate-200" />
+                  </div>
+                ))}
+              </div>
+              <div className="hidden w-full overflow-x-auto md:block">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-slate-100 text-xs font-semibold uppercase tracking-wide text-slate-600">
+                    <tr>
+                      <th className="whitespace-nowrap px-4 py-3">Código (EXP)</th>
+                      <th className="px-4 py-3">Postulante</th>
+                      <th className="px-4 py-3">Carrera</th>
+                      <th className="whitespace-nowrap px-4 py-3">Estado</th>
+                      <th className="whitespace-nowrap px-4 py-3 text-right">Acción</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200">
+                    {Array.from({ length: 5 }).map((_, idx) => (
+                      <tr key={`skeleton-seg-row-${idx}`} className="animate-pulse">
+                        <td className="px-4 py-3.5"><div className="h-5 w-28 rounded bg-slate-200" /></td>
+                        <td className="px-4 py-3.5"><div className="h-4 w-44 rounded bg-slate-200" /></td>
+                        <td className="px-4 py-3.5"><div className="h-4 w-48 rounded bg-slate-200" /></td>
+                        <td className="px-4 py-3.5"><div className="h-5 w-24 rounded-full bg-slate-200" /></td>
+                        <td className="px-4 py-3.5 text-right"><div className="ml-auto h-8 w-20 rounded-lg bg-slate-200" /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          ) : recientes.length === 0 ? (
+            <p className="p-6 text-center text-sm text-slate-500">No hay expedientes registrados todavía.</p>
+          ) : (
+            <>
+              <div className="space-y-3 p-4 md:hidden">
+                {recientes.map((item) => (
+                  <article key={item.id_expediente} className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-sm">
+                    <div className="flex items-start justify-between gap-2">
+                      <span translate="no" className="notranslate font-mono text-xs font-bold text-slate-800">
+                        {item.codigo_expediente || item.codigo_preregistro || '—'}
+                      </span>
+                      <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${classEstadoBadge(item.estado)}`}>
+                        {item.estado_legible || estadoLegible(item.estado)}
+                      </span>
+                    </div>
+                    <p className="mt-1.5 font-medium text-slate-900">{item.nombre_completo}</p>
+                    <p className="mt-0.5 text-xs text-slate-600">{item.carrera?.etiqueta || 'Sin carrera'}</p>
+                    <button
+                      type="button"
+                      onClick={() => void seleccionarExpedienteRapido(item)}
+                      className="mt-3 min-h-10 w-full rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+                    >
+                      Revisar
+                    </button>
+                  </article>
+                ))}
+              </div>
+
+              <div className="hidden w-full overflow-x-auto md:block">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-slate-100 text-xs font-semibold uppercase tracking-wide text-slate-600">
+                    <tr>
+                      <th className="whitespace-nowrap px-4 py-3">Código (EXP)</th>
+                      <th className="px-4 py-3">Postulante</th>
+                      <th className="px-4 py-3">Carrera</th>
+                      <th className="whitespace-nowrap px-4 py-3">Estado</th>
+                      <th className="whitespace-nowrap px-4 py-3 text-right">Acción</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200">
+                    {recientes.map((item) => (
+                      <tr
+                        key={item.id_expediente}
+                        className="odd:bg-white even:bg-slate-50/70 hover:bg-blue-50/50 transition-colors"
+                      >
+                        <td className="whitespace-nowrap px-4 py-3">
+                          <span translate="no" className="notranslate inline-block rounded bg-slate-100 px-2 py-0.5 font-mono text-xs font-bold text-slate-800">
+                            {item.codigo_expediente || item.codigo_preregistro || '—'}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <p className="font-medium text-slate-900">{item.nombre_completo}</p>
+                          <p className="text-xs text-slate-500">C.I. {item.ci}</p>
+                        </td>
+                        <td className="px-4 py-3 text-slate-700">{item.carrera?.etiqueta || 'Sin carrera'}</td>
+                        <td className="whitespace-nowrap px-4 py-3">
+                          <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${classEstadoBadge(item.estado)}`}>
+                            {item.estado_legible || estadoLegible(item.estado)}
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() => void seleccionarExpedienteRapido(item)}
+                            className="min-h-9 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
+                          >
+                            Revisar
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-3 text-xs text-slate-600 sm:px-6">
+            <p>
+              Página <span className="font-semibold text-slate-800">{metaPaginacion.current_page}</span> de{' '}
+              <span className="font-semibold text-slate-800">{metaPaginacion.last_page}</span>
+              {metaPaginacion.total > 0 && <> · {metaPaginacion.total} registros</>}
+            </p>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => cambiarPagina((metaPaginacion.current_page || 1) - 1)}
+                disabled={cargandoRecientes || (metaPaginacion.current_page || 1) <= 1}
+                className="min-h-9 rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Anterior
+              </button>
+              <button
+                type="button"
+                onClick={() => cambiarPagina((metaPaginacion.current_page || 1) + 1)}
+                disabled={cargandoRecientes || (metaPaginacion.current_page || 1) >= (metaPaginacion.last_page || 1)}
+                className="min-h-9 rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Siguiente
+              </button>
+            </div>
+          </div>
         </section>
 
         {expediente && cargando && (
@@ -541,7 +936,7 @@ export default function Seguimiento() {
                   </button>
                 ) : todoEnVerde ? (
                   <p className="text-sm text-slate-600">
-                    Todos los requisitos están completos. Solo Encargado y Apoyo Técnico 1 pueden cerrar
+                    Todos los requisitos están completos. Solo el personal autorizado puede cerrar
                     el expediente.
                   </p>
                 ) : null}
@@ -604,6 +999,7 @@ export default function Seguimiento() {
             </section>
           </div>
         )}
+        </div>
       </main>
     </div>
   );

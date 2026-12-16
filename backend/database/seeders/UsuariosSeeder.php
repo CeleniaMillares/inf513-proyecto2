@@ -12,10 +12,10 @@ class UsuariosSeeder extends Seeder
     public function run(): void
     {
         $usuarios = [
-            ['nombres' => 'Administrador', 'apellidos' => 'TI', 'ci' => '10000001', 'email' => 'ti.fich@gmail.com', 'telefono' => '7000000001', 'rol' => 'Administrador'],
+            ['nombres' => 'Decano', 'apellidos' => 'FICH', 'ci' => '10000001', 'email' => 'decano.fich@gmail.com', 'telefono' => '7000000001', 'rol' => 'Decano'],
+            ['nombres' => 'Vicedecano', 'apellidos' => 'FICH', 'ci' => '11223344', 'email' => 'vicedecano.fich@gmail.com', 'telefono' => '7000000004', 'rol' => 'Vicedecano'],
             ['nombres' => 'Encargado', 'apellidos' => 'Admisiones', 'ci' => '12345678', 'email' => 'admin.fich@gmail.com', 'telefono' => '7000000002', 'rol' => 'Encargado'],
-            ['nombres' => 'Apoyo Técnico 1', 'apellidos' => 'Admisiones', 'ci' => '87654321', 'email' => 'apoyo1.fich@gmail.com', 'telefono' => '7000000003', 'rol' => 'Apoyo Técnico 1'],
-            ['nombres' => 'Apoyo Técnico 2', 'apellidos' => 'Ventanilla', 'ci' => '11223344', 'email' => 'apoyo2.fich@gmail.com', 'telefono' => '7000000004', 'rol' => 'Apoyo Técnico 2'],
+            ['nombres' => 'Apoyo Técnico', 'apellidos' => 'Ventanilla', 'ci' => '87654321', 'email' => 'apoyo.fich@gmail.com', 'telefono' => '7000000003', 'rol' => 'Apoyo Técnico'],
         ];
 
         foreach ($usuarios as $datos) {

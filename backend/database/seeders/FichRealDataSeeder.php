@@ -6,6 +6,7 @@ use App\Models\Carrera;
 use App\Models\ConceptoPago;
 use App\Models\Gestion;
 use App\Models\Requisito;
+use App\Support\CatalogoCache;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
@@ -22,25 +23,64 @@ class FichRealDataSeeder extends Seeder
             $this->sincronizarConceptos();
         });
 
-        $this->command?->info('Datos reales de la FICH cargados: gestión I/2027, 13 carreras (8 semestralizadas y 5 anualizadas), requisitos vinculados en carrera_requisito y 2 conceptos.');
+        CatalogoCache::limpiarGestiones();
+
+        $this->command?->info('Datos reales de la FICH cargados: gestiones 1/2027 (SEMESTRAL y ANUAL) y 2/2027 (SEMESTRAL), 13 carreras (8 semestralizadas y 5 anualizadas), requisitos vinculados en carrera_requisito y conceptos.');
     }
 
-    private function sincronizarGestion(): Gestion
+    private function sincronizarGestion(): void
     {
+        $oficiales = [
+            [
+                'nombre' => '1/2027',
+                'tipo' => 'SEMESTRAL',
+                'fecha_inicio' => '2026-12-14',
+                'fecha_fin' => '2027-03-31',
+                'activa' => true,
+                'es_vigente_manual' => false,
+            ],
+            [
+                'nombre' => '1/2027',
+                'tipo' => 'ANUAL',
+                'fecha_inicio' => '2026-12-14',
+                'fecha_fin' => '2027-03-31',
+                'activa' => true,
+                'es_vigente_manual' => false,
+            ],
+            [
+                'nombre' => '2/2027',
+                'tipo' => 'SEMESTRAL',
+                'fecha_inicio' => '2027-06-01',
+                'fecha_fin' => '2027-08-31',
+                'activa' => true,
+                'es_vigente_manual' => false,
+            ],
+        ];
+
         Gestion::where('tipo', 'SEMESTRAL')
-            ->where('nombre', '!=', 'I/2027')
+            ->whereNotIn('nombre', ['1/2027', '2/2027'])
             ->update(['activa' => false]);
 
-        $gestion = Gestion::firstOrNew(['nombre' => 'I/2027', 'tipo' => 'SEMESTRAL']);
-        $gestion->activa = true;
+        Gestion::where('tipo', 'ANUAL')
+            ->where('nombre', '!=', '1/2027')
+            ->update(['activa' => false]);
 
-        if (! $gestion->exists) {
-            $gestion->created_at = now();
+        foreach ($oficiales as $datos) {
+            $gestion = Gestion::firstOrNew([
+                'nombre' => $datos['nombre'],
+                'tipo' => $datos['tipo'],
+            ]);
+            $gestion->fecha_inicio = $datos['fecha_inicio'];
+            $gestion->fecha_fin = $datos['fecha_fin'];
+            $gestion->activa = $datos['activa'];
+            $gestion->es_vigente_manual = $datos['es_vigente_manual'];
+
+            if (! $gestion->exists) {
+                $gestion->created_at = now();
+            }
+
+            $gestion->save();
         }
-
-        $gestion->save();
-
-        return $gestion;
     }
 
     private function sincronizarCarreras(): array
@@ -66,8 +106,8 @@ class FichRealDataSeeder extends Seeder
         $ids = [];
         foreach ($oficiales as $datos) {
             $descripcion = $datos['tipo'] === 'SEMESTRAL'
-                ? 'Carrera semestralizada - Ingreso Libre Planificado I/2027'
-                : 'Carrera anualizada - Ingreso Libre Planificado I/2027';
+                ? 'Carrera semestralizada - Ingreso Libre Planificado 1/2027'
+                : 'Carrera anualizada - Ingreso Libre Planificado 1/2027';
 
             $carrera = Carrera::where('codigo', $datos['codigo'])
                 ->where('plan', $datos['plan'])
@@ -202,18 +242,6 @@ class FichRealDataSeeder extends Seeder
 
     private function sincronizarConceptos(): void
     {
-        $oficiales = [
-            'Aporte Facultativo' => 300.00,
-            'Matrícula' => 50.00,
-        ];
-
-        ConceptoPago::whereNotIn('nombre', array_keys($oficiales))->update(['activo' => false]);
-
-        foreach ($oficiales as $nombre => $monto) {
-            $concepto = ConceptoPago::firstOrNew(['nombre' => $nombre]);
-            $concepto->monto = $monto;
-            $concepto->activo = true;
-            $concepto->save();
-        }
+        (new ConceptoPagoSeeder)->run();
     }
 }

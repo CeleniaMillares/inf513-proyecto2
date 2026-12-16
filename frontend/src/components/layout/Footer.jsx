@@ -55,7 +55,6 @@ export default function Footer() {
       <Link
         to="/"
         className="flex flex-col items-center gap-2 transition hover:opacity-80 sm:flex-row sm:gap-2.5"
-        aria-label="Facultad Integral del Chaco (FICH - UAGRM), ir a inicio"
       >
         <LogoInstitucional className="h-8 w-8 shrink-0" />
         <span className="min-w-0">

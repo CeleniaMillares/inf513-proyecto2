@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Sidebar from '../../components/layout/Sidebar';
 import { useAuth } from '../../context/AuthContext';
@@ -9,6 +9,15 @@ import {
 } from '../../services/expedienteService';
 import { getCarrerasAdmin, getGestionesAdmin } from '../../services/catalogoService';
 import { exportarExpedientesExcel } from '../../services/reporteService';
+import {
+  esGestionVigente,
+  esMedicinaCarrera,
+  etiquetaGestionFiltro,
+  filtrarGestionesCompatibles,
+  formatearRangoGestion,
+  PERMISOS_CONSULTA_GESTIONES,
+  seleccionarGestionPreferida,
+} from '../../utils/gestionCalendario';
 
 function mensajeBackend(error, porDefecto) {
   const data = error?.response?.data;
@@ -57,10 +66,19 @@ export default function Expedientes() {
   const puedePagos = hasPermiso(['gestionar_pagos', 'registrar_recibos']);
   const puedeExportarExcel = hasPermiso('ver_reportes_operativos');
   const puedeVerCatalogo = hasPermiso('ver_catalogo');
+  const puedeConsultarGestiones = hasPermiso(PERMISOS_CONSULTA_GESTIONES);
 
   const [busqueda, setBusqueda] = useState('');
   const [terminoAplicado, setTerminoAplicado] = useState('');
   const [expedientes, setExpedientes] = useState([]);
+  const [meta, setMeta] = useState({
+    current_page: 1,
+    last_page: 1,
+    per_page: 12,
+    total: 0,
+    from: 0,
+    to: 0,
+  });
   const [modoLista, setModoLista] = useState('recientes');
   const [catalogo, setCatalogo] = useState({ carreras: [], gestiones: [] });
   const [gestionesExport, setGestionesExport] = useState([]);
@@ -83,12 +101,44 @@ export default function Expedientes() {
   const [form, setForm] = useState(formularioVacio);
   const montajeInicialRef = useRef(true);
 
-  const cargar = useCallback(async (q = '') => {
+  const carreraModalObj = useMemo(
+    () => catalogo.carreras.find((c) => c.id_carrera === form.id_carrera) ?? null,
+    [catalogo.carreras, form.id_carrera]
+  );
+  const gestionesModalCompatibles = useMemo(
+    () => filtrarGestionesCompatibles(catalogo.gestiones, carreraModalObj),
+    [catalogo.gestiones, carreraModalObj]
+  );
+  const sinGestionCompatibleModal =
+    Boolean(carreraModalObj) && gestionesModalCompatibles.length === 0;
+  const esCarreraModalSoloPrimerPeriodo = Boolean(
+    carreraModalObj &&
+      (String(carreraModalObj.tipo ?? '').toUpperCase() === 'ANUAL' ||
+        esMedicinaCarrera(carreraModalObj))
+  );
+  const gestionModalObj =
+    gestionesModalCompatibles.find((g) => g.id_gestion === form.id_gestion) ??
+    catalogo.gestiones.find((g) => g.id_gestion === form.id_gestion) ??
+    null;
+  const gestionModalVigente = gestionModalObj ? esGestionVigente(gestionModalObj) : true;
+
+  const cargar = useCallback(async (q = '', page = 1) => {
     setCargando(true);
     setError('');
     try {
-      const respuesta = await getExpedientes(q);
-      setExpedientes(respuesta.expedientes ?? []);
+      const respuesta = await getExpedientes({ q, page });
+      const items = respuesta.data ?? respuesta.expedientes ?? [];
+      setExpedientes(items);
+      setMeta(
+        respuesta.meta ?? {
+          current_page: page,
+          last_page: 1,
+          per_page: 12,
+          total: items.length,
+          from: items.length ? 1 : 0,
+          to: items.length,
+        }
+      );
       setModoLista(respuesta.modo ?? (q ? 'busqueda' : 'recientes'));
     } catch (err) {
       setError(mensajeBackend(err, 'No se pudo cargar la lista de expedientes.'));
@@ -110,15 +160,22 @@ export default function Expedientes() {
   }, []);
 
   useEffect(() => {
-    cargar('');
+    cargar('', 1);
     cargarCatalogo();
-    if (puedeVerCatalogo) {
-      Promise.allSettled([getGestionesAdmin(), getCarrerasAdmin()]).then(([gRes, cRes]) => {
-        if (gRes.status === 'fulfilled') setGestionesExport(gRes.value ?? []);
-        if (cRes.status === 'fulfilled') setCarrerasExport(cRes.value ?? []);
+    if (puedeConsultarGestiones || puedeVerCatalogo) {
+      Promise.allSettled([
+        puedeConsultarGestiones ? getGestionesAdmin() : Promise.resolve([]),
+        puedeVerCatalogo ? getCarrerasAdmin() : Promise.resolve([]),
+      ]).then(([gRes, cRes]) => {
+        if (gRes.status === 'fulfilled' && Array.isArray(gRes.value) && gRes.value.length > 0) {
+          setGestionesExport(gRes.value);
+        }
+        if (cRes.status === 'fulfilled' && Array.isArray(cRes.value) && cRes.value.length > 0) {
+          setCarrerasExport(cRes.value);
+        }
       });
     }
-  }, [cargar, cargarCatalogo, puedeVerCatalogo]);
+  }, [cargar, cargarCatalogo, puedeConsultarGestiones, puedeVerCatalogo]);
 
   useEffect(() => {
     if (montajeInicialRef.current) {
@@ -133,7 +190,7 @@ export default function Expedientes() {
 
     const timer = setTimeout(() => {
       setTerminoAplicado(valor);
-      cargar(valor);
+      cargar(valor, 1);
     }, 300);
 
     return () => clearTimeout(timer);
@@ -145,7 +202,7 @@ export default function Expedientes() {
     setTerminoAplicado(valor);
     setMensaje('');
     setCodigoGenerado('');
-    cargar(valor);
+    cargar(valor, 1);
   };
 
   const handleLimpiar = () => {
@@ -153,7 +210,13 @@ export default function Expedientes() {
     setTerminoAplicado('');
     setMensaje('');
     setCodigoGenerado('');
-    cargar('');
+    cargar('', 1);
+  };
+
+  const cambiarPagina = (nuevaPagina) => {
+    if (cargando) return;
+    if (nuevaPagina < 1 || nuevaPagina > (meta.last_page || 1)) return;
+    cargar(terminoAplicado, nuevaPagina);
   };
 
   const abrirNuevo = () => {
@@ -228,7 +291,7 @@ export default function Expedientes() {
       cerrarModal();
       setBusqueda('');
       setTerminoAplicado('');
-      await cargar('');
+      await cargar('', 1);
     } catch (err) {
       setError(mensajeBackend(err, 'No se pudo registrar el postulante y generar su expediente.'));
     } finally {
@@ -237,10 +300,11 @@ export default function Expedientes() {
   };
 
   return (
-    <div className="flex-1 bg-slate-100 flex">
+    <div className="flex w-full min-w-0 flex-1 bg-slate-100">
       <Sidebar />
-      <main className="min-w-0 flex-1 space-y-6 p-4 md:p-8">
-        <div className="rounded-xl bg-white p-4 shadow-sm sm:p-6">
+      <main className="w-full min-w-0 flex-1 p-4 md:p-8">
+        <div className="mx-auto w-full max-w-7xl space-y-6">
+          <div className="rounded-xl bg-white p-4 shadow-sm sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="min-w-0">
               <h1 className="text-2xl font-bold text-slate-800">Expedientes / Postulantes</h1>
@@ -314,7 +378,7 @@ export default function Expedientes() {
                 onClick={handleLimpiar}
                 className="min-h-11 w-full rounded-md border-2 border-slate-400 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-100 dark:border-slate-500 dark:text-slate-100 dark:hover:bg-slate-800 sm:w-auto"
               >
-                Limpiar / Ver últimos 10
+                Limpiar búsqueda
               </button>
             )}
           </form>
@@ -324,10 +388,10 @@ export default function Expedientes() {
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-4 sm:px-6">
             <div className="flex min-w-0 flex-wrap items-center gap-2.5">
               <h2 className="text-base font-semibold text-slate-800">
-                {modoLista === 'busqueda' ? 'Resultados de búsqueda' : 'Últimos 10 Expedientes Registrados'}
+                {modoLista === 'busqueda' ? 'Resultados de búsqueda' : 'Expedientes Registrados'}
               </h2>
               <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
-                {expedientes.length}
+                {meta.total ?? expedientes.length}
               </span>
               {modoLista === 'busqueda' && terminoAplicado && (
                 <span className="break-words text-xs text-slate-500">
@@ -341,14 +405,33 @@ export default function Expedientes() {
                 onClick={handleLimpiar}
                 className="text-xs font-medium text-blue-600 hover:text-blue-800 hover:underline"
               >
-                Limpiar / Ver últimos 10
+                Limpiar búsqueda
               </button>
             )}
           </div>
 
           <div className="space-y-3 p-4 md:hidden">
             {cargando ? (
-              <p className="py-6 text-center text-sm text-slate-500">Cargando expedientes…</p>
+              Array.from({ length: 6 }).map((_, idx) => (
+                <div
+                  key={`skeleton-exp-card-${idx}`}
+                  className="animate-pulse rounded-xl border border-slate-200 bg-slate-50/70 p-3.5"
+                >
+                  <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
+                    <div className="h-5 w-32 rounded bg-slate-200" />
+                    <div className="h-5 w-20 rounded-full bg-slate-200" />
+                  </div>
+                  <div className="mt-3 space-y-2">
+                    <div className="h-4 w-3/4 rounded bg-slate-200" />
+                    <div className="h-3 w-1/2 rounded bg-slate-200" />
+                    <div className="h-3 w-2/3 rounded bg-slate-200" />
+                  </div>
+                  <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-200 pt-3">
+                    <div className="h-9 rounded-md bg-slate-200" />
+                    <div className="h-9 rounded-md bg-slate-200" />
+                  </div>
+                </div>
+              ))
             ) : !expedientes.length ? (
               <p className="py-6 text-center text-sm text-slate-500">
                 {modoLista === 'busqueda'
@@ -501,13 +584,23 @@ export default function Expedientes() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {cargando && (
-                  <tr>
-                    <td colSpan="7" className="px-4 py-8 text-center text-slate-500">
-                      Cargando expedientes…
-                    </td>
-                  </tr>
-                )}
+                {cargando &&
+                  Array.from({ length: 6 }).map((_, idx) => (
+                    <tr key={`skeleton-exp-row-${idx}`} className="animate-pulse">
+                      <td className="px-4 py-3.5"><div className="h-6 w-28 rounded bg-slate-200" /></td>
+                      <td className="px-4 py-3.5"><div className="h-4 w-20 rounded bg-slate-200" /></td>
+                      <td className="px-4 py-3.5"><div className="h-4 w-44 rounded bg-slate-200" /></td>
+                      <td className="px-4 py-3.5"><div className="h-4 w-52 rounded bg-slate-200" /></td>
+                      <td className="px-4 py-3.5"><div className="h-6 w-24 rounded-full bg-slate-200" /></td>
+                      <td className="px-4 py-3.5"><div className="h-6 w-28 rounded bg-slate-200" /></td>
+                      <td className="px-4 py-3.5">
+                        <div className="flex gap-1.5">
+                          <div className="h-8 w-14 rounded bg-slate-200" />
+                          <div className="h-8 w-24 rounded bg-slate-200" />
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
 
                 {!cargando && !expedientes.length && (
                   <tr>
@@ -639,7 +732,36 @@ export default function Expedientes() {
               </tbody>
             </table>
           </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-4 py-3.5 text-sm sm:px-6">
+            <p className="text-xs text-slate-500">
+              Página <span className="font-semibold text-slate-700">{meta.current_page}</span> de{' '}
+              <span className="font-semibold text-slate-700">{meta.last_page}</span>
+              {meta.total > 0 && (
+                <> · Mostrando {meta.from}–{meta.to} de {meta.total} registros</>
+              )}
+            </p>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => cambiarPagina((meta.current_page || 1) - 1)}
+                disabled={cargando || (meta.current_page || 1) <= 1}
+                className="min-h-9 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Anterior
+              </button>
+              <button
+                type="button"
+                onClick={() => cambiarPagina((meta.current_page || 1) + 1)}
+                disabled={cargando || (meta.current_page || 1) >= (meta.last_page || 1)}
+                className="min-h-9 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Siguiente
+              </button>
+            </div>
+          </div>
         </section>
+        </div>
       </main>
 
       {modalAbierto && (
@@ -722,7 +844,20 @@ export default function Expedientes() {
                 <select
                   required
                   value={form.id_carrera}
-                  onChange={(evento) => setForm((actual) => ({ ...actual, id_carrera: evento.target.value }))}
+                  onChange={(evento) => {
+                    const nuevaCarreraId = evento.target.value;
+                    const carreraSel =
+                      catalogo.carreras.find((c) => c.id_carrera === nuevaCarreraId) ?? null;
+                    const gestionSugerida = seleccionarGestionPreferida(
+                      catalogo.gestiones,
+                      carreraSel
+                    );
+                    setForm((actual) => ({
+                      ...actual,
+                      id_carrera: nuevaCarreraId,
+                      id_gestion: gestionSugerida?.id_gestion ?? '',
+                    }));
+                  }}
                   className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2"
                 >
                   <option value="">Seleccione una carrera</option>
@@ -737,17 +872,35 @@ export default function Expedientes() {
                 <span className="block text-slate-600">Gestión *</span>
                 <select
                   required
+                  disabled={sinGestionCompatibleModal}
                   value={form.id_gestion}
                   onChange={(evento) => setForm((actual) => ({ ...actual, id_gestion: evento.target.value }))}
-                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2"
+                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 disabled:bg-slate-100 disabled:text-slate-500"
                 >
-                  <option value="">Seleccione una gestión</option>
-                  {catalogo.gestiones.map((gestion) => (
+                  <option value="">
+                    {sinGestionCompatibleModal
+                      ? 'Sin gestión compatible disponible'
+                      : 'Seleccione una gestión'}
+                  </option>
+                  {gestionesModalCompatibles.map((gestion) => (
                     <option key={gestion.id_gestion} value={gestion.id_gestion}>
-                      {gestion.nombre}{gestion.tipo ? ` (${gestion.tipo === 'ANUAL' ? 'Anual' : 'Semestral'})` : ''}
+                      {gestion.nombre} — {String(gestion.tipo || 'SEMESTRAL').toUpperCase() === 'ANUAL' ? 'Anualizada' : 'Semestralizada'} ({formatearRangoGestion(gestion)})
+                      {esGestionVigente(gestion) ? ' · Vigente' : ' · No vigente'}
                     </option>
                   ))}
                 </select>
+                {sinGestionCompatibleModal && (
+                  <span role="alert" className="mt-1.5 block rounded border border-rose-300 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-900">
+                    {esCarreraModalSoloPrimerPeriodo
+                      ? 'En el segundo semestre (2/YYYY) solo se habilitan carreras semestralizadas. No hay gestión 1/YYYY activa para carreras anualizadas o Medicina.'
+                      : 'No hay una gestión académica compatible disponible para esta carrera.'}
+                  </span>
+                )}
+                {gestionModalObj && !gestionModalVigente && (
+                  <span role="alert" className="mt-1.5 block rounded border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-950">
+                    La gestión {gestionModalObj.nombre} no está vigente ({formatearRangoGestion(gestionModalObj)}).
+                  </span>
+                )}
               </label>
               <div className="text-sm md:col-span-2 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-blue-900">
                 <span className="font-semibold">Trámite oficial:</span> Trámite Oficial de Ingreso Libre
@@ -763,7 +916,12 @@ export default function Expedientes() {
                 </button>
                 <button
                   type="submit"
-                  disabled={guardando}
+                  disabled={
+                    guardando ||
+                    sinGestionCompatibleModal ||
+                    (Boolean(carreraModalObj) && !form.id_gestion) ||
+                    (Boolean(gestionModalObj) && !gestionModalVigente)
+                  }
                   className="w-full min-h-11 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
                 >
                   {guardando ? 'Guardando…' : 'Guardar'}
@@ -809,7 +967,7 @@ export default function Expedientes() {
                   <option value="">Todas las gestiones</option>
                   {(gestionesExport.length ? gestionesExport : catalogo.gestiones).map((gestion) => (
                     <option key={gestion.id_gestion} value={gestion.id_gestion}>
-                      {gestion.nombre}
+                      {etiquetaGestionFiltro(gestion)}
                     </option>
                   ))}
                 </select>

@@ -123,6 +123,39 @@ class RequisitosSnapshot
         ]);
     }
 
+    public static function actualizarParaCarrera(Expediente $expediente, Carrera $nuevaCarrera): array
+    {
+        $nuevoSnapshot = self::paraCarrera($nuevaCarrera);
+        $idsNuevos = array_values(array_filter(array_column($nuevoSnapshot, 'id_requisito')));
+
+        $expediente->setRelation('carrera', $nuevaCarrera);
+        $expediente->update([
+            'requisitos_snapshot' => $nuevoSnapshot,
+        ]);
+
+        DocumentoRecibido::where('id_expediente', $expediente->id_expediente)
+            ->when($idsNuevos !== [], fn ($q) => $q->whereNotIn('id_requisito', $idsNuevos))
+            ->where('estado', 'PENDIENTE')
+            ->where('recibido_fisico', false)
+            ->whereNull('archivo_digital')
+            ->delete();
+
+        foreach ($nuevoSnapshot as $requisito) {
+            DocumentoRecibido::updateOrCreate(
+                [
+                    'id_expediente' => $expediente->id_expediente,
+                    'id_requisito' => $requisito['id_requisito'],
+                ],
+                [
+                    'nombre_requisito_snapshot' => $requisito['nombre'],
+                    'obligatorio_snapshot' => (bool) $requisito['obligatorio'],
+                ]
+            );
+        }
+
+        return $nuevoSnapshot;
+    }
+
     public static function requisitos(Expediente $expediente): Collection
     {
         $snapshot = $expediente->requisitos_snapshot;

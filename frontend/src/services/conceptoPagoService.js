@@ -1,10 +1,5 @@
 import api from './api';
 
-export async function getConceptosPagoAdmin() {
-  const { data } = await api.get('/conceptos-pago/admin');
-  return data.conceptos_pago ?? [];
-}
-
 export async function crearConceptoPago(payload) {
   const { data } = await api.post('/conceptos-pago', payload);
   return data;

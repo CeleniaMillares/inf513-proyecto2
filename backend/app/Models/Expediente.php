@@ -62,7 +62,10 @@ class Expediente extends Model
 
     public function documentos(): HasMany
     {
-        return $this->hasMany(DocumentoRecibido::class, 'id_expediente', 'id_expediente');
+        return $this->hasMany(DocumentoRecibido::class, 'id_expediente', 'id_expediente')
+            ->orderBy('es_adicional')
+            ->orderBy('created_at')
+            ->orderBy('id_documento');
     }
 
     public function ordenesPago(): HasMany

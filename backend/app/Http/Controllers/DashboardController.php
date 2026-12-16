@@ -35,23 +35,21 @@ class DashboardController extends Controller
         $usuario?->loadMissing('rol.permisos');
 
         $nombreRol = trim((string) ($usuario?->rol?->nombre ?? ''));
-        $rolLower = mb_strtolower($nombreRol);
 
         $perfilDashboard = match (true) {
-            $rolLower === 'administrador' || (bool) $usuario?->tienePermiso('gestionar_usuarios') => 'ADMINISTRADOR',
-            $rolLower === 'encargado' || (bool) $usuario?->tienePermiso('reabrir_expedientes') => 'ENCARGADO',
+            (bool) $usuario?->tienePermiso('gestionar_usuarios') => 'ENCARGADO',
+            (bool) $usuario?->tienePermiso(['ver_auditoria', 'ver_reportes_accesos']) => 'AUTORIDAD',
             (bool) $usuario?->tienePermiso(['ver_reportes_financieros', 'gestionar_pagos']) => 'APOYO_FINANCIERO',
             default => 'APOYO_OPERATIVO',
         };
 
         $seccionesHabilitadas = [
             'actividad_negocio' => true,
-            'financiero' => in_array($perfilDashboard, ['ADMINISTRADOR', 'ENCARGADO', 'APOYO_FINANCIERO'], true),
-            'accesos_trafico' => in_array($perfilDashboard, ['ADMINISTRADOR', 'ENCARGADO'], true)
-                || (bool) $usuario?->tienePermiso(['ver_reportes_accesos', 'ver_auditoria']),
-            'usuarios_por_rol' => $perfilDashboard === 'ADMINISTRADOR',
-            'alertas_operativas' => in_array($perfilDashboard, ['ADMINISTRADOR', 'ENCARGADO'], true),
-            'archivo_ventanilla' => in_array($perfilDashboard, ['ENCARGADO', 'APOYO_FINANCIERO', 'APOYO_OPERATIVO'], true),
+            'financiero' => (bool) $usuario?->tienePermiso(['ver_reportes_financieros', 'gestionar_pagos']),
+            'accesos_trafico' => (bool) $usuario?->tienePermiso(['ver_reportes_accesos', 'ver_auditoria']),
+            'usuarios_por_rol' => (bool) $usuario?->tienePermiso('gestionar_usuarios'),
+            'alertas_operativas' => (bool) $usuario?->tienePermiso(['reabrir_expedientes', 'cerrar_expedientes']),
+            'archivo_ventanilla' => (bool) $usuario?->tienePermiso('ver_ventanilla'),
         ];
 
         $idGestionRaw = trim((string) $request->input('id_gestion', ''));
@@ -88,9 +86,7 @@ class DashboardController extends Controller
                 ?->nombre;
         } else {
             $idsGestionesFiltro = $idsGestionesPorDefecto;
-            $gestionVigenteEtiqueta = $gestionesVigentes->count() > 1
-                ? $gestionesVigentes->map(fn ($g) => $g->nombre.' ('.($g->tipo === 'ANUAL' ? 'Anual' : 'Semestral').')')->join(' · ')
-                : ($gestionesVigentes->first()?->nombre ?? 'Todas las gestiones');
+            $gestionVigenteEtiqueta = GestionVigente::etiquetaActivasVigentes();
         }
 
         $expedientes = Expediente::query();
@@ -298,7 +294,7 @@ class DashboardController extends Controller
 
         $carpetasEnArchivo = 0;
         $carpetasPrestadas = 0;
-        if ($seccionesHabilitadas['archivo_ventanilla'] || $perfilDashboard === 'ADMINISTRADOR') {
+        if ($seccionesHabilitadas['archivo_ventanilla'] || $seccionesHabilitadas['usuarios_por_rol'] || $perfilDashboard === 'AUTORIDAD') {
             $carpetasEnArchivo = UbicacionArchivo::query()
                 ->where('estado', 'EN_ARCHIVO')
                 ->whereHas('expediente', function (Builder $query) use ($filtros, $idsGestionesFiltro): void {
@@ -381,19 +377,19 @@ class DashboardController extends Controller
     private function aplicarFiltrosExpediente(Builder $query, array $filtros, array $idsGestionesFiltro): void
     {
         if (! empty($idsGestionesFiltro)) {
-            $query->whereIn('id_gestion', $idsGestionesFiltro);
+            $query->whereIn('expedientes.id_gestion', $idsGestionesFiltro);
         }
         if (! empty($filtros['id_carrera'])) {
-            $query->where('id_carrera', $filtros['id_carrera']);
+            $query->where('expedientes.id_carrera', $filtros['id_carrera']);
         }
         if (! empty($filtros['estado'])) {
-            $query->where('estado', $filtros['estado']);
+            $query->where('expedientes.estado', $filtros['estado']);
         }
         if (! empty($filtros['fecha_inicio'])) {
-            $query->whereDate('fecha_registro', '>=', $filtros['fecha_inicio']);
+            $query->whereDate('expedientes.fecha_registro', '>=', $filtros['fecha_inicio']);
         }
         if (! empty($filtros['fecha_fin'])) {
-            $query->whereDate('fecha_registro', '<=', $filtros['fecha_fin']);
+            $query->whereDate('expedientes.fecha_registro', '<=', $filtros['fecha_fin']);
         }
     }
 }

@@ -30,6 +30,10 @@ import {
   getGestiones,
   getGestionesAdmin,
 } from '../../services/catalogoService';
+import {
+  etiquetaGestionFiltro,
+  PERMISOS_CONSULTA_GESTIONES,
+} from '../../utils/gestionCalendario';
 
 const COLORES = ['#2563eb', '#f59e0b', '#16a34a', '#dc2626'];
 
@@ -283,12 +287,13 @@ export default function Reportes() {
         } else {
           const reason = resultado.reason;
           const status = reason?.response?.status;
-          console.error('[Reportes] Error al cargar', {
-            reporte: clave,
-            status,
-            data: reason?.response?.data,
-            message: reason?.message,
-          });
+          if (import.meta.env.DEV) {
+            console.error('[Reportes] Error al cargar', {
+              reporte: clave,
+              status,
+              message: reason?.message,
+            });
+          }
           if (status !== 403) {
             errores.push(`${clave}: ${mensajeError(reason, 'No se pudo cargar el reporte.')}`);
           }
@@ -303,7 +308,9 @@ export default function Reportes() {
 
     cargar()
       .catch((err) => {
-        console.error('[Reportes] Error inesperado al cargar', err);
+        if (import.meta.env.DEV) {
+          console.error('[Reportes] Error inesperado al cargar', err?.response?.status ?? err?.message);
+        }
         if (activo) setError(mensajeError(err, 'No se pudieron cargar los reportes.'));
       })
       .finally(() => {
@@ -322,15 +329,20 @@ export default function Reportes() {
 
     let activo = true;
     const puedeCatalogo = hasPermiso('ver_catalogo');
+    const puedeConsultarGestiones = hasPermiso(PERMISOS_CONSULTA_GESTIONES);
     Promise.allSettled([
-      puedeCatalogo ? getGestionesAdmin() : getGestiones(),
+      puedeConsultarGestiones ? getGestionesAdmin() : getGestiones(),
       puedeCatalogo ? getCarrerasAdmin() : getCarreras(),
     ]).then(([gestionesResult, carrerasResult]) => {
       if (!activo) return;
       if (gestionesResult.status === 'fulfilled') setGestiones(gestionesResult.value ?? []);
-      else console.error('[Reportes] No se pudo cargar el catálogo de gestiones', gestionesResult.reason);
+      else if (import.meta.env.DEV) {
+        console.error('[Reportes] No se pudo cargar el catálogo de gestiones', gestionesResult.reason?.message);
+      }
       if (carrerasResult.status === 'fulfilled') setCarreras(carrerasResult.value ?? []);
-      else console.error('[Reportes] No se pudo cargar el catálogo de carreras', carrerasResult.reason);
+      else if (import.meta.env.DEV) {
+        console.error('[Reportes] No se pudo cargar el catálogo de carreras', carrerasResult.reason?.message);
+      }
     });
     return () => {
       activo = false;
@@ -461,11 +473,12 @@ export default function Reportes() {
   }));
 
   return (
-    <div className="flex min-h-screen bg-slate-100">
+    <div className="flex min-h-screen w-full min-w-0 flex-1 bg-slate-100">
       <Sidebar />
 
-      <main className="min-w-0 flex-1 space-y-6 p-4 md:p-8">
-        <header className="flex flex-wrap items-center justify-between gap-3">
+      <main className="w-full min-w-0 flex-1 p-4 md:p-8">
+        <div className="mx-auto w-full max-w-7xl space-y-6">
+          <header className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold text-slate-800">Reportes</h1>
             <p className="mt-1 text-sm text-slate-600">
@@ -520,7 +533,7 @@ export default function Reportes() {
                   <option value="">Todas</option>
                   {gestiones.map((gestion) => (
                     <option key={gestion.id_gestion} value={gestion.id_gestion}>
-                      {gestion.nombre}{gestion.tipo ? ` (${gestion.tipo === 'ANUAL' ? 'Anual' : 'Semestral'})` : ''}
+                      {etiquetaGestionFiltro(gestion)}
                     </option>
                   ))}
                 </select>
@@ -622,7 +635,7 @@ export default function Reportes() {
                   <option value="">Todas las gestiones</option>
                   {gestiones.map((gestion) => (
                     <option key={gestion.id_gestion} value={gestion.id_gestion}>
-                      {gestion.nombre}{gestion.tipo ? ` (${gestion.tipo === 'ANUAL' ? 'Anual' : 'Semestral'})` : ''}
+                      {etiquetaGestionFiltro(gestion)}
                     </option>
                   ))}
                 </select>
@@ -939,6 +952,7 @@ export default function Reportes() {
             )}
           </>
         )}
+        </div>
       </main>
     </div>
   );

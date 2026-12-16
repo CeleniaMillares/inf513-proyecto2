@@ -8,10 +8,12 @@ use App\Models\Carrera;
 use App\Models\DocumentoRecibido;
 use App\Models\Expediente;
 use App\Models\Formulario;
+use App\Models\Gestion;
 use App\Models\OrdenPago;
 use App\Models\Postulante;
 use App\Models\Recibo;
 use App\Models\Requisito;
+use App\Support\CalendarioGestion;
 use App\Support\CodigoGenerador;
 use App\Support\EstadoExpediente;
 use App\Support\FichaUagrmData;
@@ -104,10 +106,37 @@ class PreregistroController extends Controller
             throw ValidationException::withMessages(['id_carrera' => 'La carrera seleccionada no está activa.']);
         }
 
-        $gestion = GestionVigente::paraCarrera($carrera, $validated['id_gestion'] ?? null);
-        if (! $gestion) {
-            throw ValidationException::withMessages(['id_gestion' => 'No hay una gestión académica activa configurada para esta carrera.']);
+        $idGestionSolicitada = $validated['id_gestion'] ?? null;
+        if (! empty($idGestionSolicitada)) {
+            $gestion = Gestion::where('id_gestion', $idGestionSolicitada)
+                ->where('activa', true)
+                ->first();
+            if (! $gestion) {
+                throw ValidationException::withMessages(['id_gestion' => 'La gestión seleccionada no existe o no está activa.']);
+            }
+        } else {
+            $gestion = GestionVigente::paraCarrera($carrera, null, true)
+                ?? GestionVigente::paraCarrera($carrera, null, false);
+            if (! $gestion) {
+                throw ValidationException::withMessages(['id_gestion' => 'No hay una gestión académica activa configurada para esta carrera.']);
+            }
         }
+
+        if (! CalendarioGestion::esCompatible((string) $carrera->tipo, (string) $gestion->nombre, $carrera, (string) $gestion->tipo)) {
+            throw ValidationException::withMessages([
+                'id_gestion' => CalendarioGestion::mensajeCompatibilidad((string) $carrera->tipo, (string) $gestion->nombre, $carrera),
+            ]);
+        }
+
+        if (CalendarioGestion::estaVencida($gestion)) {
+            $fechaFinTexto = $gestion->fecha_fin ? $gestion->fecha_fin->format('d/m/Y') : 'la fecha de cierre';
+            throw ValidationException::withMessages([
+                'id_gestion' => "La gestión {$gestion->nombre} ya finalizó el {$fechaFinTexto}. No se aceptan nuevos pre-registros.",
+            ]);
+        }
+
+        $estaVigente = CalendarioGestion::estaVigente($gestion);
+        $pendienteVigencia = ! $estaVigente;
 
         $requisitosTramite = RequisitosSnapshot::paraCarrera($carrera);
         $idsRequisitosPermitidos = array_column($requisitosTramite, 'id_requisito');
@@ -143,8 +172,8 @@ class PreregistroController extends Controller
             ]);
         }
 
-        $resultado = DB::transaction(function () use ($validated, $request, $carrera, $gestion) {
-            $anio = now()->format('Y');
+        $resultado = DB::transaction(function () use ($validated, $request, $carrera, $gestion, $pendienteVigencia) {
+            $anio = CodigoGenerador::anioDesdeGestion($gestion);
             $codigoPreregistro = CodigoGenerador::siguiente('PRE', $anio);
             $codigoExpediente = CodigoGenerador::siguiente('EXP', $anio);
 
@@ -176,6 +205,7 @@ class PreregistroController extends Controller
             $periodo = GestionVigente::parsearPeriodo($gestion);
             $datosFormulario['datos_personales']['sem_ingreso'] = $periodo['semestre'];
             $datosFormulario['datos_personales']['anio_ingreso'] = $periodo['anio'];
+            $datosFormulario['pendiente_vigencia'] = $pendienteVigencia;
 
             $datosPostulante = array_merge([
                 'ci' => $validated['ci'],
@@ -219,7 +249,7 @@ class PreregistroController extends Controller
                     continue;
                 }
 
-                $ruta = $archivo->store('documentos/'.$expediente->id_expediente, 'public');
+                $ruta = $archivo->store('documentos/'.$expediente->id_expediente, 'local');
                 $snapshotRequisito = $this->requisitoSnapshot($expediente, $idRequisito);
                 DocumentoRecibido::updateOrCreate(
                     ['id_expediente' => $expediente->id_expediente, 'id_requisito' => $idRequisito],
@@ -246,8 +276,15 @@ class PreregistroController extends Controller
 
         [$expediente, $postulante, $formulario] = $resultado;
 
+        $mensaje = 'Pre-registro realizado correctamente.';
+        if ($pendienteVigencia) {
+            $fechaInicioTexto = $gestion->fecha_inicio ? $gestion->fecha_inicio->format('d/m/Y') : 'la fecha programada';
+            $mensaje = "Pre-registro registrado. La gestión {$gestion->nombre} inicia el {$fechaInicioTexto}. Acuda a ventanilla a partir de esa fecha para formalizar.";
+        }
+
         return response()->json([
-            'mensaje' => 'Pre-registro realizado correctamente.',
+            'mensaje' => $mensaje,
+            'pendiente_vigencia' => $pendienteVigencia,
             'codigo_preregistro' => $expediente->codigo_preregistro,
             'expediente' => $expediente->load(['carrera', 'gestion']),
             'postulante' => $postulante,
@@ -429,44 +466,6 @@ class PreregistroController extends Controller
         $archivo = preg_replace('/[^A-Za-z0-9_-]/', '_', $codigo);
 
         return $pdf->download('comprobante-'.$archivo.'.pdf');
-    }
-
-    public function descargarFichaPdf(Request $request, string $codigo)
-    {
-        $ci = trim((string) $request->query('ci', ''));
-        $codigo = trim($codigo);
-        if ($ci === '' || $codigo === '') {
-            return response()->json(['mensaje' => 'Debe proporcionar el C.I. y el código del trámite.'], 422);
-        }
-
-        $expediente = $this->buscarPorCiYCodigoPublico($ci, $codigo);
-        if (! $expediente) {
-            return response()->json(['mensaje' => 'No se encontró un expediente que coincida con el C.I. y código proporcionados.'], 404);
-        }
-
-        $expediente->loadMissing(['formulario', 'carrera', 'gestion', 'postulante']);
-        $datos = FichaUagrmData::paraExpediente(
-            $expediente->formulario?->datos_json ?? [],
-            $expediente->carrera,
-            $expediente
-        );
-        $pdf = PDF::loadView('pdf.ficha_uagrm', [
-            'expediente' => $expediente,
-            'datos' => $datos,
-            'generado' => now()->format('d/m/Y'),
-        ])->setPaper('a4', 'portrait');
-
-        Auditoria::registrar(
-            'DESCARGAR_FICHA_UAGRM',
-            'expedientes',
-            $expediente->id_expediente,
-            'Ficha oficial UAGRM descargada mediante C.I. y código.',
-            null
-        );
-
-        $nombreArchivo = preg_replace('/[^A-Za-z0-9_-]/', '_', $codigo);
-
-        return $pdf->download("ficha-uagrm-{$nombreArchivo}.pdf");
     }
 
     public function simularPagoPublico(Request $request): JsonResponse
@@ -664,7 +663,7 @@ class PreregistroController extends Controller
 
                 if ($request->hasFile('archivo')) {
                     $actualizacion['archivo_digital'] = $request->file('archivo')
-                        ->store('documentos/'.$expediente->id_expediente, 'public');
+                        ->store('documentos/'.$expediente->id_expediente, 'local');
                 }
 
                 $documento->update($actualizacion);

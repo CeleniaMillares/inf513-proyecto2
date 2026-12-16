@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import Sidebar from '../../components/layout/Sidebar';
+import BotonVolver from '../../components/layout/BotonVolver';
 import OrdenPagoTicket from '../../components/pagos/OrdenPagoTicket';
 import { useAuth } from '../../context/AuthContext';
-import { urlConToken } from '../../services/api';
+import { descargarArchivoAutenticado, obtenerBlobAutenticado } from '../../services/api';
 import { getExpediente } from '../../services/expedienteService';
 import {
+  actualizarConceptoPago,
   crearConceptoPago,
   desactivarConceptoPago,
-  getConceptosPagoAdmin,
 } from '../../services/conceptoPagoService';
 import {
   anularOrden,
@@ -17,6 +18,7 @@ import {
   corregirRecibo,
   generarOrden,
   getConceptosPago,
+  getConfiguracionOrdenes,
   getOrdenesPago,
   observarRecibo,
   validarRecibo,
@@ -37,49 +39,96 @@ function formatearMonto(monto) {
   });
 }
 
+function fechaLocalHoyIso() {
+  const ahora = new Date();
+  const y = ahora.getFullYear();
+  const m = String(ahora.getMonth() + 1).padStart(2, '0');
+  const d = String(ahora.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function esFechaDeHoy(valor, hoyIso) {
+  if (!valor) return false;
+  const texto = String(valor).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(texto)) {
+    return texto === hoyIso;
+  }
+  const fecha = new Date(texto);
+  if (Number.isNaN(fecha.getTime())) {
+    return texto.slice(0, 10) === hoyIso;
+  }
+  const y = fecha.getFullYear();
+  const m = String(fecha.getMonth() + 1).padStart(2, '0');
+  const d = String(fecha.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}` === hoyIso;
+}
+
 function classEstadoRecibo(estado) {
   if (estado === 'VALIDADO') return 'bg-green-100 text-green-700';
   if (estado === 'OBSERVADO') return 'bg-red-100 text-red-700';
   return 'bg-amber-100 text-amber-700';
 }
 
-const MODALIDADES_COBRO = {
-  SEMESTRALIZADA: {
-    label: 'Semestralizada',
-    orden1Concepto: 'Orden 1 - Matrícula Inicial (Semestralizada)',
-    orden1Monto: 300,
-    items2: [
-      { nombre: 'Matrícula universitaria', monto: 40 },
-      { nombre: 'Servicio fotográfico', monto: 12 },
-      { nombre: 'Servicio de orientación vocacional', monto: 3 },
-      { nombre: 'Actualización de datos personales', monto: 25 },
-      { nombre: 'Aporte extraordinario club', monto: 20 },
-      { nombre: 'Análisis de provincia - Facultad Chaco y otros aranceles', monto: 170 },
-    ],
-    total2: 270,
-  },
-  ANUALIZADA: {
-    label: 'Anualizada',
-    orden1Concepto: 'Orden 1 - Matrícula Inicial (Anualizada)',
-    orden1Monto: 300,
-    items2: [
-      { nombre: 'Matrícula universitaria', monto: 80 },
-      { nombre: 'Servicio fotográfico', monto: 12 },
-      { nombre: 'Servicio de orientación vocacional', monto: 3 },
-      { nombre: 'Actualización de datos personales', monto: 25 },
-      { nombre: 'Aporte extraordinario club', monto: 20 },
-      { nombre: 'Análisis de provincia - Facultad Chaco y otros aranceles', monto: 170 },
-    ],
-    total2: 310,
-  },
-  MEDICINA: {
-    label: 'Medicina (CUP)',
-    orden1Concepto: 'Orden 1 - Derecho de Carpeta / Curso Pre-Universitario (CUP Medicina)',
-    orden1Monto: 700,
-    items2: [],
-    total2: 0,
-  },
+const ETIQUETAS_MODALIDAD = {
+  SEMESTRALIZADA: 'Semestralizada',
+  ANUALIZADA: 'Anualizada',
+  MEDICINA: 'Medicina (CUP)',
 };
+
+const ETIQUETAS_MODALIDAD_CONCEPTO = {
+  SEMESTRALIZADA: 'Semestralizada',
+  ANUALIZADA: 'Anualizada',
+  MEDICINA: 'Medicina CUP',
+  COMUN: 'Común',
+};
+
+function etiquetaContextoConcepto(concepto) {
+  const etapa = concepto?.etapa ? `Etapa ${concepto.etapa}` : '';
+  const modKey = String(concepto?.modalidad ?? '').trim().toUpperCase();
+  const modalidad = modKey ? (ETIQUETAS_MODALIDAD_CONCEPTO[modKey] ?? concepto.modalidad) : '';
+
+  if (etapa && modalidad) return `(${etapa} · ${modalidad})`;
+  if (etapa) return `(${etapa})`;
+  if (modalidad) return `(${modalidad})`;
+  return '(Concepto libre)';
+}
+
+const ORDEN_MODALIDADES = ['SEMESTRALIZADA', 'ANUALIZADA', 'MEDICINA'];
+
+const MODALIDAD_VACIA = {
+  label: 'Semestralizada',
+  etapa1: [],
+  total_etapa1: 0,
+  etapa2: [],
+  total_etapa2: 0,
+};
+
+function construirMapaConceptos(modalidades) {
+  const mapa = {};
+  Object.values(modalidades ?? {}).forEach((mod) => {
+    [...(mod?.etapa1 ?? []), ...(mod?.etapa2 ?? [])].forEach((concepto) => {
+      if (concepto?.id_concepto) {
+        mapa[concepto.id_concepto] = {
+          nombre: String(concepto.nombre ?? ''),
+          monto: String(Number(concepto.monto ?? 0)),
+        };
+      }
+    });
+  });
+  return mapa;
+}
+
+function carreraTieneModalidadDefinida(carrera) {
+  if (!carrera) return false;
+  if (
+    String(carrera.codigo ?? '').trim() === '129' ||
+    /medicina/i.test(String(carrera.nombre ?? ''))
+  ) {
+    return true;
+  }
+  const tipo = String(carrera.tipo ?? '').trim().toUpperCase();
+  return tipo === 'SEMESTRAL' || tipo === 'ANUAL';
+}
 
 function detectarModalidadCarrera(carrera) {
   if (!carrera) return 'SEMESTRALIZADA';
@@ -118,22 +167,166 @@ function obtenerOrdenesSecuenciales(listaOrdenes, expediente) {
   };
 }
 
+function IconoImpresora({ className = 'h-3.5 w-3.5 shrink-0' }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M6 9V2h12v7" />
+      <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+      <rect x="6" y="14" width="12" height="8" />
+    </svg>
+  );
+}
+
+function IconoDescarga({ className = 'h-3.5 w-3.5 shrink-0' }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <polyline points="7 10 12 15 17 10" />
+      <line x1="12" y1="15" x2="12" y2="3" />
+    </svg>
+  );
+}
+
 export default function OrdenesPago() {
   const { user, hasPermiso } = useAuth();
-  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const numeroOrdenInicial = searchParams.get('numero_orden') ?? '';
   const expedienteInicialId = searchParams.get('expediente') ?? '';
   const expedienteAutoCargadoRef = useRef('');
   const puedeGenerarOrden = hasPermiso('gestionar_pagos');
   const puedeRegistrarRecibo = hasPermiso('registrar_recibos');
+  const puedeDescargarPdfOrden = puedeGenerarOrden || puedeRegistrarRecibo;
   const puedeValidar = hasPermiso('validar_recibos');
   const puedeAnular = hasPermiso('anular_ordenes');
   const puedeObservar = hasPermiso('validar_recibos');
   const puedeCorregir = hasPermiso('corregir_recibos');
-  const puedeGestionarConceptos = hasPermiso('gestionar_catalogo');
 
-  const descargarOrdenPdf = (idOrden) => {
-    window.open(urlConToken(`/ordenes-pago/${idOrden}/pdf`), '_blank', 'noopener,noreferrer');
+  const [vistaPreviaPdf, setVistaPreviaPdf] = useState({
+    abierto: false,
+    orden: null,
+    url: '',
+    cargando: false,
+    error: '',
+    avisoImpresion: '',
+  });
+  const iframePdfRef = useRef(null);
+  const pdfBlobUrlRef = useRef('');
+  const solicitudPdfIdRef = useRef(0);
+
+  const cerrarVistaPreviaPdf = useCallback(() => {
+    solicitudPdfIdRef.current += 1;
+    if (pdfBlobUrlRef.current) {
+      URL.revokeObjectURL(pdfBlobUrlRef.current);
+      pdfBlobUrlRef.current = '';
+    }
+    setVistaPreviaPdf({
+      abierto: false,
+      orden: null,
+      url: '',
+      cargando: false,
+      error: '',
+      avisoImpresion: '',
+    });
+  }, []);
+
+  useEffect(() => () => {
+    solicitudPdfIdRef.current += 1;
+    if (pdfBlobUrlRef.current) {
+      URL.revokeObjectURL(pdfBlobUrlRef.current);
+      pdfBlobUrlRef.current = '';
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!vistaPreviaPdf.abierto) return undefined;
+    const manejarTecla = (evento) => {
+      if (evento.key === 'Escape') {
+        cerrarVistaPreviaPdf();
+      }
+    };
+    window.addEventListener('keydown', manejarTecla);
+    return () => window.removeEventListener('keydown', manejarTecla);
+  }, [vistaPreviaPdf.abierto, cerrarVistaPreviaPdf]);
+
+  const nombreArchivoPdfOrden = (orden) => {
+    const base = String(orden?.numero_orden || orden?.id_orden_pago || 'documento').replace(/[^A-Za-z0-9_-]/g, '_');
+    return `orden-${base}.pdf`;
+  };
+
+  const descargarOrdenPdf = async (orden) => {
+    setError('');
+    try {
+      await descargarArchivoAutenticado(`/ordenes-pago/${orden.id_orden_pago}/pdf`, nombreArchivoPdfOrden(orden));
+    } catch (err) {
+      setError(mensajeBackend(err, 'No se pudo descargar el PDF de la orden de pago.'));
+    }
+  };
+
+  const imprimirOrdenPdf = async (orden) => {
+    setError('');
+    const solicitudId = ++solicitudPdfIdRef.current;
+
+    if (pdfBlobUrlRef.current) {
+      URL.revokeObjectURL(pdfBlobUrlRef.current);
+      pdfBlobUrlRef.current = '';
+    }
+
+    setVistaPreviaPdf({
+      abierto: true,
+      orden,
+      url: '',
+      cargando: true,
+      error: '',
+      avisoImpresion: '',
+    });
+
+    try {
+      const blob = await obtenerBlobAutenticado(`/ordenes-pago/${orden.id_orden_pago}/pdf?inline=1`);
+      if (solicitudPdfIdRef.current !== solicitudId) {
+        return;
+      }
+      const objectUrl = URL.createObjectURL(blob);
+      pdfBlobUrlRef.current = objectUrl;
+      setVistaPreviaPdf({
+        abierto: true,
+        orden,
+        url: objectUrl,
+        cargando: false,
+        error: '',
+        avisoImpresion: '',
+      });
+    } catch (err) {
+      if (solicitudPdfIdRef.current !== solicitudId) {
+        return;
+      }
+      setVistaPreviaPdf((actual) => ({
+        ...actual,
+        cargando: false,
+        error: mensajeBackend(err, 'No se pudo cargar la vista previa del PDF.'),
+      }));
+    }
+  };
+
+  const ejecutarImpresionIframe = () => {
+    const ventana = iframePdfRef.current?.contentWindow;
+    if (!ventana) {
+      setVistaPreviaPdf((actual) => ({
+        ...actual,
+        avisoImpresion: 'Use el icono de impresora del visor PDF o el botón Descargar PDF.',
+      }));
+      return;
+    }
+
+    try {
+      ventana.focus();
+      ventana.print();
+    } catch {
+      setVistaPreviaPdf((actual) => ({
+        ...actual,
+        avisoImpresion: 'El navegador bloqueó la impresión directa; use el botón de impresión del visor o Descargar PDF.',
+      }));
+    }
   };
 
   const [termino, setTermino] = useState('');
@@ -146,16 +339,6 @@ export default function OrdenesPago() {
   const [seleccionados, setSeleccionados] = useState([]);
   const [modalAbierto, setModalAbierto] = useState(false);
   const [generando, setGenerando] = useState(false);
-
-  const [conceptosAdmin, setConceptosAdmin] = useState([]);
-  const [modalConceptosAbierto, setModalConceptosAbierto] = useState(false);
-  const [formConceptoAbierto, setFormConceptoAbierto] = useState(false);
-  const [formConcepto, setFormConcepto] = useState({ nombre: '', monto: '' });
-  const [cargandoConceptosAdmin, setCargandoConceptosAdmin] = useState(false);
-  const [guardandoConcepto, setGuardandoConcepto] = useState(false);
-  const [procesandoConcepto, setProcesandoConcepto] = useState(null);
-  const [errorConcepto, setErrorConcepto] = useState('');
-  const [mensajeConcepto, setMensajeConcepto] = useState('');
 
   const [ordenes, setOrdenes] = useState([]);
   const [ordenParaImprimir, setOrdenParaImprimir] = useState(null);
@@ -178,8 +361,21 @@ export default function OrdenesPago() {
   const [error, setError] = useState('');
   const [errorModal, setErrorModal] = useState('');
 
+  const [pestanaActiva, setPestanaActiva] = useState('ordenes');
+  const [configModalidades, setConfigModalidades] = useState(null);
+  const [cargandoConfig, setCargandoConfig] = useState(true);
+  const [conceptosEditados, setConceptosEditados] = useState({});
+  const [guardandoConfig, setGuardandoConfig] = useState(false);
+  const [formNuevoPorEtapa, setFormNuevoPorEtapa] = useState(null);
+  const [creandoConceptoConfig, setCreandoConceptoConfig] = useState(false);
+  const [desactivandoConceptoId, setDesactivandoConceptoId] = useState('');
+  const [errorConfig, setErrorConfig] = useState('');
+  const [mensajeConfig, setMensajeConfig] = useState('');
+
   const [modalidadPago, setModalidadPago] = useState('SEMESTRALIZADA');
-  const [descripcionOrden1, setDescripcionOrden1] = useState(MODALIDADES_COBRO.MEDICINA.orden1Concepto);
+  const [descripcionOrden1, setDescripcionOrden1] = useState(
+    'Orden 1 - Derecho de Carpeta / Curso Pre-Universitario (CUP Medicina)'
+  );
   const [numeroRegistro, setNumeroRegistro] = useState('');
   const [aprobadoCupoMedicina, setAprobadoCupoMedicina] = useState(false);
   const [montoVariableMedicina, setMontoVariableMedicina] = useState('');
@@ -202,29 +398,82 @@ export default function OrdenesPago() {
       )
     : ordenes;
 
+  const kpisPagos = useMemo(() => {
+    const hoyIso = fechaLocalHoyIso();
+    let recaudadoHoy = 0;
+    let recibosValidadosHoy = 0;
+    let totalOrdenesPendientes = 0;
+    let recibosPorValidar = 0;
+
+    for (const orden of ordenes) {
+      if (orden.estado === 'ANULADA') continue;
+
+      const estadoRecibo = orden.recibo?.estado;
+      if (estadoRecibo === 'VALIDADO') {
+        const fechaValidacion = orden.recibo?.fecha_validacion || orden.recibo?.fecha_recibo;
+        if (esFechaDeHoy(fechaValidacion, hoyIso)) {
+          recaudadoHoy += Number(orden.recibo?.monto ?? orden.monto_total ?? 0);
+          recibosValidadosHoy += 1;
+        }
+      } else {
+        totalOrdenesPendientes += 1;
+        if (estadoRecibo === 'PENDIENTE') {
+          recibosPorValidar += 1;
+        }
+      }
+    }
+
+    return {
+      recaudadoHoy,
+      recibosValidadosHoy,
+      ordenesPendientes: totalOrdenesPendientes,
+      recibosPorValidar,
+    };
+  }, [ordenes]);
+
   useEffect(() => {
     let activo = true;
 
     Promise.all([
       puedeGenerarOrden ? getConceptosPago() : Promise.resolve([]),
       getOrdenesPago(),
+      getConfiguracionOrdenes(),
     ])
-      .then(([listaConceptos, listaOrdenes]) => {
+      .then(([listaConceptos, listaOrdenes, modalidadesConfig]) => {
         if (activo) {
           setConceptos(listaConceptos);
           setOrdenes(listaOrdenes);
+          setConfigModalidades(modalidadesConfig);
+          setConceptosEditados(construirMapaConceptos(modalidadesConfig));
+          const nombreMedicina1 = modalidadesConfig?.MEDICINA?.etapa1?.[0]?.nombre;
+          if (nombreMedicina1) {
+            setDescripcionOrden1(nombreMedicina1);
+          }
         }
       })
       .catch((err) => {
         if (activo) setError(mensajeBackend(err, 'No se pudieron cargar los datos de pagos.'));
       })
       .finally(() => {
-        if (activo) setCargandoOrdenes(false);
+        if (activo) {
+          setCargandoOrdenes(false);
+          setCargandoConfig(false);
+        }
       });
 
     return () => {
       activo = false;
     };
+  }, [puedeGenerarOrden]);
+
+  const recargarConfiguracion = useCallback(async () => {
+    const [listaConceptos, modalidadesConfig] = await Promise.all([
+      puedeGenerarOrden ? getConceptosPago() : Promise.resolve([]),
+      getConfiguracionOrdenes(),
+    ]);
+    setConceptos(listaConceptos);
+    setConfigModalidades(modalidadesConfig);
+    setConceptosEditados(construirMapaConceptos(modalidadesConfig));
   }, [puedeGenerarOrden]);
 
   useEffect(() => {
@@ -236,80 +485,189 @@ export default function OrdenesPago() {
       setOrdenes(await getOrdenesPago());
       return true;
     } catch (err) {
-      console.error('[OrdenesPago] No se pudo actualizar la lista de órdenes', err);
+      if (import.meta.env.DEV) {
+        console.error('[OrdenesPago] No se pudo actualizar la lista de órdenes', err?.response?.status ?? err?.message);
+      }
       return false;
     }
   };
 
-  const refrescarConceptos = async () => {
-    setConceptos(await getConceptosPago());
-  };
+  const handleGuardarConfiguracion = async () => {
+    if (!configModalidades) return;
 
-  const abrirModalConceptos = async () => {
-    setModalConceptosAbierto(true);
-    setFormConceptoAbierto(false);
-    setFormConcepto({ nombre: '', monto: '' });
-    setErrorConcepto('');
-    setMensajeConcepto('');
-    setCargandoConceptosAdmin(true);
+    setErrorConfig('');
+    setMensajeConfig('');
 
+    const conceptosUnicos = new Map();
+    Object.values(configModalidades).forEach((mod) => {
+      [...(mod?.etapa1 ?? []), ...(mod?.etapa2 ?? [])].forEach((concepto) => {
+        if (concepto?.id_concepto && !conceptosUnicos.has(concepto.id_concepto)) {
+          conceptosUnicos.set(concepto.id_concepto, concepto);
+        }
+      });
+    });
+
+    const cambios = [];
+    for (const concepto of conceptosUnicos.values()) {
+      const editado = conceptosEditados[concepto.id_concepto] ?? {
+        nombre: concepto.nombre,
+        monto: String(concepto.monto ?? ''),
+      };
+      const nombreNuevo = String(editado.nombre ?? '').trim();
+      const textoMonto = editado.monto;
+      const montoNuevo = Number(textoMonto);
+      const permiteCero = Boolean(concepto.es_variable);
+
+      if (!nombreNuevo) {
+        setErrorConfig(`El nombre del concepto "${concepto.nombre}" no puede quedar vacío.`);
+        return;
+      }
+
+      if (
+        textoMonto === '' ||
+        textoMonto === undefined ||
+        !Number.isFinite(montoNuevo) ||
+        (permiteCero ? montoNuevo < 0 : montoNuevo <= 0)
+      ) {
+        setErrorConfig(
+          `El monto de "${nombreNuevo}" debe ser un número válido ${permiteCero ? 'mayor o igual a 0' : 'mayor a 0'}.`
+        );
+        return;
+      }
+
+      const cambioNombre = nombreNuevo !== String(concepto.nombre ?? '').trim();
+      const cambioMonto = Math.round(montoNuevo * 100) !== Math.round(Number(concepto.monto ?? 0) * 100);
+
+      if (cambioNombre || cambioMonto) {
+        cambios.push({
+          id_concepto: concepto.id_concepto,
+          nombre: nombreNuevo,
+          monto: Math.round(montoNuevo * 100) / 100,
+        });
+      }
+    }
+
+    if (cambios.length === 0) {
+      setMensajeConfig('No se detectaron cambios en los nombres ni en los montos.');
+      return;
+    }
+
+    setGuardandoConfig(true);
     try {
-      setConceptosAdmin(await getConceptosPagoAdmin());
+      await Promise.all(
+        cambios.map((item) =>
+          actualizarConceptoPago(item.id_concepto, {
+            nombre: item.nombre,
+            monto: item.monto,
+            activo: true,
+          })
+        )
+      );
+      await recargarConfiguracion();
+      setMensajeConfig(
+        `Configuración actualizada (${cambios.length} ${cambios.length === 1 ? 'concepto' : 'conceptos'}). Aplica únicamente a las nuevas órdenes emitidas.`
+      );
     } catch (err) {
-      setErrorConcepto(mensajeBackend(err, 'No se pudieron cargar los conceptos de pago.'));
+      setErrorConfig(mensajeBackend(err, 'No se pudieron guardar los cambios de configuración.'));
     } finally {
-      setCargandoConceptosAdmin(false);
+      setGuardandoConfig(false);
     }
   };
 
-  const handleGuardarConcepto = async (evento) => {
-    evento.preventDefault();
+  const abrirFormNuevoConcepto = (modKey, etapa, listaActual) => {
+    setErrorConfig('');
+    setMensajeConfig('');
+    const maxOrden = (listaActual ?? []).reduce(
+      (max, item) => Math.max(max, Number(item?.orden ?? 0)),
+      0
+    );
+    setFormNuevoPorEtapa({
+      modKey,
+      etapa,
+      nombre: '',
+      monto: '',
+      orden: String(maxOrden + 1),
+      esComun: false,
+    });
+  };
 
-    const nombre = formConcepto.nombre.trim();
-    const monto = Number(formConcepto.monto);
+  const handleCrearConceptoEnEtapa = async () => {
+    if (!formNuevoPorEtapa) return;
+
+    const nombre = formNuevoPorEtapa.nombre.trim();
+    const monto = Number(formNuevoPorEtapa.monto);
+    const etapa = Number(formNuevoPorEtapa.etapa);
+    const modKey = formNuevoPorEtapa.modKey;
+    const permiteCero = etapa === 2 && modKey === 'MEDICINA';
 
     if (!nombre) {
-      setErrorConcepto('El nombre del concepto es obligatorio.');
+      setErrorConfig('El nombre del nuevo concepto es obligatorio.');
       return;
     }
 
-    if (formConcepto.monto === '' || !Number.isFinite(monto) || monto <= 0) {
-      setErrorConcepto('El monto debe ser un número válido mayor a 0.');
+    if (
+      formNuevoPorEtapa.monto === '' ||
+      !Number.isFinite(monto) ||
+      (permiteCero ? monto < 0 : monto <= 0)
+    ) {
+      setErrorConfig(
+        `El monto del nuevo concepto debe ser válido (${permiteCero ? 'mayor o igual a 0' : 'mayor a 0'}).`
+      );
       return;
     }
 
-    setGuardandoConcepto(true);
-    setErrorConcepto('');
-    setMensajeConcepto('');
+    const ordenNumero = formNuevoPorEtapa.orden === '' ? 0 : parseInt(formNuevoPorEtapa.orden, 10);
+    if (!Number.isFinite(ordenNumero) || ordenNumero < 0) {
+      setErrorConfig('El orden debe ser un número entero mayor o igual a 0.');
+      return;
+    }
 
+    const modalidadDestino =
+      etapa === 2 && modKey !== 'MEDICINA' && formNuevoPorEtapa.esComun ? 'COMUN' : modKey;
+
+    setCreandoConceptoConfig(true);
+    setErrorConfig('');
+    setMensajeConfig('');
     try {
-      const respuesta = await crearConceptoPago({ nombre, monto, activo: true });
-      setConceptosAdmin(await getConceptosPagoAdmin());
-      await refrescarConceptos();
-      setFormConcepto({ nombre: '', monto: '' });
-      setFormConceptoAbierto(false);
-      setMensajeConcepto(respuesta.mensaje ?? 'Concepto de pago creado correctamente.');
+      const respuesta = await crearConceptoPago({
+        nombre,
+        monto: Math.round(monto * 100) / 100,
+        etapa,
+        modalidad: modalidadDestino,
+        orden: ordenNumero,
+        activo: true,
+      });
+      await recargarConfiguracion();
+      setFormNuevoPorEtapa(null);
+      setMensajeConfig(respuesta.mensaje ?? `Concepto "${nombre}" agregado correctamente.`);
     } catch (err) {
-      setErrorConcepto(mensajeBackend(err, 'No se pudo guardar el concepto de pago.'));
+      setErrorConfig(mensajeBackend(err, 'No se pudo agregar el concepto de pago.'));
     } finally {
-      setGuardandoConcepto(false);
+      setCreandoConceptoConfig(false);
     }
   };
 
-  const handleDesactivarConcepto = async (concepto) => {
-    setProcesandoConcepto(concepto.id_concepto);
-    setErrorConcepto('');
-    setMensajeConcepto('');
+  const handleDesactivarConceptoConfig = async (concepto) => {
+    if (!concepto?.id_concepto) return;
+    if (
+      !window.confirm(
+        `¿Deseas desactivar "${concepto.nombre}"? Dejará de incluirse en nuevas órdenes, pero las órdenes ya emitidas conservarán su historial.`
+      )
+    ) {
+      return;
+    }
 
+    setDesactivandoConceptoId(concepto.id_concepto);
+    setErrorConfig('');
+    setMensajeConfig('');
     try {
       const respuesta = await desactivarConceptoPago(concepto.id_concepto);
-      setConceptosAdmin(await getConceptosPagoAdmin());
-      await refrescarConceptos();
-      setMensajeConcepto(respuesta.mensaje ?? 'Concepto de pago desactivado correctamente.');
+      await recargarConfiguracion();
+      setMensajeConfig(respuesta.mensaje ?? `Concepto "${concepto.nombre}" desactivado.`);
     } catch (err) {
-      setErrorConcepto(mensajeBackend(err, 'No se pudo desactivar el concepto de pago.'));
+      setErrorConfig(mensajeBackend(err, 'No se pudo desactivar el concepto de pago.'));
     } finally {
-      setProcesandoConcepto(null);
+      setDesactivandoConceptoId('');
     }
   };
 
@@ -318,14 +676,36 @@ export default function OrdenesPago() {
     setOrdenParaImprimir(ordenes.find((orden) => orden.id_orden_pago === idOrden) ?? null);
   };
 
+  const handleVolverExpediente = () => {
+    const vienePorUrl = Boolean(expedienteInicialId.trim());
+    if (vienePorUrl && window.history.state?.idx > 0) {
+      navigate(-1);
+      return;
+    }
+    if (vienePorUrl) {
+      setSearchParams({}, { replace: true });
+    }
+    expedienteAutoCargadoRef.current = '';
+    setExpediente(null);
+    setOrdenParaImprimir(null);
+    setTermino('');
+    setError('');
+    setErrorBusqueda('');
+    setMensaje('');
+  };
+
   const seleccionarExpedienteEncontrado = useCallback((encontrado, listaOrdenes) => {
     setExpediente(encontrado);
     setTermino(encontrado.codigo_expediente || encontrado.postulante?.ci || '');
     const seq = obtenerOrdenesSecuenciales(listaOrdenes, encontrado);
-    const modalidadInicial =
-      seq.orden1?.modalidad_pago || detectarModalidadCarrera(encontrado.carrera);
+    const modalidadInicial = carreraTieneModalidadDefinida(encontrado.carrera)
+      ? detectarModalidadCarrera(encontrado.carrera)
+      : seq.orden1?.modalidad_pago || detectarModalidadCarrera(encontrado.carrera);
     setModalidadPago(modalidadInicial);
-    setDescripcionOrden1(MODALIDADES_COBRO.MEDICINA.orden1Concepto);
+    setDescripcionOrden1(
+      configModalidades?.MEDICINA?.etapa1?.[0]?.nombre ||
+        'Orden 1 - Derecho de Carpeta / Curso Pre-Universitario (CUP Medicina)'
+    );
     setNumeroRegistro(
       encontrado.formulario?.datos_json?.datos_personales?.registro || seq.orden2?.numero_registro || ''
     );
@@ -335,7 +715,7 @@ export default function OrdenesPago() {
       1: '',
       2: '',
     });
-  }, []);
+  }, [configModalidades]);
 
   useEffect(() => {
     const idObjetivo = expedienteInicialId.trim();
@@ -494,7 +874,11 @@ export default function OrdenesPago() {
     setError('');
     setMensaje('');
 
-    if (etapa === 2 && modalidadPago === 'MEDICINA') {
+    const modalidadAEnviar = carreraTieneModalidadDefinida(expediente.carrera)
+      ? detectarModalidadCarrera(expediente.carrera)
+      : modalidadPago;
+
+    if (etapa === 2 && modalidadAEnviar === 'MEDICINA') {
       if (!aprobadoCupoMedicina) {
         setError('En Medicina (CUP), debe marcar que el postulante obtuvo cupo por nota en el CUP para emitir la Orden 2.');
         return;
@@ -511,14 +895,17 @@ export default function OrdenesPago() {
       const payload = {
         id_expediente: expediente.id_expediente,
         numero_orden: etapa,
-        modalidad_pago: modalidadPago,
+        modalidad_pago: modalidadAEnviar,
       };
-      if (etapa === 1 && modalidadPago === 'MEDICINA') {
-        payload.descripcion = descripcionOrden1.trim() || MODALIDADES_COBRO.MEDICINA.orden1Concepto;
+      if (etapa === 1 && modalidadAEnviar === 'MEDICINA') {
+        payload.descripcion =
+          descripcionOrden1.trim() ||
+          configModalidades?.MEDICINA?.etapa1?.[0]?.nombre ||
+          'Orden 1 - Derecho de Carpeta / Curso Pre-Universitario (CUP Medicina)';
       }
       if (etapa === 2) {
         if (numeroRegistro.trim()) payload.numero_registro = numeroRegistro.trim();
-        if (modalidadPago === 'MEDICINA') {
+        if (modalidadAEnviar === 'MEDICINA') {
           payload.aprobado_cupo_medicina = aprobadoCupoMedicina;
           payload.monto_variable = Number(montoVariableMedicina);
           payload.descripcion =
@@ -693,26 +1080,379 @@ export default function OrdenesPago() {
   };
 
   return (
-    <div className="flex-1 bg-slate-100 flex">
+    <div className="flex w-full min-w-0 flex-1 bg-slate-100">
       <Sidebar />
-      <main className="min-w-0 flex-1 space-y-6 p-4 md:p-8">
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white p-4 shadow-sm sm:p-6">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-800">Gestión de Pagos y Recibos</h1>
-            <p className="mt-2 text-sm text-slate-600">
-              Registro presencial de órdenes de pago, recibos y validación de recibos.
-            </p>
+      <main className="w-full min-w-0 flex-1 p-4 md:p-8">
+        <div className="mx-auto w-full max-w-7xl space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white p-4 shadow-sm sm:p-6">
+            <div>
+              <h1 className="text-2xl font-bold text-slate-800">Gestión de Pagos y Recibos</h1>
+              <p className="mt-2 text-sm text-slate-600">
+                Registro presencial de órdenes de pago, recibos y validación de recibos.
+              </p>
+            </div>
           </div>
-          {puedeGestionarConceptos && (
-            <button
-              type="button"
-              onClick={abrirModalConceptos}
-              className="w-full min-h-11 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 sm:w-auto"
-            >
-              Gestionar Conceptos
-            </button>
+
+          {puedeGenerarOrden && (
+            <div role="tablist" aria-label="Vistas de órdenes de pago" className="flex flex-wrap gap-2 rounded-xl bg-white p-2 shadow-sm">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={pestanaActiva === 'ordenes'}
+                onClick={() => setPestanaActiva('ordenes')}
+                className={`min-h-10 rounded-lg px-4 py-2 text-sm font-semibold transition ${
+                  pestanaActiva === 'ordenes'
+                    ? 'bg-blue-600 text-white shadow-xs'
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                Órdenes y Recibos
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={pestanaActiva === 'configuracion'}
+                onClick={() => {
+                  setErrorConfig('');
+                  setMensajeConfig('');
+                  setPestanaActiva('configuracion');
+                }}
+                className={`min-h-10 rounded-lg px-4 py-2 text-sm font-semibold transition ${
+                  pestanaActiva === 'configuracion'
+                    ? 'bg-blue-600 text-white shadow-xs'
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                Configuración de Órdenes
+              </button>
+            </div>
           )}
-        </div>
+
+          {puedeGenerarOrden && pestanaActiva === 'configuracion' ? (
+            <section aria-label="Configuración de tarifas por modalidad" className="space-y-5">
+              <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
+                <p className="font-semibold">Configuración de tarifas para futuras órdenes</p>
+                <p className="mt-1 text-xs text-blue-800">
+                  Los cambios de montos se guardan directamente en PostgreSQL y aplican únicamente a las nuevas órdenes de pago. Las órdenes emitidas anteriormente conservan su monto histórico.
+                </p>
+              </div>
+
+              {mensajeConfig && (
+                <div className="rounded-xl bg-green-100 p-4 text-sm text-green-700">{mensajeConfig}</div>
+              )}
+
+              {errorConfig && (
+                <div className="rounded-xl bg-red-100 p-4 text-sm text-red-700">{errorConfig}</div>
+              )}
+
+              {cargandoConfig ? (
+                <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+                  {ORDEN_MODALIDADES.map((modKey) => (
+                    <div key={modKey} className="h-72 animate-pulse rounded-xl bg-white p-5 shadow-sm" />
+                  ))}
+                </div>
+              ) : (
+                <div className="space-y-5">
+                  <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+                    {ORDEN_MODALIDADES.map((modKey) => {
+                      const mod = configModalidades?.[modKey] ?? MODALIDAD_VACIA;
+                      const subtotal1 = (mod.etapa1 ?? []).reduce((acum, c) => {
+                        const val = Number(conceptosEditados[c.id_concepto]?.monto ?? c.monto ?? 0);
+                        return acum + (Number.isFinite(val) ? val : 0);
+                      }, 0);
+                      const subtotal2 = (mod.etapa2 ?? []).reduce((acum, c) => {
+                        const val = Number(conceptosEditados[c.id_concepto]?.monto ?? c.monto ?? 0);
+                        return acum + (Number.isFinite(val) ? val : 0);
+                      }, 0);
+
+                      const renderBloqueEtapa = (etapaNum, lista, totalEtapa, tituloEtapa, colorTitulo) => {
+                        const agregandoAqui =
+                          formNuevoPorEtapa?.modKey === modKey && formNuevoPorEtapa?.etapa === etapaNum;
+
+                        return (
+                          <div className={etapaNum === 2 ? 'space-y-2.5 border-t border-slate-200 pt-3' : 'space-y-2.5'}>
+                            <div className={`flex items-center justify-between text-xs font-bold uppercase tracking-wide ${colorTitulo}`}>
+                              <span>{tituloEtapa}</span>
+                              <span>
+                                {modKey === 'MEDICINA' && etapaNum === 2
+                                  ? 'Variable en emisión'
+                                  : `Total: Bs. ${formatearMonto(totalEtapa)}`}
+                              </span>
+                            </div>
+
+                            {lista.length === 0 && (
+                              <p className="rounded-lg border border-dashed border-slate-200 px-3 py-2 text-xs text-slate-500">
+                                Sin conceptos activos en esta etapa.
+                              </p>
+                            )}
+
+                            {lista.map((concepto) => {
+                              const editado = conceptosEditados[concepto.id_concepto] ?? {
+                                nombre: concepto.nombre ?? '',
+                                monto: String(concepto.monto ?? ''),
+                              };
+                              return (
+                                <div
+                                  key={concepto.id_concepto}
+                                  className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs"
+                                >
+                                  <div className="flex items-start gap-2">
+                                    <input
+                                      type="text"
+                                      maxLength={100}
+                                      aria-label={`Nombre de ${concepto.nombre}`}
+                                      value={editado.nombre}
+                                      onChange={(e) =>
+                                        setConceptosEditados((prev) => ({
+                                          ...prev,
+                                          [concepto.id_concepto]: {
+                                            ...editado,
+                                            nombre: e.target.value,
+                                          },
+                                        }))
+                                      }
+                                      className="min-w-0 flex-1 rounded border border-slate-300 bg-white px-2.5 py-1 font-medium text-slate-900"
+                                    />
+                                    <button
+                                      type="button"
+                                      disabled={desactivandoConceptoId === concepto.id_concepto}
+                                      onClick={() => handleDesactivarConceptoConfig(concepto)}
+                                      className="shrink-0 rounded border border-rose-200 bg-rose-50 px-2 py-1 font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                                      title="Desactivar este concepto para futuras órdenes"
+                                    >
+                                      {desactivandoConceptoId === concepto.id_concepto ? '…' : 'Desactivar'}
+                                    </button>
+                                  </div>
+
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div className="flex flex-wrap gap-1">
+                                      {concepto.es_comun && (
+                                        <span className="inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                                          Común (Semestral / Anual)
+                                        </span>
+                                      )}
+                                      {concepto.es_variable && (
+                                        <span className="inline-block rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-800">
+                                          Se define según nota CUP al emitir
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className="ml-auto flex items-center gap-1.5">
+                                      <span className="text-slate-500">Bs.</span>
+                                      <input
+                                        type="number"
+                                        step="0.01"
+                                        min={concepto.es_variable ? '0' : '0.01'}
+                                        aria-label={`Monto de ${concepto.nombre}`}
+                                        value={editado.monto}
+                                        onChange={(e) =>
+                                          setConceptosEditados((prev) => ({
+                                            ...prev,
+                                            [concepto.id_concepto]: {
+                                              ...editado,
+                                              monto: e.target.value,
+                                            },
+                                          }))
+                                        }
+                                        className="w-24 rounded border border-slate-300 bg-white px-2 py-1 text-right font-semibold text-slate-900"
+                                      />
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })}
+
+                            {agregandoAqui ? (
+                              <div className="space-y-2 rounded-lg border border-blue-200 bg-blue-50/70 p-3 text-xs">
+                                <p className="font-semibold text-blue-900">
+                                  Nuevo concepto · Etapa {etapaNum}
+                                </p>
+                                <input
+                                  type="text"
+                                  maxLength={100}
+                                  placeholder="Nombre del concepto *"
+                                  value={formNuevoPorEtapa.nombre}
+                                  onChange={(e) =>
+                                    setFormNuevoPorEtapa((prev) => ({ ...prev, nombre: e.target.value }))
+                                  }
+                                  className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-slate-900"
+                                />
+                                <div className="grid grid-cols-2 gap-2">
+                                  <input
+                                    type="number"
+                                    step="0.01"
+                                    min={etapaNum === 2 && modKey === 'MEDICINA' ? '0' : '0.01'}
+                                    placeholder="Monto Bs. *"
+                                    value={formNuevoPorEtapa.monto}
+                                    onChange={(e) =>
+                                      setFormNuevoPorEtapa((prev) => ({ ...prev, monto: e.target.value }))
+                                    }
+                                    className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-slate-900"
+                                  />
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    max="999"
+                                    placeholder="Orden (opc.)"
+                                    value={formNuevoPorEtapa.orden}
+                                    onChange={(e) =>
+                                      setFormNuevoPorEtapa((prev) => ({ ...prev, orden: e.target.value }))
+                                    }
+                                    className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-slate-900"
+                                  />
+                                </div>
+                                {etapaNum === 2 && modKey !== 'MEDICINA' && (
+                                  <label className="flex items-center gap-2 text-[11px] text-slate-700">
+                                    <input
+                                      type="checkbox"
+                                      checked={formNuevoPorEtapa.esComun}
+                                      onChange={(e) =>
+                                        setFormNuevoPorEtapa((prev) => ({
+                                          ...prev,
+                                          esComun: e.target.checked,
+                                        }))
+                                      }
+                                    />
+                                    Compartir en Semestralizada y Anualizada (COMUN)
+                                  </label>
+                                )}
+                                <div className="flex justify-end gap-2 pt-1">
+                                  <button
+                                    type="button"
+                                    disabled={creandoConceptoConfig}
+                                    onClick={() => setFormNuevoPorEtapa(null)}
+                                    className="rounded border border-slate-300 bg-white px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-100"
+                                  >
+                                    Cancelar
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={creandoConceptoConfig}
+                                    onClick={handleCrearConceptoEnEtapa}
+                                    className="rounded bg-blue-600 px-3 py-1 font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                                  >
+                                    {creandoConceptoConfig ? 'Agregando…' : 'Agregar'}
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => abrirFormNuevoConcepto(modKey, etapaNum, lista)}
+                                className="w-full rounded-lg border border-dashed border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-blue-700 hover:border-blue-400 hover:bg-blue-50"
+                              >
+                                + Agregar concepto
+                              </button>
+                            )}
+                          </div>
+                        );
+                      };
+
+                      return (
+                        <article
+                          key={modKey}
+                          className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"
+                        >
+                          <div className="space-y-4">
+                            <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-3">
+                              <h2 className="text-lg font-bold text-slate-900">
+                                {mod.label || ETIQUETAS_MODALIDAD[modKey]}
+                              </h2>
+                              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
+                                {modKey}
+                              </span>
+                            </div>
+
+                            {renderBloqueEtapa(1, mod.etapa1 ?? [], subtotal1, 'Etapa 1 · Pago 1', 'text-blue-800')}
+                            {renderBloqueEtapa(2, mod.etapa2 ?? [], subtotal2, 'Etapa 2 · Pago 2', 'text-indigo-800')}
+                          </div>
+
+                          <div className="mt-4 border-t border-slate-200 pt-3 text-right text-xs text-slate-600">
+                            Total combinado referencia:{' '}
+                            <strong className="text-sm text-slate-900">
+                              Bs. {formatearMonto(subtotal1 + subtotal2)}
+                            </strong>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-end gap-3 rounded-xl bg-white p-4 shadow-sm">
+                    <button
+                      type="button"
+                      disabled={guardandoConfig}
+                      onClick={() => {
+                        setErrorConfig('');
+                        setMensajeConfig('');
+                        setConceptosEditados(construirMapaConceptos(configModalidades));
+                      }}
+                      className="min-h-11 rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                    >
+                      Restablecer valores
+                    </button>
+                    <button
+                      type="button"
+                      disabled={guardandoConfig}
+                      onClick={handleGuardarConfiguracion}
+                      className="min-h-11 rounded-md bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                    >
+                      {guardandoConfig ? 'Guardando cambios…' : 'Guardar cambios'}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </section>
+          ) : (
+            <>
+
+          <section aria-label="Resumen de pagos y recaudación" className="grid w-full grid-cols-1 gap-4 md:grid-cols-3">
+            <article className="flex items-center justify-between rounded-2xl border border-emerald-100 bg-white p-5 shadow-sm">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Recaudado Hoy</p>
+                <p className="mt-1.5 text-3xl font-bold text-emerald-700">
+                  Bs {formatearMonto(kpisPagos.recaudadoHoy)}
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  {kpisPagos.recibosValidadosHoy === 1
+                    ? '1 recibo validado hoy'
+                    : `${kpisPagos.recibosValidadosHoy} recibos validados hoy`}
+                </p>
+              </div>
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-6 w-6" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v12m-4-8.5c0-1.38 1.79-2.5 4-2.5s4 1.12 4 2.5S14.21 12 12 12s-4 1.12-4 2.5 1.79 2.5 4 2.5 4-1.12 4-2.5" />
+                </svg>
+              </div>
+            </article>
+
+            <article className="flex items-center justify-between rounded-2xl border border-blue-100 bg-white p-5 shadow-sm">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Órdenes Pendientes</p>
+                <p className="mt-1.5 text-3xl font-bold text-blue-700">{kpisPagos.ordenesPendientes}</p>
+                <p className="mt-1 text-xs text-slate-500">Órdenes sin recibo validado</p>
+              </div>
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-6 w-6" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 7v5l3 2" />
+                </svg>
+              </div>
+            </article>
+
+            <article className="flex items-center justify-between rounded-2xl border border-amber-100 bg-white p-5 shadow-sm">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Recibos por Validar</p>
+                <p className="mt-1.5 text-3xl font-bold text-amber-600">{kpisPagos.recibosPorValidar}</p>
+                <p className="mt-1 text-xs text-slate-500">Recibos en estado pendiente</p>
+              </div>
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-6 w-6" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h4M7 3h10a2 2 0 0 1 2 2v16l-3-2-2 2-2-2-2 2-2-2-3 2V5a2 2 0 0 1 2-2Z" />
+                </svg>
+              </div>
+            </article>
+          </section>
 
         {mensaje && (
           <div className="rounded-xl bg-green-100 p-4 text-sm text-green-700">{mensaje}</div>
@@ -724,9 +1464,12 @@ export default function OrdenesPago() {
           <section className="rounded-xl bg-white p-4 shadow-sm sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-lg font-semibold text-slate-800">
-                  Orden de pago <span translate="no" className="notranslate">{ordenParaImprimir.numero_orden}</span>
-                </h2>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <BotonVolver onClick={() => setOrdenParaImprimir(null)} />
+                  <h2 className="text-lg font-semibold text-slate-800">
+                    Orden de pago <span translate="no" className="notranslate">{ordenParaImprimir.numero_orden}</span>
+                  </h2>
+                </div>
                 <p className="mt-1 text-sm text-slate-600">
                   Ticket listo para impresión directa en ventanilla.
                 </p>
@@ -735,18 +1478,29 @@ export default function OrdenesPago() {
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="w-full min-h-11 rounded-md bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-900 md:w-auto"
+                  className="w-full min-h-11 rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 md:w-auto"
                 >
-                  Imprimir Orden
+                  Imprimir Vista Previa
                 </button>
-                {puedeGenerarOrden && (
-                  <button
-                    type="button"
-                    onClick={() => descargarOrdenPdf(ordenParaImprimir.id_orden_pago)}
-                    className="w-full min-h-11 rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 md:w-auto"
-                  >
-                    Descargar PDF
-                  </button>
+                {puedeDescargarPdfOrden && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => imprimirOrdenPdf(ordenParaImprimir)}
+                      className="inline-flex w-full min-h-11 items-center justify-center gap-2 rounded-md bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-900 md:w-auto"
+                    >
+                      <IconoImpresora className="h-4 w-4 shrink-0" />
+                      Imprimir
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => descargarOrdenPdf(ordenParaImprimir)}
+                      className="inline-flex w-full min-h-11 items-center justify-center gap-2 rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 md:w-auto"
+                    >
+                      <IconoDescarga className="h-4 w-4 shrink-0" />
+                      Descargar PDF
+                    </button>
+                  </>
                 )}
               </div>
             </div>
@@ -779,9 +1533,62 @@ export default function OrdenesPago() {
 
           {expediente && (() => {
             const seq = obtenerOrdenesSecuenciales(ordenes, expediente);
-            const configModalidad = MODALIDADES_COBRO[modalidadPago] ?? MODALIDADES_COBRO.SEMESTRALIZADA;
+            const modSem = configModalidades?.SEMESTRALIZADA ?? MODALIDAD_VACIA;
+            const modAnu = configModalidades?.ANUALIZADA ?? MODALIDAD_VACIA;
+            const modMed = configModalidades?.MEDICINA ?? MODALIDAD_VACIA;
+            const modalidadBloqueadaPorCarrera = carreraTieneModalidadDefinida(expediente.carrera);
             const modalSugerida = detectarModalidadCarrera(expediente.carrera);
+            const modalidadEfectiva = modalidadBloqueadaPorCarrera ? modalSugerida : modalidadPago;
+            const configModalidad = configModalidades?.[modalidadEfectiva] ?? modSem;
             const expedienteCerrado = expediente.estado === 'LISTO_REGISTRO';
+            const etiquetaSugerida =
+              configModalidades?.[modalSugerida]?.label || ETIQUETAS_MODALIDAD[modalSugerida] || modalSugerida;
+            const etiquetaModalidadActual =
+              configModalidad?.label || ETIQUETAS_MODALIDAD[modalidadEfectiva] || modalidadEfectiva;
+            const conceptoOrden1 = configModalidad.etapa1?.[0]?.nombre || configModalidad.label;
+            const montoOrden1 = Number(configModalidad.total_etapa1 ?? 0);
+            const itemsOrden2 = configModalidad.etapa2 ?? [];
+            const totalOrden2 = Number(configModalidad.total_etapa2 ?? 0);
+
+            const renderCampoModalidad = (etapaCampo, montoEtapa = null) => (
+              <div className="space-y-1">
+                <span className="block font-medium text-slate-700">Modalidad de Pago</span>
+                {modalidadBloqueadaPorCarrera ? (
+                  <>
+                    <div className="flex items-center justify-between gap-2 rounded-md border border-slate-300 bg-slate-100 px-3 py-2 text-sm text-slate-800">
+                      <span className="font-semibold">
+                        {etiquetaModalidadActual}
+                        {montoEtapa !== null ? ` (${formatearMonto(montoEtapa)} Bs.)` : ''}
+                      </span>
+                      <span className="shrink-0 rounded-full bg-slate-200 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
+                        Bloqueada
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-500">
+                      Modalidad determinada automáticamente según la carrera del expediente. No puede cambiarse.
+                    </p>
+                  </>
+                ) : (
+                  <select
+                    aria-label={`Modalidad de Pago Orden ${etapaCampo}`}
+                    value={modalidadPago}
+                    disabled={Boolean(etapaCampo === 1 ? seq.orden1 : seq.orden2) || expedienteCerrado}
+                    onChange={(e) => setModalidadPago(e.target.value)}
+                    className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-100"
+                  >
+                    <option value="SEMESTRALIZADA">
+                      Semestralizada ({formatearMonto(modSem.total_etapa1 ?? 0)} Bs.)
+                    </option>
+                    <option value="ANUALIZADA">
+                      Anualizada ({formatearMonto(modAnu.total_etapa1 ?? 0)} Bs.)
+                    </option>
+                    <option value="MEDICINA">
+                      Medicina (CUP) ({formatearMonto(modMed.total_etapa1 ?? 0)} Bs.)
+                    </option>
+                  </select>
+                )}
+              </div>
+            );
 
             const renderBloqueRecibo = (etapa, orden, aceptada) => {
               if (!orden) return null;
@@ -795,13 +1602,26 @@ export default function OrdenesPago() {
                         <span className="text-xs font-extrabold tracking-wide uppercase text-emerald-800">
                           ✓ ORDEN {etapa} PAGADA — BLOQUEADA
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => descargarOrdenPdf(orden.id_orden_pago)}
-                          className="rounded-md bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
-                        >
-                          Reimprimir PDF
-                        </button>
+                        {puedeDescargarPdfOrden && (
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              onClick={() => imprimirOrdenPdf(orden)}
+                              className="inline-flex items-center gap-1.5 rounded-md bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-900"
+                            >
+                              <IconoImpresora />
+                              Imprimir
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => descargarOrdenPdf(orden)}
+                              className="inline-flex items-center gap-1.5 rounded-md bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
+                            >
+                              <IconoDescarga />
+                              Descargar PDF
+                            </button>
+                          </div>
+                        )}
                       </div>
                       <p className="mt-1.5 text-xs text-emerald-900">
                         Orden{' '}
@@ -837,17 +1657,30 @@ export default function OrdenesPago() {
                       <button
                         type="button"
                         onClick={() => setOrdenParaImprimir(orden)}
-                        className="rounded-md bg-slate-800 px-2.5 py-1 text-xs font-medium text-white hover:bg-slate-900"
-                      >
-                        Imprimir Orden
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => descargarOrdenPdf(orden.id_orden_pago)}
                         className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
                       >
-                        PDF
+                        Vista previa
                       </button>
+                      {puedeDescargarPdfOrden && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => imprimirOrdenPdf(orden)}
+                            className="inline-flex items-center gap-1 rounded-md bg-slate-800 px-2.5 py-1 text-xs font-medium text-white hover:bg-slate-900"
+                          >
+                            <IconoImpresora />
+                            Imprimir
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => descargarOrdenPdf(orden)}
+                            className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                          >
+                            <IconoDescarga />
+                            Descargar PDF
+                          </button>
+                        </>
+                      )}
                       {puedeAnular && orden.estado === 'PENDIENTE' && !recibo && !expedienteCerrado && (
                         <button
                           type="button"
@@ -917,15 +1750,18 @@ export default function OrdenesPago() {
               <div className="mt-4 space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm">
                   <div>
-                    <p translate="no" className="notranslate font-semibold text-slate-900">
-                      {expediente.codigo_expediente}
-                    </p>
+                    <div className="mb-1.5 flex flex-wrap items-center gap-2.5">
+                      <BotonVolver onClick={handleVolverExpediente} />
+                      <p translate="no" className="notranslate font-semibold text-slate-900">
+                        {expediente.codigo_expediente}
+                      </p>
+                    </div>
                     <p className="text-slate-600">
                       {expediente.postulante?.nombres} {expediente.postulante?.apellidos} · C.I.{' '}
                       <span translate="no" className="notranslate">{expediente.postulante?.ci ?? '—'}</span>
                     </p>
                     <p className="text-slate-600">
-                      {expediente.carrera?.nombre ?? '—'} ({MODALIDADES_COBRO[modalSugerida].label}) · Estado:{' '}
+                      {expediente.carrera?.nombre ?? '—'} ({etiquetaSugerida}) · Estado:{' '}
                       <strong>{expediente.estado}</strong>
                     </p>
                   </div>
@@ -957,21 +1793,9 @@ export default function OrdenesPago() {
 
                     {!seq.orden1Aceptada ? (
                       <div className="mt-3 space-y-3 text-xs">
-                        <label className="block">
-                          <span className="block font-medium text-slate-700">Modalidad de Pago</span>
-                          <select
-                            value={modalidadPago}
-                            disabled={Boolean(seq.orden1) || expedienteCerrado}
-                            onChange={(e) => setModalidadPago(e.target.value)}
-                            className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-100"
-                          >
-                            <option value="SEMESTRALIZADA">Semestralizada (300.00 Bs.)</option>
-                            <option value="ANUALIZADA">Anualizada (300.00 Bs.)</option>
-                            <option value="MEDICINA">Medicina (CUP) (700.00 Bs.)</option>
-                          </select>
-                        </label>
+                        {renderCampoModalidad(1, montoOrden1)}
 
-                        {modalidadPago === 'MEDICINA' && !seq.orden1 && (
+                        {modalidadEfectiva === 'MEDICINA' && !seq.orden1 && (
                           <label className="block">
                             <span className="block font-medium text-slate-700">Detalle / Concepto (editable)</span>
                             <input
@@ -986,10 +1810,10 @@ export default function OrdenesPago() {
 
                         <div className="rounded-md border border-slate-200 bg-slate-50 p-3">
                           <p className="font-medium text-slate-800">
-                            {modalidadPago === 'MEDICINA' ? descripcionOrden1 : configModalidad.orden1Concepto}
+                            {modalidadEfectiva === 'MEDICINA' ? descripcionOrden1 : conceptoOrden1}
                           </p>
                           <p className="mt-1 text-sm font-bold text-slate-900">
-                            Monto Orden 1: Bs. {formatearMonto(configModalidad.orden1Monto)}
+                            Monto Orden 1: Bs. {formatearMonto(montoOrden1)}
                           </p>
                         </div>
 
@@ -1006,7 +1830,7 @@ export default function OrdenesPago() {
                       </div>
                     ) : (
                       <p className="mt-2 text-xs text-slate-600">
-                        Modalidad aplicada: <strong>{configModalidad.label}</strong>
+                        Modalidad aplicada: <strong>{seq.orden1?.modalidad_label || configModalidad.label}</strong>
                       </p>
                     )}
 
@@ -1026,7 +1850,7 @@ export default function OrdenesPago() {
                         Orden de Pago 2
                       </h3>
                       <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-800">
-                        {modalidadPago === 'MEDICINA' ? 'Cupo Medicina (CUP)' : 'Con N° de Registro'}
+                        {modalidadEfectiva === 'MEDICINA' ? 'Cupo Medicina (CUP)' : 'Con N° de Registro'}
                       </span>
                     </div>
 
@@ -1036,7 +1860,9 @@ export default function OrdenesPago() {
                       </div>
                     ) : (
                       <div className="mt-3 space-y-3 text-xs">
-                        {modalidadPago !== 'MEDICINA' ? (
+                        {renderCampoModalidad(2, modalidadEfectiva === 'MEDICINA' ? null : totalOrden2)}
+
+                        {modalidadEfectiva !== 'MEDICINA' ? (
                           <>
                             {!seq.orden2 && (
                               <label className="block">
@@ -1063,8 +1889,8 @@ export default function OrdenesPago() {
                                   </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100 bg-white">
-                                  {configModalidad.items2.map((item) => (
-                                    <tr key={item.nombre}>
+                                  {itemsOrden2.map((item) => (
+                                    <tr key={item.id_concepto || item.nombre}>
                                       <td className="px-3 py-1.5 text-slate-700">{item.nombre}</td>
                                       <td className="px-3 py-1.5 text-right font-medium text-slate-800">
                                         {formatearMonto(item.monto)}
@@ -1075,7 +1901,7 @@ export default function OrdenesPago() {
                                 <tfoot className="bg-slate-50 font-bold text-slate-900">
                                   <tr>
                                     <td className="px-3 py-2">Total Orden 2 ({configModalidad.label})</td>
-                                    <td className="px-3 py-2 text-right">{formatearMonto(configModalidad.total2)} Bs.</td>
+                                    <td className="px-3 py-2 text-right">{formatearMonto(totalOrden2)} Bs.</td>
                                   </tr>
                                 </tfoot>
                               </table>
@@ -1124,7 +1950,7 @@ export default function OrdenesPago() {
                         {puedeGenerarOrden && !seq.orden2 && !seq.orden2Aceptada && !expedienteCerrado && (
                           <button
                             type="button"
-                            disabled={emitiendoEtapa === 2 || (modalidadPago === 'MEDICINA' && !aprobadoCupoMedicina)}
+                            disabled={emitiendoEtapa === 2 || (modalidadEfectiva === 'MEDICINA' && !aprobadoCupoMedicina)}
                             onClick={() => emitirOrdenSecuencial(2)}
                             className="w-full min-h-10 rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
                           >
@@ -1310,30 +2136,56 @@ export default function OrdenesPago() {
                         <span className="col-span-2 rounded-md bg-emerald-100 px-2.5 py-1.5 text-center text-xs font-semibold text-emerald-800">
                           ✓ PAGADA — BLOQUEADA
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => descargarOrdenPdf(orden.id_orden_pago)}
-                          className="col-span-2 min-h-10 w-full rounded-md bg-emerald-700 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
-                        >
-                          Reimprimir PDF
-                        </button>
+                        {puedeDescargarPdfOrden && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => imprimirOrdenPdf(orden)}
+                              className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-md bg-slate-800 px-2.5 py-2 text-xs font-semibold text-white hover:bg-slate-900"
+                            >
+                              <IconoImpresora />
+                              Imprimir
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => descargarOrdenPdf(orden)}
+                              className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-md bg-emerald-700 px-2.5 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
+                            >
+                              <IconoDescarga />
+                              Descargar PDF
+                            </button>
+                          </>
+                        )}
                       </>
                     ) : (
                       <>
                         <button
                           type="button"
                           onClick={() => setOrdenParaImprimir(orden)}
-                          className="min-h-10 w-full rounded-md bg-slate-800 px-2.5 py-2 text-xs font-medium text-white hover:bg-slate-900"
+                          className="col-span-2 min-h-10 w-full rounded-md border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
                         >
-                          Imprimir Orden
+                          Vista previa
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => descargarOrdenPdf(orden.id_orden_pago)}
-                          className="min-h-10 w-full rounded-md border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                        >
-                          PDF
-                        </button>
+                        {puedeDescargarPdfOrden && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => imprimirOrdenPdf(orden)}
+                              className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-md bg-slate-800 px-2.5 py-2 text-xs font-medium text-white hover:bg-slate-900"
+                            >
+                              <IconoImpresora />
+                              Imprimir
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => descargarOrdenPdf(orden)}
+                              className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                            >
+                              <IconoDescarga />
+                              Descargar PDF
+                            </button>
+                          </>
+                        )}
                         {puedeAnular &&
                           orden.estado === 'PENDIENTE' &&
                           orden.recibo?.estado !== 'VALIDADO' && (
@@ -1494,30 +2346,56 @@ export default function OrdenesPago() {
                               <span className="whitespace-nowrap rounded-md bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-800">
                                 ✓ PAGADA — BLOQUEADA
                               </span>
-                              <button
-                                type="button"
-                                onClick={() => descargarOrdenPdf(orden.id_orden_pago)}
-                                className="min-h-9 whitespace-nowrap rounded-md bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
-                              >
-                                Reimprimir PDF
-                              </button>
+                              {puedeDescargarPdfOrden && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => imprimirOrdenPdf(orden)}
+                                    className="inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-md bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-900"
+                                  >
+                                    <IconoImpresora />
+                                    Imprimir
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => descargarOrdenPdf(orden)}
+                                    className="inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-md bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
+                                  >
+                                    <IconoDescarga />
+                                    Descargar PDF
+                                  </button>
+                                </>
+                              )}
                             </>
                           ) : (
                             <>
                               <button
                                 type="button"
                                 onClick={() => setOrdenParaImprimir(orden)}
-                                className="min-h-9 whitespace-nowrap rounded-md bg-slate-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-900"
-                              >
-                                Imprimir Orden
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => descargarOrdenPdf(orden.id_orden_pago)}
                                 className="min-h-9 whitespace-nowrap rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
                               >
-                                PDF
+                                Vista previa
                               </button>
+                              {puedeDescargarPdfOrden && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => imprimirOrdenPdf(orden)}
+                                    className="inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-md bg-slate-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-900"
+                                  >
+                                    <IconoImpresora />
+                                    Imprimir
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => descargarOrdenPdf(orden)}
+                                    className="inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                                  >
+                                    <IconoDescarga />
+                                    Descargar PDF
+                                  </button>
+                                </>
+                              )}
                               {puedeAnular &&
                                 orden.estado === 'PENDIENTE' &&
                                 orden.recibo?.estado !== 'VALIDADO' && (
@@ -1585,227 +2463,10 @@ export default function OrdenesPago() {
             </table>
           </div>
         </div>
-      </main>
-
-      {modalConceptosAbierto && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-black/40 p-3 sm:p-4">
-          <div className="w-[95vw] max-w-3xl max-h-[90vh] overflow-y-auto rounded-xl bg-white p-4 shadow-xl sm:p-6">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h2 className="text-xl font-bold text-slate-800">
-                  Gestionar Conceptos de Pago
-                </h2>
-                <p className="mt-1 text-sm text-slate-600">
-                  Crea nuevos conceptos o desactiva los que ya no se usen.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setModalConceptosAbierto(false)}
-                className="w-full min-h-11 shrink-0 rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-100 sm:w-auto"
-              >
-                Cerrar
-              </button>
-            </div>
-
-            {mensajeConcepto && (
-              <div className="mt-4 rounded-lg bg-green-100 p-3 text-sm text-green-700">
-                {mensajeConcepto}
-              </div>
-            )}
-
-            {errorConcepto && (
-              <div className="mt-4 rounded-lg bg-red-100 p-3 text-sm text-red-700">
-                {errorConcepto}
-              </div>
-            )}
-
-            {!formConceptoAbierto ? (
-              <>
-                <div className="mt-5 flex">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setFormConcepto({ nombre: '', monto: '' });
-                      setErrorConcepto('');
-                      setMensajeConcepto('');
-                      setFormConceptoAbierto(true);
-                    }}
-                    className="w-full min-h-11 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 sm:w-auto"
-                  >
-                    Nuevo Concepto
-                  </button>
-                </div>
-
-                <div className="mt-4 space-y-2.5 md:hidden">
-                  {cargandoConceptosAdmin ? (
-                    <p className="rounded-lg border border-slate-200 px-4 py-6 text-center text-sm text-slate-500">
-                      Cargando conceptos de pago…
-                    </p>
-                  ) : conceptosAdmin.length === 0 ? (
-                    <p className="rounded-lg border border-slate-200 px-4 py-6 text-center text-sm text-slate-500">
-                      No hay conceptos de pago registrados.
-                    </p>
-                  ) : (
-                    conceptosAdmin.map((concepto) => (
-                      <div
-                        key={concepto.id_concepto}
-                        className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-sm"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <p className="break-words font-semibold text-slate-800">{concepto.nombre}</p>
-                          <span
-                            className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${
-                              concepto.activo
-                                ? 'bg-green-100 text-green-700'
-                                : 'bg-slate-200 text-slate-600'
-                            }`}
-                          >
-                            {concepto.activo ? 'ACTIVO' : 'INACTIVO'}
-                          </span>
-                        </div>
-                        <p className="mt-1 text-xs font-semibold text-slate-700">
-                          {formatearMonto(concepto.monto)} Bs
-                        </p>
-                        {concepto.activo && (
-                          <button
-                            type="button"
-                            disabled={procesandoConcepto === concepto.id_concepto}
-                            onClick={() => handleDesactivarConcepto(concepto)}
-                            className="mt-2.5 min-h-10 w-full rounded-md bg-slate-800 px-3 py-2 text-xs font-medium text-white hover:bg-slate-900 disabled:opacity-50"
-                          >
-                            Desactivar
-                          </button>
-                        )}
-                      </div>
-                    ))
-                  )}
-                </div>
-
-                <div className="mt-4 hidden w-full overflow-x-auto rounded-lg border border-slate-200 md:block">
-                  <table className="w-full text-left text-sm">
-                    <thead className="bg-slate-50 text-xs uppercase text-slate-500">
-                      <tr>
-                        <th className="px-4 py-3">Nombre</th>
-                        <th className="whitespace-nowrap px-4 py-3">Monto</th>
-                        <th className="whitespace-nowrap px-4 py-3">Estado</th>
-                        <th className="whitespace-nowrap px-4 py-3">Acción</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {cargandoConceptosAdmin && (
-                        <tr>
-                          <td colSpan="4" className="px-4 py-6 text-center text-slate-500">
-                            Cargando conceptos de pago…
-                          </td>
-                        </tr>
-                      )}
-                      {!cargandoConceptosAdmin && conceptosAdmin.length === 0 && (
-                        <tr>
-                          <td colSpan="4" className="px-4 py-6 text-center text-slate-500">
-                            No hay conceptos de pago registrados.
-                          </td>
-                        </tr>
-                      )}
-                      {!cargandoConceptosAdmin &&
-                        conceptosAdmin.map((concepto) => (
-                          <tr key={concepto.id_concepto}>
-                            <td className="break-words px-4 py-3 font-medium text-slate-800">
-                              {concepto.nombre}
-                            </td>
-                            <td className="whitespace-nowrap px-4 py-3 text-slate-700">
-                              {formatearMonto(concepto.monto)} Bs
-                            </td>
-                            <td className="whitespace-nowrap px-4 py-3">
-                              <span
-                                className={`rounded-full px-2 py-1 text-xs font-medium ${
-                                  concepto.activo
-                                    ? 'bg-green-100 text-green-700'
-                                    : 'bg-slate-200 text-slate-600'
-                                }`}
-                              >
-                                {concepto.activo ? 'ACTIVO' : 'INACTIVO'}
-                              </span>
-                            </td>
-                            <td className="whitespace-nowrap px-4 py-3">
-                              {concepto.activo ? (
-                                <button
-                                  type="button"
-                                  disabled={procesandoConcepto === concepto.id_concepto}
-                                  onClick={() => handleDesactivarConcepto(concepto)}
-                                  className="min-h-9 rounded-md bg-slate-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-900 disabled:opacity-50"
-                                >
-                                  Desactivar
-                                </button>
-                              ) : (
-                                <span className="text-xs text-slate-400">Sin acciones</span>
-                              )}
-                            </td>
-                          </tr>
-                        ))}
-                    </tbody>
-                  </table>
-                </div>
-              </>
-            ) : (
-              <form onSubmit={handleGuardarConcepto} className="mt-5 max-w-lg space-y-4">
-                <label className="block text-sm">
-                  <span className="block text-slate-600">Nombre</span>
-                  <input
-                    type="text"
-                    value={formConcepto.nombre}
-                    onChange={(evento) =>
-                      setFormConcepto((actual) => ({
-                        ...actual,
-                        nombre: evento.target.value,
-                      }))
-                    }
-                    maxLength={100}
-                    autoFocus
-                    placeholder="Ej. Examen de Ingreso"
-                    className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </label>
-
-                <label className="block text-sm">
-                  <span className="block text-slate-600">Monto (Bs)</span>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0.01"
-                    value={formConcepto.monto}
-                    onChange={(evento) =>
-                      setFormConcepto((actual) => ({
-                        ...actual,
-                        monto: evento.target.value,
-                      }))
-                    }
-                    placeholder="Ej. 150"
-                    className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </label>
-
-                <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
-                  <button
-                    type="button"
-                    onClick={() => setFormConceptoAbierto(false)}
-                    className="w-full min-h-11 rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-100 sm:w-auto"
-                  >
-                    Volver
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={guardandoConcepto}
-                    className="w-full min-h-11 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
-                  >
-                    {guardandoConcepto ? 'Guardando…' : 'Guardar'}
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
+            </>
+          )}
         </div>
-      )}
+      </main>
 
       {modalAbierto && (
         <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-black/40 p-3 sm:p-4">
@@ -1841,7 +2502,12 @@ export default function OrdenesPago() {
                       }}
                       className="shrink-0"
                     />
-                    <span className="min-w-0 break-words">{concepto.nombre}</span>
+                    <span className="min-w-0 break-words">
+                      <span>{concepto.nombre}</span>{' '}
+                      <span className="text-xs text-slate-500">
+                        {etiquetaContextoConcepto(concepto)}
+                      </span>
+                    </span>
                   </span>
                   <span className="shrink-0 font-medium text-slate-700">
                     {formatearMonto(concepto.monto)}
@@ -2026,6 +2692,114 @@ export default function OrdenesPago() {
               >
                 Guardar corrección
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {vistaPreviaPdf.abierto && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Vista previa de Orden de Pago"
+          onClick={cerrarVistaPreviaPdf}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-6"
+        >
+          <div
+            onClick={(evento) => evento.stopPropagation()}
+            className="flex h-[90vh] w-[96vw] max-w-5xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-4 py-3 sm:px-6">
+              <div className="min-w-0">
+                <h2 className="text-base font-bold text-slate-800 sm:text-lg">
+                  Vista previa de Orden de Pago{' '}
+                  <span translate="no" className="notranslate text-blue-700">
+                    {vistaPreviaPdf.orden?.numero_orden ?? ''}
+                  </span>
+                </h2>
+                <p className="truncate text-xs text-slate-600">
+                  {vistaPreviaPdf.orden?.etapa_orden
+                    ? `Orden ${vistaPreviaPdf.orden.etapa_orden}`
+                    : 'Documento oficial FICH-UAGRM'}
+                  {vistaPreviaPdf.orden?.expediente?.postulante
+                    ? ` · ${vistaPreviaPdf.orden.expediente.postulante.nombres} ${vistaPreviaPdf.orden.expediente.postulante.apellidos}`
+                    : ''}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={vistaPreviaPdf.cargando || !vistaPreviaPdf.url}
+                  onClick={ejecutarImpresionIframe}
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-md bg-slate-800 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-900 disabled:opacity-50 sm:text-sm"
+                >
+                  <IconoImpresora className="h-4 w-4 shrink-0" />
+                  Imprimir
+                </button>
+                <button
+                  type="button"
+                  disabled={!vistaPreviaPdf.orden}
+                  onClick={() => vistaPreviaPdf.orden && descargarOrdenPdf(vistaPreviaPdf.orden)}
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 sm:text-sm"
+                >
+                  <IconoDescarga className="h-4 w-4 shrink-0" />
+                  Descargar PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={cerrarVistaPreviaPdf}
+                  className="min-h-10 rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 sm:text-sm"
+                >
+                  Cerrar
+                </button>
+              </div>
+            </div>
+
+            {vistaPreviaPdf.avisoImpresion && (
+              <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-800 sm:px-6">
+                {vistaPreviaPdf.avisoImpresion}
+              </div>
+            )}
+
+            <div className="relative flex-1 bg-slate-100">
+              {vistaPreviaPdf.cargando && (
+                <div className="flex h-full items-center justify-center p-6 text-sm font-medium text-slate-600">
+                  Cargando vista previa del PDF…
+                </div>
+              )}
+
+              {!vistaPreviaPdf.cargando && vistaPreviaPdf.error && (
+                <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
+                  <div role="alert" className="max-w-md rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                    {vistaPreviaPdf.error}
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => vistaPreviaPdf.orden && imprimirOrdenPdf(vistaPreviaPdf.orden)}
+                      className="rounded-md bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-900"
+                    >
+                      Reintentar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={cerrarVistaPreviaPdf}
+                      className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm text-slate-700 hover:bg-slate-100"
+                    >
+                      Cerrar
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {!vistaPreviaPdf.cargando && !vistaPreviaPdf.error && vistaPreviaPdf.url && (
+                <iframe
+                  ref={iframePdfRef}
+                  title={`Orden de pago ${vistaPreviaPdf.orden?.numero_orden ?? ''}`}
+                  src={vistaPreviaPdf.url}
+                  className="h-full w-full border-0 bg-white"
+                />
+              )}
             </div>
           </div>
         </div>

@@ -27,7 +27,6 @@ function EncabezadoAdmin() {
         </button>
         <Link
           to="/"
-          aria-label="FICH UAGRM, ir a inicio"
           className="-m-1 flex min-w-0 items-center gap-2 rounded-lg p-1 transition hover:bg-slate-100 dark:hover:bg-slate-800"
         >
           <LogoInstitucional className="h-9 w-9 shrink-0" />
@@ -59,7 +58,7 @@ export default function AdminLayout() {
       <div className="theme-page flex min-h-screen flex-col overflow-x-clip lg:pl-72">
         <EncabezadoAdmin />
 
-        <div className="flex min-h-0 min-w-0 flex-1">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <Outlet />
         </div>
 

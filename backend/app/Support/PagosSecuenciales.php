@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\ConceptoPago;
 use App\Models\Expediente;
 use App\Models\Formulario;
 use App\Models\OrdenPago;
@@ -11,6 +12,7 @@ class PagosSecuenciales
     public const MODALIDAD_SEMESTRALIZADA = 'SEMESTRALIZADA';
     public const MODALIDAD_ANUALIZADA = 'ANUALIZADA';
     public const MODALIDAD_MEDICINA = 'MEDICINA';
+    public const MODALIDAD_COMUN = 'COMUN';
 
     public const MODALIDADES_VALIDAS = [
         self::MODALIDAD_SEMESTRALIZADA,
@@ -64,51 +66,80 @@ class PagosSecuenciales
         ?string $descripcion = null,
         ?float $montoVariable = null
     ): array {
-        $descripcionLimpia = trim((string) $descripcion);
+        $modalidadNormalizada = self::normalizarModalidad($modalidad);
 
-        if ($etapa === 1) {
+        $consulta = ConceptoPago::query()
+            ->where('activo', true)
+            ->where('etapa', $etapa);
+
+        if ($modalidadNormalizada === self::MODALIDAD_MEDICINA || $etapa === 1) {
+            $consulta->where('modalidad', $modalidadNormalizada);
+        } else {
+            $consulta->whereIn('modalidad', [$modalidadNormalizada, self::MODALIDAD_COMUN]);
+        }
+
+        $conceptos = $consulta
+            ->orderBy('orden')
+            ->orderBy('nombre')
+            ->get();
+
+        return $conceptos->map(function (ConceptoPago $concepto) use ($etapa, $modalidadNormalizada, $montoVariable): array {
+            $esVariable = $etapa === 2 && $modalidadNormalizada === self::MODALIDAD_MEDICINA;
+            $monto = $esVariable
+                ? round((float) ($montoVariable ?? 0), 2)
+                : round((float) $concepto->monto, 2);
+
+            return [
+                'id_concepto' => $concepto->id_concepto,
+                'nombre' => $concepto->nombre,
+                'monto' => $monto,
+                'etapa' => (int) $concepto->etapa,
+                'modalidad' => $concepto->modalidad,
+                'orden' => (int) $concepto->orden,
+                'es_comun' => $concepto->modalidad === self::MODALIDAD_COMUN,
+                'es_variable' => $esVariable,
+            ];
+        })->values()->all();
+    }
+
+    public static function configuracionModalidades(): array
+    {
+        $resultado = [];
+
+        foreach (self::MODALIDADES_VALIDAS as $modalidad) {
+            $etapa1 = self::itemsPara(1, $modalidad);
+            $etapa2 = self::itemsPara(2, $modalidad);
+
             if ($modalidad === self::MODALIDAD_MEDICINA) {
-                $nombre = $descripcionLimpia !== ''
-                    ? mb_substr($descripcionLimpia, 0, 100)
-                    : 'Orden 1 - Derecho de Carpeta / Curso Pre-Universitario (CUP Medicina)';
+                $conceptoVar = ConceptoPago::query()
+                    ->where('activo', true)
+                    ->where('etapa', 2)
+                    ->where('modalidad', self::MODALIDAD_MEDICINA)
+                    ->orderBy('orden')
+                    ->first();
 
-                return [
-                    ['nombre' => $nombre, 'monto' => 700.00],
-                ];
+                $etapa2 = $conceptoVar ? [[
+                    'id_concepto' => $conceptoVar->id_concepto,
+                    'nombre' => $conceptoVar->nombre,
+                    'monto' => round((float) $conceptoVar->monto, 2),
+                    'etapa' => 2,
+                    'modalidad' => self::MODALIDAD_MEDICINA,
+                    'orden' => (int) $conceptoVar->orden,
+                    'es_comun' => false,
+                    'es_variable' => true,
+                ]] : [];
             }
 
-            if ($modalidad === self::MODALIDAD_ANUALIZADA) {
-                return [
-                    ['nombre' => 'Orden 1 - Matrícula Inicial (Anualizada)', 'monto' => 300.00],
-                ];
-            }
-
-            return [
-                ['nombre' => 'Orden 1 - Matrícula Inicial (Semestralizada)', 'monto' => 300.00],
+            $resultado[$modalidad] = [
+                'label' => self::etiquetaModalidad($modalidad),
+                'etapa1' => $etapa1,
+                'total_etapa1' => round((float) collect($etapa1)->sum('monto'), 2),
+                'etapa2' => $etapa2,
+                'total_etapa2' => round((float) collect($etapa2)->sum('monto'), 2),
             ];
         }
 
-        if ($modalidad === self::MODALIDAD_MEDICINA) {
-            $nombre = $descripcionLimpia !== ''
-                ? mb_substr($descripcionLimpia, 0, 100)
-                : 'Orden 2 - Inscripción por Cupo / Mejor Nota (CUP Medicina)';
-            $monto = round((float) ($montoVariable ?? 0), 2);
-
-            return [
-                ['nombre' => $nombre, 'monto' => $monto],
-            ];
-        }
-
-        $matricula = $modalidad === self::MODALIDAD_ANUALIZADA ? 80.00 : 40.00;
-
-        return [
-            ['nombre' => 'Matrícula universitaria', 'monto' => $matricula],
-            ['nombre' => 'Servicio fotográfico', 'monto' => 12.00],
-            ['nombre' => 'Servicio de orientación vocacional', 'monto' => 3.00],
-            ['nombre' => 'Actualización de datos personales', 'monto' => 25.00],
-            ['nombre' => 'Aporte extraordinario club', 'monto' => 20.00],
-            ['nombre' => 'Análisis de provincia - Facultad Chaco y otros aranceles', 'monto' => 170.00],
-        ];
+        return $resultado;
     }
 
     public static function guardarMetadatos(Expediente $expediente, OrdenPago $orden, array $meta): void
@@ -164,14 +195,17 @@ class PagosSecuenciales
         }
 
         $modalidad = self::detectarModalidad($expediente);
+        $etapaConcepto = $orden->conceptos->pluck('etapa')->filter()->map(fn ($e) => (int) $e)->first();
         $nombres = $orden->conceptos->pluck('nombre')->filter()->implode(' ');
         $total = round((float) $orden->monto_total, 2);
 
-        $etapa = null;
-        if (str_contains($nombres, 'Orden 2') || str_contains($nombres, 'Servicio fotográfico') || in_array($total, [270.00, 310.00], true)) {
-            $etapa = 2;
-        } elseif (str_contains($nombres, 'Orden 1') || in_array($total, [300.00, 700.00], true)) {
-            $etapa = 1;
+        $etapa = $etapaConcepto ?: null;
+        if ($etapa === null) {
+            if (str_contains($nombres, 'Orden 2') || str_contains($nombres, 'Servicio fotográfico') || in_array($total, [270.00, 310.00], true)) {
+                $etapa = 2;
+            } elseif (str_contains($nombres, 'Orden 1') || in_array($total, [300.00, 700.00], true)) {
+                $etapa = 1;
+            }
         }
 
         return [

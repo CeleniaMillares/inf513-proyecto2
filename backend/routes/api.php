@@ -13,8 +13,6 @@ use App\Http\Controllers\FormularioController;
 use App\Http\Controllers\GestionController;
 use App\Http\Controllers\PagoController;
 use App\Http\Controllers\PerfilController;
-use App\Http\Controllers\PermisoController;
-use App\Http\Controllers\PostulanteController;
 use App\Http\Controllers\PreregistroController;
 use App\Http\Controllers\ReporteController;
 use App\Http\Controllers\RequisitoController;
@@ -25,7 +23,7 @@ use App\Http\Controllers\VisitaController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/visitas/total', [VisitaController::class, 'total']);
-Route::post('/visitas/registrar', [VisitaController::class, 'registrar']);
+Route::post('/visitas/registrar', [VisitaController::class, 'registrar'])->middleware('throttle:30,1');
 
 Route::prefix('catalogo')->group(function () {
     Route::get('/carreras', [CarreraController::class, 'indexPublic']);
@@ -36,11 +34,9 @@ Route::prefix('catalogo')->group(function () {
 Route::get('/carreras/{carrera}/requisitos', [CarreraController::class, 'requisitosPublic']);
 
 Route::post('/preregistro', [PreregistroController::class, 'store'])->middleware('throttle:10,1');
-Route::get('/preregistro/consultar', [PreregistroController::class, 'consultarEstadoPorRequest'])->middleware('throttle:10,1');
 Route::post('/preregistro/subsanar', [PreregistroController::class, 'subsanarPublico'])->middleware('throttle:5,1');
 Route::get('/consulta/estado', [PreregistroController::class, 'consultarEstadoPorRequest'])->middleware('throttle:10,1');
 Route::get('/consulta/estado-publico', [PreregistroController::class, 'consultarEstadoPublicoPorCodigo'])->middleware('throttle:10,1');
-Route::get('/preregistro/{codigo}/ficha-pdf', [PreregistroController::class, 'descargarFichaPdf'])->middleware('throttle:5,1');
 Route::get('/consulta/{codigo}/pdf', [PreregistroController::class, 'descargarComprobantePdf'])->middleware('throttle:5,1');
 Route::post('/consulta/simular-pago', [PreregistroController::class, 'simularPagoPublico'])->middleware('throttle:5,1');
 
@@ -51,6 +47,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
     Route::get('/dashboard', [DashboardController::class, 'index'])
         ->middleware('permiso:ver_dashboard,ver_reportes_financieros');
+    Route::get('/gestiones/vigente-calendario', [GestionController::class, 'vigenteCalendario']);
+    Route::get('/gestiones', [GestionController::class, 'index'])
+        ->middleware('permiso:ver_catalogo,ver_auditoria,ver_dashboard,ver_reportes_operativos,ver_reportes_financieros,ver_reportes_accesos,ver_ventanilla');
 
     Route::prefix('perfil')->group(function () {
         Route::get('/', [PerfilController::class, 'show']);
@@ -60,23 +59,22 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
     Route::middleware('permiso:gestionar_usuarios')->group(function () {
-        Route::get('/permisos', [PermisoController::class, 'index']);
-
         Route::get('/roles', [RolController::class, 'index']);
-        Route::post('/roles', [RolController::class, 'store']);
-        Route::put('/roles/{id}', [RolController::class, 'update']);
-        Route::delete('/roles/{id}', [RolController::class, 'destroy']);
 
         Route::get('/usuarios', [UsuarioController::class, 'index']);
         Route::post('/usuarios', [UsuarioController::class, 'store']);
-        Route::post('/usuarios/{id}', [UsuarioController::class, 'update']);
+        Route::match(['put', 'post'], '/usuarios/{id}', [UsuarioController::class, 'update']);
         Route::delete('/usuarios/{id}', [UsuarioController::class, 'destroy']);
     });
 
     Route::middleware('permiso:ver_auditoria')->group(function () {
         Route::get('/auditoria/pdf', [AuditoriaController::class, 'exportarPdf']);
-        Route::get('/auditoria', [AuditoriaController::class, 'index']);
         Route::get('/admin/auditoria', [AuditoriaController::class, 'index']);
+    });
+
+    Route::middleware('permiso:gestionar_pagos,registrar_recibos')->group(function () {
+        Route::get('/ordenes-pago/configuracion', [PagoController::class, 'configuracion']);
+        Route::get('/ordenes-pago/{id}/pdf', [PagoController::class, 'descargarPdf']);
     });
 
     Route::middleware('permiso:ver_ventanilla')->group(function () {
@@ -87,18 +85,23 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/expedientes/buscar/{ci}', [ExpedienteController::class, 'buscarPorCi']);
         Route::get('/ventanilla/preregistros', [ExpedienteController::class, 'listarPreregistrosVentanilla']);
         Route::get('/ventanilla/catalogo', [ExpedienteController::class, 'opcionesVentanilla']);
-        Route::post('/expedientes/confirmar', [ExpedienteController::class, 'confirmar']);
-        Route::get('/expedientes/{id}/ficha-pdf', [ExpedienteController::class, 'descargarFichaPdf']);
         Route::get('/expedientes/{id}', [ExpedienteController::class, 'show']);
-
-        Route::get('/postulantes', [PostulanteController::class, 'index']);
-        Route::post('/postulantes', [PostulanteController::class, 'store']);
-        Route::put('/postulantes/{id}', [PostulanteController::class, 'update']);
+        Route::get('/expedientes/{id}/pdf', [ExpedienteController::class, 'descargarPdf']);
 
         Route::get('/ordenes-pago', [PagoController::class, 'index']);
-        Route::get('/ordenes-pago/{id}', [PagoController::class, 'show']);
 
         Route::get('/expedientes/{id}/documentos', [DocumentoController::class, 'indexPorExpediente']);
+        Route::get('/documentos/{id}/archivo', [DocumentoController::class, 'descargarArchivo']);
+
+        Route::get('/archivo/movimientos', [ArchivoController::class, 'movimientos']);
+        Route::get('/archivo/ubicacion/{id}', [ArchivoController::class, 'showUbicacion']);
+        Route::get('/archivo/etiqueta/{id}', [ArchivoController::class, 'descargarEtiqueta']);
+        Route::get('/expedientes/{id}/seguimiento', [SeguimientoController::class, 'estadoExpediente']);
+    });
+
+    Route::middleware('permiso:operar_ventanilla')->group(function () {
+        Route::post('/expedientes/confirmar', [ExpedienteController::class, 'confirmar']);
+
         Route::put('/expedientes/{id_expediente}/formulario', [FormularioController::class, 'actualizar']);
         Route::put('/documentos/{id}/recibido', [DocumentoController::class, 'marcarRecibido']);
         Route::put('/documentos/{id}/observar', [DocumentoController::class, 'observar']);
@@ -106,15 +109,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/expedientes/{id}/documentos-adicionales', [DocumentoController::class, 'crearAdicional']);
 
         Route::post('/archivo/ubicacion', [ArchivoController::class, 'registrarUbicacion']);
-        Route::get('/archivo/ubicacion/{id}', [ArchivoController::class, 'showUbicacion']);
         Route::post('/archivo/prestamo', [ArchivoController::class, 'registrarPrestamo']);
         Route::put('/archivo/devolucion/{id}', [ArchivoController::class, 'registrarDevolucion']);
-        Route::get('/expedientes/{id}/seguimiento', [SeguimientoController::class, 'estadoExpediente']);
-
-        Route::middleware('token.query')->group(function () {
-            Route::get('/archivo/etiqueta/{id}', [ArchivoController::class, 'descargarEtiqueta']);
-            Route::get('/expedientes/{id}/pdf', [ExpedienteController::class, 'descargarPdf']);
-        });
     });
 
     Route::middleware('permiso:validar_documentos')->group(function () {
@@ -125,26 +121,23 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::middleware('permiso:ver_catalogo')->group(function () {
         Route::get('/carreras', [CarreraController::class, 'index']);
-        Route::get('/carreras/{carrera}', [CarreraController::class, 'show']);
-        Route::get('/gestiones', [GestionController::class, 'index']);
-        Route::get('/gestiones/{gestion}', [GestionController::class, 'show']);
-        Route::get('/requisitos', [RequisitoController::class, 'index']);
-        Route::get('/requisitos/{requisito}', [RequisitoController::class, 'show']);
         Route::get('/admin/requisitos', [RequisitoController::class, 'index']);
         Route::get('/admin/carreras/{carrera}/requisitos', [CarreraController::class, 'requisitosAdmin']);
-
-        Route::get('/conceptos-pago/admin', [ConceptoPagoController::class, 'adminIndex']);
     });
 
     Route::middleware('permiso:gestionar_catalogo')->group(function () {
+        Route::post('/gestiones/sincronizar-vigente', [GestionController::class, 'sincronizarVigente']);
         Route::apiResource('carreras', CarreraController::class)->except(['index', 'show']);
-        Route::apiResource('gestiones', GestionController::class)->except(['index', 'show']);
-        Route::apiResource('requisitos', RequisitoController::class)->except(['index', 'show']);
+        Route::apiResource('gestiones', GestionController::class)
+            ->parameters(['gestiones' => 'gestion'])
+            ->except(['index', 'show']);
         Route::post('/admin/requisitos', [RequisitoController::class, 'store']);
         Route::put('/admin/requisitos/{requisito}', [RequisitoController::class, 'update']);
         Route::delete('/admin/requisitos/{requisito}', [RequisitoController::class, 'destroy']);
         Route::put('/admin/carreras/{carrera}/requisitos', [CarreraController::class, 'sincronizarRequisitos']);
+    });
 
+    Route::middleware('permiso:gestionar_catalogo,gestionar_pagos')->group(function () {
         Route::post('/conceptos-pago', [ConceptoPagoController::class, 'store']);
         Route::put('/conceptos-pago/{id}', [ConceptoPagoController::class, 'update']);
         Route::delete('/conceptos-pago/{id}', [ConceptoPagoController::class, 'destroy']);
@@ -153,14 +146,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::middleware('permiso:gestionar_pagos')->group(function () {
         Route::get('/conceptos-pago', [ConceptoPagoController::class, 'index']);
         Route::post('/ordenes-pago', [PagoController::class, 'generarOrden']);
-
-        Route::middleware('token.query')->group(function () {
-            Route::get('/ordenes-pago/{id}/pdf', [PagoController::class, 'descargarPdf']);
-        });
     });
 
     Route::middleware('permiso:registrar_recibos')->group(function () {
-        Route::post('/ordenes-pago/{id}/recibo', [PagoController::class, 'registrarRecibo']);
         Route::post('/ordenes-pago/{id}/confirmar-pago', [PagoController::class, 'confirmarPago']);
     });
 
@@ -191,7 +179,6 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/reportes/operativos/excel', [ReporteController::class, 'exportarOperativosExcel']);
         Route::get('/reportes/operativos/pdf', [ReporteController::class, 'exportarOperativosPdf']);
         Route::get('/reportes/expedientes/excel', [ReporteController::class, 'exportarExcel']);
-        Route::get('/reportes/expedientes/pdf', [ReporteController::class, 'exportarPdf']);
     });
 
     Route::middleware('permiso:ver_reportes_financieros')->group(function () {

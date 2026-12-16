@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Carrera;
 use App\Models\Gestion;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 class GestionVigente
@@ -42,88 +43,64 @@ class GestionVigente
     }
 
     /**
-     * Filtra una colección de gestiones dando prioridad a las que cubren la fecha actual
-     * según sus columnas `fecha_inicio` y `fecha_fin`.
+     * Devuelve las gestiones activas vigentes sin hacer fallback permisivo.
      *
-     * @param  Collection<int, Gestion>  $gestiones
      * @return Collection<int, Gestion>
      */
-    private static function filtrarVigentesHoy(Collection $gestiones): Collection
+    public static function activasVigentes(?Carbon $fecha = null): Collection
     {
-        if ($gestiones->isEmpty()) {
-            return $gestiones;
+        return CalendarioGestion::gestionesVigentes($fecha);
+    }
+
+    public static function etiquetaActivasVigentes(?Carbon $fecha = null): string
+    {
+        $vigentes = self::activasVigentes($fecha);
+        if ($vigentes->isEmpty()) {
+            return 'Sin gestión vigente';
         }
 
-        $hoy = now()->startOfDay();
-        $vigentesHoy = $gestiones->filter(function (Gestion $gestion) use ($hoy): bool {
-            $inicioOk = $gestion->fecha_inicio === null || $gestion->fecha_inicio->lte($hoy);
-            $finOk = $gestion->fecha_fin === null || $gestion->fecha_fin->gte($hoy);
-
-            return $inicioOk && $finOk;
-        })->values();
-
-        return $vigentesHoy->isNotEmpty() ? $vigentesHoy : $gestiones;
+        return $vigentes->count() > 1
+            ? $vigentes->map(fn (Gestion $g): string => $g->nombre.' ('.($g->tipo === 'ANUAL' ? 'Anual' : 'Semestral').')')->join(' · ')
+            : (string) $vigentes->first()->nombre;
     }
 
-    /**
-     * Filtra las gestiones activas dando prioridad a las que cubren la fecha actual
-     * según sus columnas `fecha_inicio` y `fecha_fin`.
-     *
-     * @return Collection<int, Gestion>
-     */
-    public static function activasVigentes(): Collection
-    {
-        $activas = Gestion::where('activa', true)
-            ->orderByDesc('fecha_inicio')
-            ->orderByDesc('created_at')
-            ->get();
+    public static function paraCarrera(
+        ?Carrera $carrera = null,
+        ?string $idGestionSolicitada = null,
+        bool $soloVigentes = true,
+        ?Carbon $fecha = null
+    ): ?Gestion {
+        if ($idGestionSolicitada !== null && $idGestionSolicitada !== '') {
+            return Gestion::where('activa', true)
+                ->where('id_gestion', $idGestionSolicitada)
+                ->first();
+        }
 
-        return self::filtrarVigentesHoy($activas);
-    }
+        $candidatas = $soloVigentes
+            ? CalendarioGestion::gestionesVigentes($fecha)
+            : Gestion::where('activa', true)
+                ->orderByDesc('es_vigente_manual')
+                ->orderByDesc('fecha_inicio')
+                ->orderByDesc('created_at')
+                ->get();
 
-    public static function paraCarrera(?Carrera $carrera = null, ?string $idGestionSolicitada = null): ?Gestion
-    {
-        $activas = Gestion::where('activa', true)
-            ->orderByDesc('fecha_inicio')
-            ->orderByDesc('created_at')
-            ->get();
-
-        if ($activas->isEmpty()) {
+        if ($candidatas->isEmpty()) {
             return null;
         }
 
-        $tipo = strtoupper(trim((string) ($carrera?->tipo ?? 'SEMESTRAL')));
-        $requiereAnual = $tipo === 'ANUAL';
+        $tipoCarrera = strtoupper(trim((string) ($carrera?->tipo ?? 'SEMESTRAL')));
+        $compatibles = $candidatas->filter(
+            fn (Gestion $g): bool => CalendarioGestion::esCompatible($tipoCarrera, (string) $g->nombre, $carrera, (string) $g->tipo)
+        )->values();
 
-        $delMismoTipo = $activas
-            ->filter(fn (Gestion $g): bool => self::esAnual($g) === $requiereAnual)
-            ->values();
-
-        if ($idGestionSolicitada !== null && $idGestionSolicitada !== '') {
-            $solicitada = $activas->firstWhere('id_gestion', $idGestionSolicitada);
-
-            if ($solicitada) {
-                if (self::esAnual($solicitada) === $requiereAnual) {
-                    return $solicitada;
-                }
-                if ($delMismoTipo->isEmpty()) {
-                    return $solicitada;
-                }
-            }
+        if ($compatibles->isEmpty()) {
+            return null;
         }
 
-        if ($delMismoTipo->isNotEmpty()) {
-            return self::filtrarVigentesHoy($delMismoTipo)->first();
-        }
+        $requiereAnual = $tipoCarrera === 'ANUAL';
+        $mismoRegimen = $compatibles->first(fn (Gestion $g): bool => self::esAnual($g) === $requiereAnual);
 
-        $candidatas = self::filtrarVigentesHoy($activas);
-
-        if ($requiereAnual) {
-            return $candidatas->first(fn (Gestion $g): bool => (bool) preg_match('/^(1|I)\s*\//i', trim((string) $g->nombre)))
-                ?? $candidatas->first();
-        }
-
-        return $candidatas->first();
+        return $mismoRegimen ?? $compatibles->first();
     }
 
     /**

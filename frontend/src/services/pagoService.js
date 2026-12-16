@@ -5,6 +5,11 @@ export async function getConceptosPago() {
   return data.conceptos_pago ?? [];
 }
 
+export async function getConfiguracionOrdenes() {
+  const { data } = await api.get('/ordenes-pago/configuracion');
+  return data.modalidades ?? {};
+}
+
 export async function getOrdenesPago() {
   const { data } = await api.get('/ordenes-pago');
   return data.ordenes_pago ?? [];
