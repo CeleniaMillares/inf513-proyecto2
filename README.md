@@ -105,6 +105,42 @@ cd frontend && npm run test:run && npm run build
 
 ---
 
+## Solución de problemas comunes
+
+Si al clonar y levantar el proyecto aparecen errores en el asistente de Pre-Registro:
+
+* **Paso 1:** *"No se pudieron cargar los catálogos académicos"*
+* **Paso 7:** *"La carrera seleccionada no existe. The selected documentos.0.id_requisito is invalid..."* *(suele ocurrir cuando la BD está vacía o quedaron UUIDs antiguos guardados en el navegador tras recrear la BD)*
+
+Verifica estos puntos en orden:
+
+1. **Backend en `127.0.0.1:8001` (no `localhost`):**
+   ```bash
+   cd backend
+   php artisan serve --host=127.0.0.1 --port=8001
+   ```
+   Comprueba en el navegador o con `curl` que `http://127.0.0.1:8001/api/catalogo/carreras` responda `HTTP 200` con la lista de carreras.
+2. **Base de datos vacía o sin seeders:** Si no existen carreras, gestiones o requisitos, ejecuta:
+   ```bash
+   cd backend
+   php artisan migrate:fresh --seed
+   ```
+3. **Archivo `frontend/.env` correcto:** Verifica que contenga exactamente:
+   ```env
+   VITE_API_URL=http://127.0.0.1:8001/api
+   ```
+   Si modificas `frontend/.env`, detén y vuelve a levantar `npm run dev`.
+4. **Limpiar caché y datos del navegador:** Presiona **`F12`** → pestaña **Application** → **Storage** → **Clear site data** (borra `localStorage`, caché y UUIDs antiguos del borrador del Pre-Registro) y recarga con `Ctrl + Shift + R`.
+5. **Limpiar caché de Laravel tras editar `.env`:** Si cambiaste cualquier variable en `backend/.env`, ejecuta:
+   ```bash
+   cd backend
+   php artisan config:clear
+   php artisan cache:clear
+   ```
+6. **Usar `127.0.0.1` en ambos lados para evitar CORS:** Abre el frontend en `http://127.0.0.1:5173/` (no mezcles `localhost:5173` con `127.0.0.1:8001`) y confirma que `CORS_ALLOWED_ORIGINS` en `backend/.env` incluya `http://127.0.0.1:5173,http://localhost:5173`.
+
+---
+
 ## Credenciales de Prueba (Entorno Demo)
 
 El seeder `UsuariosSeeder` crea los 4 roles oficiales del sistema con la contraseña de demostración `admin123`:
