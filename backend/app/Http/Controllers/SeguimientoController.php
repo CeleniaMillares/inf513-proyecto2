@@ -157,15 +157,23 @@ class SeguimientoController extends Controller
             }
 
             $expediente->update([
-                'estado' => 'APROBADO',
                 'id_usuario_cierre' => null,
                 'fecha_cierre' => null,
             ]);
 
+            $expediente->recalcularEstadoSegunCotejo(
+                $request->user()?->id_usuario,
+                $request->ip(),
+                true,
+                false
+            );
+            $expediente->refresh();
+            $estadoResultante = $expediente->estado;
+
             event(new ExpedienteEstadoCambiado(
                 $expediente,
                 'LISTO_REGISTRO',
-                'APROBADO',
+                $estadoResultante,
                 $request->user()?->id_usuario,
                 $request->ip(),
                 'Expediente reabierto. Motivo: '.$validated['motivo']
@@ -175,7 +183,7 @@ class SeguimientoController extends Controller
                 'REABRIR_EXPEDIENTE',
                 'expedientes',
                 $expediente->id_expediente,
-                "Motivo: {$validated['motivo']}",
+                "Motivo: {$validated['motivo']} (estado resultante: {$estadoResultante})",
                 $request->user()?->id_usuario
             );
 

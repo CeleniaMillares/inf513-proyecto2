@@ -131,24 +131,37 @@ export default function Home() {
         </div>
       </section>
 
-      <section aria-labelledby="como-funciona" className="theme-surface border-b">
+      <section aria-labelledby="guia-rapida" className="theme-surface border-b">
         <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
-          <h2 id="como-funciona" className="text-2xl font-bold text-slate-800 sm:text-3xl">
-            ¿Cómo funciona el proceso?
-          </h2>
-          <ol className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 id="guia-rapida" className="text-2xl font-bold text-slate-800 sm:text-3xl">
+                ¿Cómo hacer mi pre-registro?
+              </h2>
+              <p className="mt-1 text-sm text-slate-600">
+                Guía rápida en 5 pasos para completar tu trámite en línea.
+              </p>
+            </div>
+            <Link
+              to="/preregistro"
+              className="inline-flex min-h-11 items-center justify-center rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-blue-700"
+            >
+              Iniciar pre-registro
+            </Link>
+          </div>
+          <ol className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
             {[
-              ['01', 'Pre-registro', 'Complete sus datos y seleccione carrera y gestión.'],
-              ['02', 'Guarde su código', 'Conserve su código PRE y preséntelo en Ventanilla.'],
-              ['03', 'Revisión de documentos y pago', 'Entregue los documentos físicos y complete los pagos indicados.'],
-              ['04', 'Consulte el avance', 'Use su C.I. y código para ver el estado y las fechas.'],
-            ].map(([numero, titulo, detalle]) => (
-              <li key={numero} className="theme-surface rounded-xl border p-5 shadow-sm">
-                <span className="theme-accent inline-flex h-9 w-9 items-center justify-center rounded-full text-sm font-bold">
+              ['1', 'Selecciona tu forma de ingreso.'],
+              ['2', 'Elige carrera y gestión.'],
+              ['3', 'Completa tus datos.'],
+              ['4', 'Sube tus documentos.'],
+              ['5', 'Guarda tu código de pre-registro.'],
+            ].map(([numero, texto]) => (
+              <li key={numero} className="theme-surface rounded-xl border p-4 shadow-sm">
+                <span className="theme-accent inline-flex h-8 w-8 items-center justify-center rounded-full text-sm font-bold">
                   {numero}
                 </span>
-                <h3 className="mt-3 font-semibold text-slate-800">{titulo}</h3>
-                <p className="mt-1 text-sm text-slate-600">{detalle}</p>
+                <p className="mt-3 text-sm font-semibold text-slate-800">{texto}</p>
               </li>
             ))}
           </ol>

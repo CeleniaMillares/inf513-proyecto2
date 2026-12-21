@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   getCarreras,
   getGestiones,
@@ -7,8 +7,16 @@ import {
 } from '../../services/catalogoService';
 import FichaPostulanteForm, {
   crearFichaInicial,
-  SECCIONES_FICHA,
 } from '../../components/formularios/FichaPostulanteForm';
+import StepperPreRegistro, {
+  PASOS_PREREGISTRO,
+} from '../../components/formularios/StepperPreRegistro';
+import {
+  PanelAyudaContextual,
+  PREGUNTAS_AYUDA_PREREGISTRO,
+  TooltipAyudaInline,
+} from '../../components/formularios/AyudaContextualPreRegistro';
+import ModalConfirmacionPreRegistro from '../../components/formularios/ModalConfirmacionPreRegistro';
 import {
   registrarPreregistro,
   urlComprobantePublico,
@@ -16,25 +24,39 @@ import {
 import SelectorArchivoDoble from '../../components/formularios/SelectorArchivoDoble';
 import { prepararArchivoSubida } from '../../utils/archivoSubida';
 import {
+  guardarBorradorPreregistro,
+  leerBorradorPreregistro,
+  limpiarBorradorPreregistro,
+  tieneDatosEnFormulario,
+  traducirErrorPreregistro,
+} from '../../utils/preregistroUx';
+import {
   esGestionVencida,
   esGestionVigente,
   esMedicinaCarrera,
   filtrarGestionesCompatibles,
   formatearFechaCorta,
-  formatearRangoGestion,
   seleccionarGestionPreferida,
 } from '../../utils/gestionCalendario';
 
 const TAMANO_MAXIMO = 2 * 1024 * 1024;
-const TITULO_REQUISITOS = 'Subida de Requisitos Digitales y Confirmación Final';
+const MENSAJE_SALIDA = '¿Seguro que quieres salir? Perderás los datos no guardados.';
+const AYUDA_POR_ID = Object.fromEntries(
+  PREGUNTAS_AYUDA_PREREGISTRO.map((item) => [item.id, item])
+);
 
-function extraerError(error, porDefecto) {
-  const data = error?.response?.data;
-  if (data?.errors && typeof data.errors === 'object') {
-    const errores = Object.values(data.errors).flat().filter(Boolean);
-    if (errores.length > 0) return errores.join(' ');
+function formatearTamanoArchivo(bytes) {
+  const num = Number(bytes) || 0;
+  if (num >= 1024 * 1024) {
+    return `${(num / (1024 * 1024)).toFixed(2)} MB`;
   }
-  return data?.mensaje || porDefecto;
+  return `${Math.max(1, Math.round(num / 1024))} KB`;
+}
+
+function etiquetaGestion(gestion) {
+  if (!gestion) return '—';
+  const tipo = String(gestion.tipo || 'SEMESTRAL').toUpperCase() === 'ANUAL' ? 'Anual' : 'Semestral';
+  return `${gestion.nombre} — ${tipo}`;
 }
 
 function esGestionAnual(gestion) {
@@ -84,6 +106,7 @@ function parsearPeriodoGestion(gestion) {
 }
 
 export default function PreRegistro() {
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const carreraSeleccionada = searchParams.get('carrera') || '';
   const [paso, setPaso] = useState(1);
@@ -95,12 +118,17 @@ export default function PreRegistro() {
   );
   const [cargandoRequisitos, setCargandoRequisitos] = useState(false);
   const [error, setError] = useState('');
+  const [necesitaRecarga, setNecesitaRecarga] = useState(false);
   const [cargandoCatalogo, setCargandoCatalogo] = useState(true);
   const [cargando, setCargando] = useState(false);
   const [optimizando, setOptimizando] = useState('');
   const [resultado, setResultado] = useState(null);
   const [copiado, setCopiado] = useState(false);
+  const [mostrarConfirmacion, setMostrarConfirmacion] = useState(false);
+  const [mostrarModalSalir, setMostrarModalSalir] = useState(false);
+  const [borradorPendiente, setBorradorPendiente] = useState(() => leerBorradorPreregistro());
   const [archivos, setArchivos] = useState({});
+  const [erroresArchivos, setErroresArchivos] = useState({});
   const [datosFormulario, setDatosFormulario] = useState(() => crearFichaInicial());
   const [form, setForm] = useState({
     ci: '',
@@ -148,7 +176,17 @@ export default function PreRegistro() {
           }));
         }
       } catch (errorCarga) {
-        if (activo) setError(extraerError(errorCarga, 'No se pudieron cargar los catálogos académicos.'));
+        if (activo) {
+          const traducido = traducirErrorPreregistro(
+            errorCarga,
+            'No se pudieron cargar los catálogos académicos.'
+          );
+          setError(traducido.mensaje);
+          if (traducido.datosObsoletos) {
+            limpiarBorradorPreregistro();
+            setNecesitaRecarga(true);
+          }
+        }
       } finally {
         if (activo) setCargandoCatalogo(false);
       }
@@ -224,11 +262,10 @@ export default function PreRegistro() {
   const requisitosObligatoriosFaltantes = requisitos
     .filter((requisito) => requisito.obligatorio && !archivos[requisito.id_requisito])
     .map((requisito) => requisito.nombre);
-  const titulospasos = [...SECCIONES_FICHA, TITULO_REQUISITOS];
+  const pasoActualInfo = PASOS_PREREGISTRO[paso - 1] ?? PASOS_PREREGISTRO[0];
   const carreraPreseleccionada = Boolean(
     carreraSeleccionada && carreras.some((carrera) => carrera.id_carrera === carreraSeleccionada)
   );
-  const nombreSeccion = paso === 7 ? TITULO_REQUISITOS : SECCIONES_FICHA[paso - 1];
 
   const cambiarFicha = (siguiente) => {
     setDatosFormulario(siguiente);
@@ -250,6 +287,7 @@ export default function PreRegistro() {
     const carrera = carreras.find((item) => item.id_carrera === idCarrera);
     const gestionRecomendada = seleccionarGestionPreferida(gestiones, carrera);
     setArchivos({});
+    setErroresArchivos({});
     setForm((actual) => ({
       ...actual,
       id_carrera: idCarrera,
@@ -344,6 +382,11 @@ export default function PreRegistro() {
     setError('');
     if (!archivo) {
       setArchivos((actuales) => ({ ...actuales, [requisito.id_requisito]: null }));
+      setErroresArchivos((actuales) => {
+        const siguientes = { ...actuales };
+        delete siguientes[requisito.id_requisito];
+        return siguientes;
+      });
       return;
     }
 
@@ -351,21 +394,124 @@ export default function PreRegistro() {
     try {
       const optimizado = await prepararArchivoSubida(archivo, { maxBytes: TAMANO_MAXIMO });
       setArchivos((actuales) => ({ ...actuales, [requisito.id_requisito]: optimizado }));
+      setErroresArchivos((actuales) => {
+        const siguientes = { ...actuales };
+        delete siguientes[requisito.id_requisito];
+        return siguientes;
+      });
     } catch (errorArchivoOptimizar) {
+      const motivo = errorArchivoOptimizar.message || 'No se pudo preparar el archivo seleccionado.';
       setArchivos((actuales) => ({ ...actuales, [requisito.id_requisito]: null }));
-      setError(errorArchivoOptimizar.message || 'No se pudo preparar el archivo seleccionado.');
+      setErroresArchivos((actuales) => ({ ...actuales, [requisito.id_requisito]: motivo }));
+      setError(motivo);
     } finally {
       setOptimizando('');
     }
   };
 
-  const enviar = async () => {
+  const tieneDatosSinEnviar = useMemo(
+    () => !resultado && tieneDatosEnFormulario(form, datosFormulario),
+    [resultado, form, datosFormulario]
+  );
+
+  useEffect(() => {
+    if (resultado || borradorPendiente || cargandoCatalogo) return;
+    if (!tieneDatosEnFormulario(form, datosFormulario)) return;
+    guardarBorradorPreregistro({ paso, form, datosFormulario });
+  }, [paso, form, datosFormulario, resultado, borradorPendiente, cargandoCatalogo]);
+
+  useEffect(() => {
+    if (!tieneDatosSinEnviar) return undefined;
+    const manejarBeforeUnload = (evento) => {
+      evento.preventDefault();
+      evento.returnValue = MENSAJE_SALIDA;
+      return MENSAJE_SALIDA;
+    };
+    window.addEventListener('beforeunload', manejarBeforeUnload);
+    return () => {
+      window.removeEventListener('beforeunload', manejarBeforeUnload);
+    };
+  }, [tieneDatosSinEnviar]);
+
+  const continuarBorrador = () => {
+    if (!borradorPendiente) return;
+    const { paso: pasoGuardado, form: formGuardado, datosFormulario: fichaGuardada } = borradorPendiente;
+    const carreraExiste = formGuardado?.id_carrera
+      ? carreras.some((item) => item.id_carrera === formGuardado.id_carrera)
+      : false;
+    const carreraRestaurada = carreraExiste
+      ? carreras.find((item) => item.id_carrera === formGuardado.id_carrera)
+      : null;
+    const gestionExiste = formGuardado?.id_gestion
+      ? gestiones.some((item) => item.id_gestion === formGuardado.id_gestion)
+      : false;
+
+    const idCarreraFinal = carreraExiste
+      ? formGuardado.id_carrera
+      : carreraSeleccionada && carreras.some((c) => c.id_carrera === carreraSeleccionada)
+        ? carreraSeleccionada
+        : '';
+    const gestionPreferida = carreraRestaurada
+      ? seleccionarGestionPreferida(gestiones, carreraRestaurada)
+      : null;
+
+    setForm((actual) => ({
+      ...actual,
+      ...formGuardado,
+      id_carrera: idCarreraFinal,
+      id_gestion: gestionExiste ? formGuardado.id_gestion : gestionPreferida?.id_gestion ?? '',
+    }));
+    if (fichaGuardada) {
+      setDatosFormulario(fichaGuardada);
+    }
+    setPaso(Math.min(Math.max(Number(pasoGuardado) || 1, 1), 7));
+    setBorradorPendiente(null);
     setError('');
+  };
+
+  const empezarDeNuevo = () => {
+    limpiarBorradorPreregistro();
+    setBorradorPendiente(null);
+    setError('');
+  };
+
+  const documentosAdjuntosResumen = useMemo(
+    () =>
+      requisitos
+        .filter((requisito) => archivos[requisito.id_requisito])
+        .map((requisito) => ({
+          id_requisito: requisito.id_requisito,
+          nombreRequisito: requisito.nombre,
+          nombreArchivo: archivos[requisito.id_requisito].name,
+          tamano: archivos[requisito.id_requisito].size,
+        })),
+    [requisitos, archivos]
+  );
+
+  const abrirConfirmacionEnvio = () => {
+    setError('');
+    setNecesitaRecarga(false);
     if (requisitosObligatoriosFaltantes.length > 0) {
       setError(`Adjunte los requisitos obligatorios: ${requisitosObligatoriosFaltantes.join(', ')}.`);
       return;
     }
     if (optimizando) {
+      setError('Espere a que termine la optimización del archivo.');
+      return;
+    }
+    setMostrarConfirmacion(true);
+  };
+
+  const enviar = async () => {
+    setError('');
+    setNecesitaRecarga(false);
+    if (requisitosObligatoriosFaltantes.length > 0) {
+      setMostrarConfirmacion(false);
+      setError(`Adjunte los requisitos obligatorios: ${requisitosObligatoriosFaltantes.join(', ')}.`);
+      return;
+    }
+    if (optimizando) {
+      setMostrarConfirmacion(false);
       setError('Espere a que termine la optimización del archivo.');
       return;
     }
@@ -420,9 +566,22 @@ export default function PreRegistro() {
         datos_formulario: ficha,
         documentos,
       });
+      limpiarBorradorPreregistro();
+      setBorradorPendiente(null);
+      setMostrarConfirmacion(false);
       setResultado(data);
     } catch (errorRegistro) {
-      setError(extraerError(errorRegistro, 'No se pudo registrar el pre-registro.'));
+      setMostrarConfirmacion(false);
+      const traducido = traducirErrorPreregistro(
+        errorRegistro,
+        'No se pudo registrar el pre-registro. Intenta nuevamente.'
+      );
+      if (traducido.datosObsoletos) {
+        limpiarBorradorPreregistro();
+        setBorradorPendiente(null);
+        setNecesitaRecarga(true);
+      }
+      setError(traducido.mensaje);
     } finally {
       setCargando(false);
     }
@@ -442,41 +601,53 @@ export default function PreRegistro() {
   if (resultado) {
     const codigoPre = resultado.codigo_preregistro;
     const ciConsulta = resultado.postulante?.ci ?? form.ci.trim();
+    const nombreGestionResultado = resultado.gestion?.nombre ?? gestionActual?.nombre ?? '';
+    const fechaInicioRaw = resultado.gestion?.fecha_inicio ?? gestionActual?.fecha_inicio ?? null;
+    const fechaInicioResultado = fechaInicioRaw ? formatearFechaCorta(fechaInicioRaw) : '';
+    const mensajePendienteVigencia =
+      nombreGestionResultado && fechaInicioResultado
+        ? `La gestión ${nombreGestionResultado} inicia el ${fechaInicioResultado}. Acude a ventanilla a partir de esa fecha para formalizar.`
+        : resultado.mensaje || '';
+
     return (
       <div className="theme-page flex-1 flex flex-col">
-        <BannerIngreso gestion={gestionActual?.nombre} />
+        <BannerIngreso gestion={nombreGestionResultado} />
         <div className="flex flex-1 items-center justify-center p-4">
-          <div className="theme-surface w-full max-w-lg rounded-xl p-5 text-center shadow-lg sm:p-8">
-            <div className="mb-3 text-4xl text-green-600 sm:text-5xl">✓</div>
-            <h1 className="text-2xl font-bold">Pre-registro exitoso</h1>
-            <p className="mt-2">Su código de pre-registro es:</p>
+          <div className="theme-surface w-full max-w-xl rounded-2xl p-6 text-center shadow-xl sm:p-8">
+            <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-3xl font-bold text-emerald-700 sm:h-16 sm:w-16 sm:text-4xl">
+              ✓
+            </div>
+            <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">
+              ¡Tu pre-registro fue creado correctamente!
+            </h1>
+            <p className="mt-2 text-sm text-slate-600">Tu código de pre-registro es:</p>
 
-            <div className="mt-4 flex flex-col items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 p-4 sm:flex-row sm:justify-between">
+            <div className="mt-4 flex flex-col items-center gap-3 rounded-xl border-2 border-blue-200 bg-blue-50 p-4 sm:flex-row sm:justify-between">
               <span
                 translate="no"
-                className="notranslate select-all break-all font-mono text-2xl font-bold text-blue-700 sm:text-3xl"
+                className="notranslate select-all break-all font-mono text-2xl font-extrabold tracking-wide text-blue-800 sm:text-3xl"
               >
                 {codigoPre}
               </span>
               <button
                 type="button"
                 onClick={copiarCodigo}
-                className="min-h-10 shrink-0 rounded-md border border-blue-300 bg-white px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100"
+                className="min-h-10 shrink-0 rounded-lg border border-blue-300 bg-white px-4 py-2 text-xs font-semibold text-blue-800 shadow-xs hover:bg-blue-100"
               >
                 {copiado ? '¡Código copiado!' : 'Copiar código'}
               </button>
             </div>
 
-            <p className="mt-4 text-sm leading-snug opacity-80">
-              Guarde este código junto con su C.I. para consultar el estado de su trámite y preséntelo en Ventanilla Rápida.
+            <p className="mt-4 text-sm leading-snug text-slate-600">
+              Guarda este código junto con tu C.I. para consultar el estado de tu trámite y preséntalo en Ventanilla Rápida.
             </p>
 
-            {resultado.pendiente_vigencia && resultado.mensaje && (
+            {resultado.pendiente_vigencia && mensajePendienteVigencia && (
               <div
                 role="status"
                 className="mt-4 rounded-lg border-2 border-amber-300 bg-amber-50 p-3.5 text-left text-xs font-semibold text-amber-950"
               >
-                {resultado.mensaje}
+                {mensajePendienteVigencia}
               </div>
             )}
 
@@ -487,30 +658,34 @@ export default function PreRegistro() {
               <strong>Importante:</strong> Todos estos requisitos físicos deben entregarse ordenados dentro de un <strong>folder amarillo</strong> en Ventanilla de la FICH junto con tu código de Pre-Registro.
             </div>
 
-            <div className="mt-6 flex flex-col gap-3">
+            <div className="mt-6 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               <a
                 href={urlComprobantePublico(codigoPre, ciConsulta)}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex min-h-11 w-full items-center justify-center rounded-md bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-emerald-700"
+                className="inline-flex min-h-11 items-center justify-center rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-emerald-800"
               >
-                Descargar Comprobante con QR (PDF)
+                Descargar comprobante
               </a>
-
-              <div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
-                <Link
-                  to={`/consulta?codigo=${encodeURIComponent(codigoPre)}`}
-                  className="inline-flex min-h-11 w-full items-center justify-center rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 sm:w-auto"
-                >
-                  Consultar estado
-                </Link>
-                <Link
-                  to="/login"
-                  className="inline-flex min-h-11 w-full items-center justify-center rounded-md border px-4 py-2 text-sm font-medium sm:w-auto"
-                >
-                  Iniciar sesión
-                </Link>
-              </div>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-100"
+              >
+                Imprimir
+              </button>
+              <Link
+                to={`/consulta?codigo=${encodeURIComponent(codigoPre)}`}
+                className="inline-flex min-h-11 items-center justify-center rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
+              >
+                Consultar estado
+              </Link>
+              <Link
+                to="/"
+                className="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 bg-slate-50 px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-100"
+              >
+                Volver al inicio
+              </Link>
             </div>
           </div>
         </div>
@@ -529,30 +704,59 @@ export default function PreRegistro() {
               <p className="mt-1 text-sm text-slate-500">Complete las siete secciones para iniciar su trámite.</p>
             </div>
             <div className="shrink-0 rounded-full bg-blue-50 px-3 py-1 text-sm font-semibold text-blue-800">
-              Paso {paso} de 7
+              Paso {paso} de 7 — {pasoActualInfo.nombre}
             </div>
           </div>
 
-          <div
-            className="mb-3 flex gap-1.5"
-            role="progressbar"
-            aria-label="Progreso del pre-registro"
-            aria-valuemin={1}
-            aria-valuemax={7}
-            aria-valuenow={paso}
-          >
-            {titulospasos.map((titulo, indice) => (
-              <div
-                key={titulo}
-                className={`h-2 flex-1 rounded-full ${indice + 1 <= paso ? 'bg-blue-600' : 'bg-slate-200'}`}
-              />
-            ))}
-          </div>
-          <p className="mb-6 text-sm font-medium text-slate-600">{nombreSeccion}</p>
+          <StepperPreRegistro
+            pasoActual={paso}
+            onIrAPaso={(numero) => {
+              setError('');
+              setPaso(numero);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+
+          {borradorPendiente && (
+            <div
+              role="region"
+              aria-label="Borrador guardado"
+              className="mb-4 flex flex-col gap-3 rounded-lg border border-blue-300 bg-blue-50 p-4 text-sm text-blue-950 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <p className="font-medium">
+                Tienes un borrador guardado. ¿Deseas continuar donde lo dejaste?
+              </p>
+              <div className="flex shrink-0 flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={continuarBorrador}
+                  className="min-h-9 rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
+                >
+                  Continuar
+                </button>
+                <button
+                  type="button"
+                  onClick={empezarDeNuevo}
+                  className="min-h-9 rounded-lg border border-blue-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-blue-900 hover:bg-blue-100"
+                >
+                  Empezar de nuevo
+                </button>
+              </div>
+            </div>
+          )}
 
           {error && (
-            <div role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-              {error}
+            <div role="alert" className="mb-4 flex flex-col gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700 sm:flex-row sm:items-center sm:justify-between">
+              <span>{error}</span>
+              {necesitaRecarga && (
+                <button
+                  type="button"
+                  onClick={() => window.location.reload()}
+                  className="min-h-9 shrink-0 rounded-md bg-red-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-800"
+                >
+                  Recargar página
+                </button>
+              )}
             </div>
           )}
 
@@ -562,6 +766,15 @@ export default function PreRegistro() {
             </div>
           ) : (
             <>
+              {paso === 4 && (
+                <div className="mb-3">
+                  <TooltipAyudaInline
+                    pregunta={AYUDA_POR_ID.ci.pregunta}
+                    respuesta={AYUDA_POR_ID.ci.respuesta}
+                  />
+                </div>
+              )}
+
               {paso <= 6 && (
                 <FichaPostulanteForm
                   value={datosFormulario}
@@ -573,9 +786,18 @@ export default function PreRegistro() {
                   carreraPreseleccionada={carreraPreseleccionada}
                   extraSeccion2={(
                     <div className="space-y-3 md:col-span-2 lg:col-span-3">
-                      <label className="block text-sm">
-                        <span className="mb-1 block font-medium text-current opacity-80">Gestión académica *</span>
+                      <div className="block text-sm">
+                        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                          <label htmlFor="select-gestion-preregistro" className="font-medium text-current opacity-80">
+                            Gestión académica *
+                          </label>
+                          <TooltipAyudaInline
+                            pregunta={AYUDA_POR_ID.gestion.pregunta}
+                            respuesta={AYUDA_POR_ID.gestion.respuesta}
+                          />
+                        </div>
                         <select
+                          id="select-gestion-preregistro"
                           required
                           disabled={sinGestionCompatible}
                           className="min-h-11 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-900 disabled:bg-slate-100 disabled:text-slate-500"
@@ -589,12 +811,14 @@ export default function PreRegistro() {
                           </option>
                           {gestionesCompatibles.map((g) => (
                             <option key={g.id_gestion} value={g.id_gestion}>
-                              {g.nombre} — {String(g.tipo || 'SEMESTRAL').toUpperCase() === 'ANUAL' ? 'Anualizada' : 'Semestralizada'} ({formatearRangoGestion(g)})
-                              {esGestionVigente(g) ? ' · Vigente' : ' · Próxima / fuera de vigencia'}
+                              {g.nombre} — {String(g.tipo || 'SEMESTRAL').toUpperCase() === 'ANUAL' ? 'Anual' : 'Semestral'}
                             </option>
                           ))}
                         </select>
-                      </label>
+                        <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                          La gestión académica indica el periodo en el que iniciarás tus estudios. Las carreras anualizadas y Medicina solo admiten 1/YYYY; las semestralizadas admiten 1/YYYY y 2/YYYY.
+                        </p>
+                      </div>
                       {sinGestionCompatible && (
                         <div
                           role="alert"
@@ -661,8 +885,18 @@ export default function PreRegistro() {
                       )}
                     </div>
                     <p className="mb-3 text-sm text-slate-600">
-                      Los archivos de imagen se optimizan antes de enviarse. Los PDF no pueden superar 2 MB.
+                      Sube una imagen clara y completa de cada documento. Los formatos permitidos son JPG, PNG o PDF (máximo 2 MB por archivo).
                     </p>
+                    <div className="mb-3 flex flex-wrap gap-2">
+                      <TooltipAyudaInline
+                        pregunta={AYUDA_POR_ID.documentos.pregunta}
+                        respuesta={AYUDA_POR_ID.documentos.respuesta}
+                      />
+                      <TooltipAyudaInline
+                        pregunta={AYUDA_POR_ID.sin_documento.pregunta}
+                        respuesta={AYUDA_POR_ID.sin_documento.respuesta}
+                      />
+                    </div>
                     <div
                       role="note"
                       className="mb-4 rounded-lg border-2 border-amber-300 bg-amber-50 p-3 text-xs font-medium text-amber-950"
@@ -681,29 +915,74 @@ export default function PreRegistro() {
                       <div className="space-y-3">
                         {requisitos.map((requisito) => {
                           const archivo = archivos[requisito.id_requisito];
+                          const errorArchivo = erroresArchivos[requisito.id_requisito] || '';
+                          const estadoArchivo = errorArchivo
+                            ? 'INVALIDO'
+                            : archivo
+                              ? 'CARGADO'
+                              : 'PENDIENTE';
+
                           return (
                             <div
                               key={requisito.id_requisito}
-                              className="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 p-3 md:grid-cols-2 md:items-center"
+                              className={`grid grid-cols-1 gap-3 rounded-lg border p-3.5 md:grid-cols-2 md:items-center ${
+                                estadoArchivo === 'INVALIDO'
+                                  ? 'border-rose-300 bg-rose-50/40'
+                                  : estadoArchivo === 'CARGADO'
+                                    ? 'border-emerald-300 bg-emerald-50/30'
+                                    : 'border-slate-200 bg-white'
+                              }`}
                             >
-                              <div className="min-w-0 text-sm font-medium text-slate-800">
-                                {requisito.nombre}
-                                <span className={`ml-2 inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                                  requisito.obligatorio
-                                    ? 'bg-rose-100 text-rose-800'
-                                    : 'bg-slate-100 text-slate-700'
-                                }`}>
-                                  {requisito.obligatorio ? 'Obligatorio' : 'Opcional'}
-                                </span>
+                              <div className="min-w-0 space-y-1 text-sm">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="font-semibold text-slate-900">{requisito.nombre}</span>
+                                  <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                    requisito.obligatorio
+                                      ? 'bg-rose-100 text-rose-800'
+                                      : 'bg-slate-100 text-slate-700'
+                                  }`}>
+                                    {requisito.obligatorio ? 'Obligatorio' : 'Opcional'}
+                                  </span>
+                                  <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                    estadoArchivo === 'INVALIDO'
+                                      ? 'bg-rose-100 text-rose-800'
+                                      : estadoArchivo === 'CARGADO'
+                                        ? 'bg-emerald-100 text-emerald-800'
+                                        : 'bg-amber-100 text-amber-900'
+                                  }`}>
+                                    {estadoArchivo === 'INVALIDO'
+                                      ? 'Archivo inválido'
+                                      : estadoArchivo === 'CARGADO'
+                                        ? 'Archivo cargado'
+                                        : 'Pendiente'}
+                                  </span>
+                                </div>
+                                <p className="text-xs text-slate-600">
+                                  Formatos permitidos: <strong>JPG, PNG o PDF</strong> · Tamaño máximo: <strong>Máximo 2 MB</strong>
+                                </p>
+                                <p className="text-xs text-slate-500">
+                                  Sube una imagen clara y completa del documento.
+                                </p>
                                 {requisito.descripcion && (
-                                  <span className="mt-1 block text-xs font-normal text-slate-500">{requisito.descripcion}</span>
+                                  <p className="text-xs font-normal text-slate-500">{requisito.descripcion}</p>
+                                )}
+                                {estadoArchivo === 'CARGADO' && archivo && (
+                                  <p className="break-all text-xs font-medium text-emerald-800">
+                                    ✓ {archivo.name} ({formatearTamanoArchivo(archivo.size)})
+                                  </p>
+                                )}
+                                {estadoArchivo === 'INVALIDO' && (
+                                  <p role="alert" className="text-xs font-medium text-rose-800">
+                                    {errorArchivo}
+                                  </p>
                                 )}
                               </div>
                               <SelectorArchivoDoble
                                 archivo={archivo}
                                 optimizando={optimizando === requisito.id_requisito}
                                 disabled={Boolean(optimizando) || cargando}
-                                textoAyuda="PDF máx. 2 MB · imágenes hasta 1400 px"
+                                ocultarResumenArchivo
+                                textoAyuda=""
                                 onSeleccionarArchivo={(file) => {
                                   void seleccionarArchivo(requisito, file);
                                 }}
@@ -724,12 +1003,19 @@ export default function PreRegistro() {
 
               <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
                 {paso === 1 ? (
-                  <Link
-                    to="/"
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (tieneDatosSinEnviar) {
+                        setMostrarModalSalir(true);
+                      } else {
+                        navigate('/');
+                      }
+                    }}
                     className="inline-flex min-h-11 items-center justify-center rounded-md border border-slate-500 bg-white px-4 py-2 text-center text-sm font-semibold text-slate-900 hover:bg-slate-100"
                   >
                     Volver
-                  </Link>
+                  </button>
                 ) : (
                   <button
                     type="button"
@@ -751,7 +1037,7 @@ export default function PreRegistro() {
                 ) : (
                   <button
                     type="button"
-                    onClick={enviar}
+                    onClick={abrirConfirmacionEnvio}
                     className="inline-flex min-h-11 items-center justify-center rounded-md bg-green-700 px-5 py-2 text-sm font-semibold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:bg-slate-500 disabled:text-white"
                     disabled={cargando || Boolean(optimizando) || requisitosObligatoriosFaltantes.length > 0}
                   >
@@ -759,6 +1045,52 @@ export default function PreRegistro() {
                   </button>
                 )}
               </div>
+
+              <PanelAyudaContextual pasoActual={paso} />
+
+              <ModalConfirmacionPreRegistro
+                abierto={mostrarConfirmacion}
+                enviando={cargando}
+                nombreCompleto={`${datosFormulario.datos_personales.nombres || form.nombres} ${[datosFormulario.datos_personales.apellido_paterno, datosFormulario.datos_personales.apellido_materno].filter(Boolean).join(' ') || form.apellidos}`.trim()}
+                ci={datosFormulario.documento_identidad.ci || form.ci}
+                carreraNombre={carreraActual?.nombre ?? '—'}
+                gestionEtiqueta={etiquetaGestion(gestionActual)}
+                documentosAdjuntos={documentosAdjuntosResumen}
+                onCancelar={() => setMostrarConfirmacion(false)}
+                onConfirmar={enviar}
+              />
+
+              {mostrarModalSalir && (
+                <div
+                  className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="titulo-modal-salir"
+                >
+                  <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+                    <h2 id="titulo-modal-salir" className="text-lg font-bold text-slate-900">
+                      Confirmar salida
+                    </h2>
+                    <p className="mt-2 text-sm text-slate-600">{MENSAJE_SALIDA}</p>
+                    <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                      <button
+                        type="button"
+                        onClick={() => setMostrarModalSalir(false)}
+                        className="min-h-10 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+                      >
+                        Quedarme
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => navigate('/')}
+                        className="min-h-10 rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700"
+                      >
+                        Salir
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
             </>
           )}
         </div>

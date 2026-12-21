@@ -102,9 +102,13 @@ class Expediente extends Model
         }
     }
 
-    public function recalcularEstadoSegunCotejo(?string $idUsuario = null, ?string $ip = null): void
-    {
-        if ($this->estaCerrado()) {
+    public function recalcularEstadoSegunCotejo(
+        ?string $idUsuario = null,
+        ?string $ip = null,
+        bool $permitirDesdeCerrado = false,
+        bool $emitirEvento = true
+    ): void {
+        if (! $permitirDesdeCerrado && $this->estaCerrado()) {
             return;
         }
 
@@ -139,14 +143,16 @@ class Expediente extends Model
             $estadoAnterior = $this->estado;
             $this->update(['estado' => $nuevoEstado]);
 
-            event(new ExpedienteEstadoCambiado(
-                $this,
-                $estadoAnterior,
-                $nuevoEstado,
-                $idUsuario,
-                $ip,
-                "Estado del expediente recalculado de {$estadoAnterior} a {$nuevoEstado} tras revisión de documentos."
-            ));
+            if ($emitirEvento) {
+                event(new ExpedienteEstadoCambiado(
+                    $this,
+                    $estadoAnterior,
+                    $nuevoEstado,
+                    $idUsuario,
+                    $ip,
+                    "Estado del expediente recalculado de {$estadoAnterior} a {$nuevoEstado} tras revisión de documentos."
+                ));
+            }
         }
     }
 }

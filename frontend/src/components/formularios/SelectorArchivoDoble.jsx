@@ -5,6 +5,7 @@ export default function SelectorArchivoDoble({
   optimizando = false,
   disabled = false,
   textoAyuda = 'PDF máx. 2 MB · imágenes optimizadas hasta 1400 px',
+  ocultarResumenArchivo = false,
   onSeleccionarArchivo,
 }) {
   const inputArchivoRef = useRef(null);
@@ -57,7 +58,7 @@ export default function SelectorArchivoDoble({
             <line x1="12" y1="18" x2="12" y2="12" />
             <polyline points="9 15 12 12 15 15" />
           </svg>
-          <span>Subir archivo / PDF</span>
+          <span>{archivo ? 'Reemplazar archivo' : 'Subir archivo / PDF'}</span>
         </button>
 
         <button
@@ -81,13 +82,15 @@ export default function SelectorArchivoDoble({
         </button>
       </div>
 
-      <p className="mt-1.5 break-all text-xs text-slate-600">
-        {optimizando
-          ? 'Optimizando imagen…'
-          : archivo
-            ? `${archivo.name} · ${(archivo.size / 1024).toFixed(0)} KB`
-            : textoAyuda}
-      </p>
+      {(!ocultarResumenArchivo || optimizando) && (
+        <p className="mt-1.5 break-all text-xs text-slate-600">
+          {optimizando
+            ? 'Optimizando imagen…'
+            : archivo
+              ? `${archivo.name} · ${(archivo.size / 1024).toFixed(0)} KB`
+              : textoAyuda}
+        </p>
+      )}
     </div>
   );
 }
