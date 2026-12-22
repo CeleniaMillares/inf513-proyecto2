@@ -325,7 +325,7 @@ class ReporteController extends Controller
         );
 
         return Excel::download(
-            new ExpedientesExport($filas, ['Código', 'C.I.', 'Nombre', 'Carrera', 'Gestión', 'Estado', 'Origen', 'Fecha']),
+            new ExpedientesExport($filas, ['Código', 'Carnet de identidad', 'Nombre', 'Carrera', 'Gestión', 'Estado', 'Origen', 'Fecha']),
             'reporte-operativo.xlsx'
         );
     }
@@ -336,7 +336,7 @@ class ReporteController extends Controller
         $filas = ExpedientesExport::filas($filtros);
         $columnas = [
             ['key' => 'codigo', 'label' => 'Código'],
-            ['key' => 'ci', 'label' => 'C.I.'],
+            ['key' => 'ci', 'label' => 'Carnet de identidad'],
             ['key' => 'nombre', 'label' => 'Nombre'],
             ['key' => 'carrera', 'label' => 'Carrera'],
             ['key' => 'gestion', 'label' => 'Gestión'],

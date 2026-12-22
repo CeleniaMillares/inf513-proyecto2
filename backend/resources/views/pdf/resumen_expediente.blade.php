@@ -34,6 +34,11 @@
     </div>
 
     <h2>Datos generales</h2>
+    @php
+        $gestionNombreResumen = trim((string) ($expediente->gestion?->nombre ?? ''));
+        $gestionTipoResumen = strtoupper((string) ($expediente->gestion?->tipo ?? 'SEMESTRAL')) === 'ANUAL' ? 'Anual' : 'Semestral';
+        $gestionEtiquetaResumen = $gestionNombreResumen !== '' ? "{$gestionNombreResumen} — {$gestionTipoResumen}" : '—';
+    @endphp
     <table>
         <tbody>
             <tr>
@@ -41,8 +46,8 @@
                 <td>{{ trim(($expediente->postulante?->nombres ?? '').' '.($expediente->postulante?->apellidos ?? '')) ?: '—' }}</td>
             </tr>
             <tr>
-                <th>C.I.</th>
-                <td>{{ $expediente->postulante?->ci ?? '—' }}</td>
+                <th>Número de carnet de identidad</th>
+                <td>{{ trim((string) ($expediente->postulante?->ci ?? '')) ?: '—' }}</td>
             </tr>
             <tr>
                 <th>Carrera</th>
@@ -50,7 +55,7 @@
             </tr>
             <tr>
                 <th>Gestión</th>
-                <td>{{ $expediente->gestion?->nombre ?? '—' }}</td>
+                <td>{{ $gestionEtiquetaResumen }}</td>
             </tr>
             <tr>
                 <th>Trámite</th>

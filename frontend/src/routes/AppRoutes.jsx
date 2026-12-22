@@ -1,7 +1,8 @@
 import { lazy, Suspense } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Link, Navigate, Route, Routes } from 'react-router-dom';
 import AdminLayout from '../components/layout/AdminLayout';
 import PublicLayout from '../components/layout/PublicLayout';
+import { useAuth } from '../context/AuthContext';
 import ProtectedRoute from './ProtectedRoute';
 
 const Login = lazy(() => import('../pages/auth/Login'));
@@ -30,15 +31,48 @@ function CargandoVista() {
   );
 }
 
+function RutaHomePublico() {
+  const { isAuthenticated, authLoading, rutaInicialAdmin } = useAuth();
+  if (authLoading) return <CargandoVista />;
+  if (isAuthenticated()) {
+    return <Navigate to={rutaInicialAdmin()} replace />;
+  }
+  return <Home />;
+}
+
+function RutaPreRegistroPublico() {
+  const { isAuthenticated, authLoading, rutaInicialAdmin } = useAuth();
+  if (authLoading) return <CargandoVista />;
+  if (isAuthenticated()) {
+    return (
+      <div className="flex flex-1 items-center justify-center bg-slate-100 p-4">
+        <div className="w-full max-w-md rounded-xl border border-amber-200 bg-white p-6 text-center shadow-lg">
+          <h1 className="text-xl font-bold text-slate-900">Sesión administrativa activa</h1>
+          <p className="mt-2 text-sm text-slate-600">
+            Ya tienes sesión iniciada. El Pre-Registro es para postulantes sin sesión.
+          </p>
+          <Link
+            to={rutaInicialAdmin()}
+            className="mt-5 inline-flex min-h-11 items-center justify-center rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
+          >
+            Ir al panel administrativo
+          </Link>
+        </div>
+      </div>
+    );
+  }
+  return <PreRegistro />;
+}
+
 export default function AppRoutes() {
   return (
     <Suspense fallback={<CargandoVista />}>
       <Routes>
         <Route element={<PublicLayout />}>
           <Route path="/login" element={<Login />} />
-          <Route path="/" element={<Home />} />
+          <Route path="/" element={<RutaHomePublico />} />
           <Route path="/oferta" element={<OfertaAcademica />} />
-          <Route path="/preregistro" element={<PreRegistro />} />
+          <Route path="/preregistro" element={<RutaPreRegistroPublico />} />
           <Route path="/consulta" element={<ConsultaEstado />} />
         </Route>
 

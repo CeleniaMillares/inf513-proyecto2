@@ -23,6 +23,7 @@ use App\Support\PagosSecuenciales;
 use App\Support\QrCodePng;
 use App\Support\RequisitosSnapshot;
 use Barryvdh\DomPDF\Facade\Pdf as PDF;
+use Carbon\Carbon;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -35,10 +36,25 @@ class PreregistroController extends Controller
 {
     public function store(Request $request): JsonResponse
     {
+        $regexNombre = '/^[a-zA-ZáéíóúÁÉÍÓÚñÑüÜ\s\'-]+$/u';
+        $validarEdad = function (string $attribute, mixed $value, \Closure $fail): void {
+            if ($value === null || $value === '') {
+                return;
+            }
+            try {
+                $edad = Carbon::parse($value)->age;
+            } catch (\Throwable) {
+                return;
+            }
+            if ($edad < 15 || $edad > 80) {
+                $fail('La edad debe estar entre 15 y 80 años.');
+            }
+        };
+
         $reglas = [
             'ci' => ['required', 'string', 'max:20'],
-            'nombres' => ['required', 'string', 'max:100'],
-            'apellidos' => ['required', 'string', 'max:100'],
+            'nombres' => ['required', 'string', 'max:100', 'regex:'.$regexNombre],
+            'apellidos' => ['required', 'string', 'max:100', 'regex:'.$regexNombre],
             'email' => ['nullable', 'email', 'max:150', 'ends_with:@gmail.com'],
             'telefono' => ['nullable', 'string', 'max:20'],
             'colegio_procedencia' => ['nullable', 'string', 'max:150'],
@@ -61,9 +77,11 @@ class PreregistroController extends Controller
             'string',
             'max:150',
         ];
-        $reglas['datos_formulario.datos_personales.apellido_paterno'] = ['required', 'string', 'max:80'];
-        $reglas['datos_formulario.datos_personales.nombres'] = ['required', 'string', 'max:100'];
+        $reglas['datos_formulario.datos_personales.apellido_paterno'] = ['required', 'string', 'max:80', 'regex:'.$regexNombre];
+        $reglas['datos_formulario.datos_personales.apellido_materno'] = ['nullable', 'string', 'max:80', 'regex:'.$regexNombre];
+        $reglas['datos_formulario.datos_personales.nombres'] = ['required', 'string', 'max:100', 'regex:'.$regexNombre];
         $reglas['datos_formulario.datos_personales.email'] = ['nullable', 'email', 'max:150', 'ends_with:@gmail.com'];
+        $reglas['datos_formulario.documento_identidad.fecha_nacimiento'] = ['nullable', 'date', $validarEdad];
         $reglas['datos_formulario.seguro_salud.tiene_seguro'] = ['required', Rule::in(FichaUagrmEnums::TIENE_SEGURO)];
         $reglas['datos_formulario.documento_identidad.tipo_documento'] = ['required', Rule::in(FichaUagrmEnums::TIPO_DOCUMENTO)];
         $reglas['datos_formulario.documento_identidad.ci'] = ['required', 'string', 'max:20'];
@@ -72,12 +90,15 @@ class PreregistroController extends Controller
             'datos_formulario.forma_ingreso.required' => 'Debe seleccionar una forma de ingreso.',
             'datos_formulario.otra_forma_ingreso.required_if' => 'Especifique la modalidad o resolución de ingreso.',
             'datos_formulario.datos_personales.apellido_paterno.required' => 'El apellido paterno es obligatorio.',
+            'datos_formulario.datos_personales.apellido_paterno.regex' => 'El nombre solo puede contener letras, tildes y ñ.',
+            'datos_formulario.datos_personales.apellido_materno.regex' => 'El nombre solo puede contener letras, tildes y ñ.',
             'datos_formulario.datos_personales.nombres.required' => 'Los nombres son obligatorios.',
+            'datos_formulario.datos_personales.nombres.regex' => 'El nombre solo puede contener letras, tildes y ñ.',
             'datos_formulario.datos_personales.email.email' => 'El correo de la ficha no tiene un formato válido.',
             'datos_formulario.datos_personales.email.ends_with' => 'El correo de la ficha debe ser de Gmail.',
             'datos_formulario.seguro_salud.tiene_seguro.required' => 'Indique si tiene seguro de salud.',
             'datos_formulario.documento_identidad.tipo_documento.required' => 'Seleccione el tipo de documento de identidad.',
-            'datos_formulario.documento_identidad.ci.required' => 'El número de cédula o pasaporte es obligatorio.',
+            'datos_formulario.documento_identidad.ci.required' => 'El número de carnet de identidad o pasaporte es obligatorio.',
             'datos_formulario.forma_ingreso.in' => 'La forma de ingreso seleccionada no es válida.',
             'datos_formulario.seguro_salud.tiene_seguro.in' => 'La opción de seguro de salud no es válida.',
             'datos_formulario.documento_identidad.tipo_documento.in' => 'El tipo de documento seleccionado no es válido.',
@@ -87,9 +108,11 @@ class PreregistroController extends Controller
             'datos_formulario.documento_identidad.factor_sanguineo.in' => 'El factor sanguíneo seleccionado no es válido.',
             'datos_formulario.unidad_educativa.tipo_unidad_educativa.in' => 'El tipo de unidad educativa seleccionado no es válido.',
             'datos_formulario.unidad_educativa.turno_unidad_educativa.in' => 'El turno de la unidad educativa seleccionado no es válido.',
-            'ci.required' => 'El CI es obligatorio.',
+            'ci.required' => 'El número de carnet de identidad es obligatorio.',
             'nombres.required' => 'Los nombres son obligatorios.',
+            'nombres.regex' => 'El nombre solo puede contener letras, tildes y ñ.',
             'apellidos.required' => 'Los apellidos son obligatorios.',
+            'apellidos.regex' => 'El nombre solo puede contener letras, tildes y ñ.',
             'email.email' => 'El correo electrónico no tiene un formato válido.',
             'email.ends_with' => 'El correo debe ser de Gmail',
             'id_carrera.required' => 'La carrera es obligatoria.',
@@ -443,11 +466,19 @@ class PreregistroController extends Controller
 
         $url = rtrim((string) config('app.url'), '/').'/consulta?codigo='.urlencode($codigo);
         $nombre = trim(($expediente->postulante?->nombres ?? '').' '.($expediente->postulante?->apellidos ?? '')) ?: '—';
+        $carnetIdentidad = trim((string) ($expediente->postulante?->ci ?? '')) ?: '—';
+        $gestionNombre = trim((string) ($expediente->gestion?->nombre ?? ''));
+        $gestionTipo = strtoupper((string) ($expediente->gestion?->tipo ?? 'SEMESTRAL')) === 'ANUAL'
+            ? 'Anual'
+            : 'Semestral';
+        $gestionEtiqueta = $gestionNombre !== '' ? "{$gestionNombre} — {$gestionTipo}" : '—';
 
         $pdf = PDF::loadView('pdf.comprobante_publico', [
             'expediente' => $expediente,
             'nombre' => $nombre,
-            'ciParcial' => $this->ciParcial($expediente->postulante?->ci),
+            'carnetIdentidad' => $carnetIdentidad,
+            'ciParcial' => $carnetIdentidad,
+            'gestionEtiqueta' => $gestionEtiqueta,
             'codigo' => $codigo,
             'estadoLabel' => EstadoExpediente::etiqueta($expediente->estado),
             'timeline' => $this->timelineSimplificado($expediente),

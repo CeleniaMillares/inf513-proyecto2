@@ -24,11 +24,17 @@ import {
 import SelectorArchivoDoble from '../../components/formularios/SelectorArchivoDoble';
 import { prepararArchivoSubida } from '../../utils/archivoSubida';
 import {
+  esEdadValida,
+  esNombreValido,
   guardarBorradorPreregistro,
   leerBorradorPreregistro,
   limpiarBorradorPreregistro,
+  marcarAvisoBorradorMostrado,
+  MENSAJE_EDAD_INVALIDA,
+  MENSAJE_NOMBRE_INVALIDO,
   tieneDatosEnFormulario,
   traducirErrorPreregistro,
+  yaSeMostroAvisoBorrador,
 } from '../../utils/preregistroUx';
 import {
   esGestionVencida,
@@ -126,7 +132,9 @@ export default function PreRegistro() {
   const [copiado, setCopiado] = useState(false);
   const [mostrarConfirmacion, setMostrarConfirmacion] = useState(false);
   const [mostrarModalSalir, setMostrarModalSalir] = useState(false);
-  const [borradorPendiente, setBorradorPendiente] = useState(() => leerBorradorPreregistro());
+  const [borradorPendiente, setBorradorPendiente] = useState(() =>
+    yaSeMostroAvisoBorrador() ? null : leerBorradorPreregistro()
+  );
   const [archivos, setArchivos] = useState({});
   const [erroresArchivos, setErroresArchivos] = useState({});
   const [datosFormulario, setDatosFormulario] = useState(() => crearFichaInicial());
@@ -268,6 +276,7 @@ export default function PreRegistro() {
   );
 
   const cambiarFicha = (siguiente) => {
+    if (borradorPendiente) setBorradorPendiente(null);
     setDatosFormulario(siguiente);
     const persona = siguiente.datos_personales;
     const identidad = siguiente.documento_identidad;
@@ -284,6 +293,7 @@ export default function PreRegistro() {
   };
 
   const cambiarCarrera = (idCarrera) => {
+    if (borradorPendiente) setBorradorPendiente(null);
     const carrera = carreras.find((item) => item.id_carrera === idCarrera);
     const gestionRecomendada = seleccionarGestionPreferida(gestiones, carrera);
     setArchivos({});
@@ -300,7 +310,7 @@ export default function PreRegistro() {
         codigo_carrera: carrera?.codigo ?? '',
         plan_carrera: carrera?.plan ?? '',
         nombre_carrera: carrera?.nombre ?? '',
-        lugar_provincia_estudiar: actual.carrera?.lugar_provincia_estudiar || 'Camiri',
+        lugar_provincia_estudiar: 'Camiri',
       },
     }));
   };
@@ -332,7 +342,19 @@ export default function PreRegistro() {
       if (!datosFormulario.datos_personales.apellido_paterno?.trim()) {
         return 'El apellido paterno es obligatorio.';
       }
+      if (!esNombreValido(datosFormulario.datos_personales.apellido_paterno)) {
+        return MENSAJE_NOMBRE_INVALIDO;
+      }
+      if (
+        datosFormulario.datos_personales.apellido_materno?.trim()
+        && !esNombreValido(datosFormulario.datos_personales.apellido_materno)
+      ) {
+        return MENSAJE_NOMBRE_INVALIDO;
+      }
       if (!datosFormulario.datos_personales.nombres?.trim()) return 'Los nombres son obligatorios.';
+      if (!esNombreValido(datosFormulario.datos_personales.nombres)) {
+        return MENSAJE_NOMBRE_INVALIDO;
+      }
       if (!datosFormulario.seguro_salud.tiene_seguro) {
         return 'Indique si tiene seguro de salud.';
       }
@@ -349,19 +371,25 @@ export default function PreRegistro() {
         return 'Seleccione Nacional o Extranjero.';
       }
       if (!datosFormulario.documento_identidad.ci?.trim()) {
-        return 'El número de cédula o pasaporte es obligatorio.';
+        return 'El número de carnet de identidad o pasaporte es obligatorio.';
+      }
+      if (
+        datosFormulario.documento_identidad.fecha_nacimiento
+        && !esEdadValida(datosFormulario.documento_identidad.fecha_nacimiento)
+      ) {
+        return MENSAJE_EDAD_INVALIDA;
       }
     }
 
     if (numero === 5) {
       if (!datosFormulario.direccion_actual.avenida?.trim()) return 'La avenida es obligatoria.';
-      if (!datosFormulario.direccion_actual.barrio?.trim()) return 'El barrio es obligatorio.';
     }
 
     return '';
   };
 
   const siguiente = () => {
+    if (borradorPendiente) setBorradorPendiente(null);
     const mensaje = validarSeccion(paso);
     if (mensaje) {
       setError(mensaje);
@@ -415,6 +443,12 @@ export default function PreRegistro() {
   );
 
   useEffect(() => {
+    if (borradorPendiente) {
+      marcarAvisoBorradorMostrado();
+    }
+  }, [borradorPendiente]);
+
+  useEffect(() => {
     if (resultado || borradorPendiente || cargandoCatalogo) return;
     if (!tieneDatosEnFormulario(form, datosFormulario)) return;
     guardarBorradorPreregistro({ paso, form, datosFormulario });
@@ -451,18 +485,23 @@ export default function PreRegistro() {
       : carreraSeleccionada && carreras.some((c) => c.id_carrera === carreraSeleccionada)
         ? carreraSeleccionada
         : '';
-    const gestionPreferida = carreraRestaurada
-      ? seleccionarGestionPreferida(gestiones, carreraRestaurada)
-      : null;
+    const carreraParaGestion = carreraRestaurada ?? carreras.find((c) => c.id_carrera === idCarreraFinal) ?? null;
+    const gestionPreferida = seleccionarGestionPreferida(gestiones, carreraParaGestion);
 
     setForm((actual) => ({
       ...actual,
       ...formGuardado,
       id_carrera: idCarreraFinal,
-      id_gestion: gestionExiste ? formGuardado.id_gestion : gestionPreferida?.id_gestion ?? '',
+      id_gestion: gestionPreferida?.id_gestion ?? '',
     }));
     if (fichaGuardada) {
-      setDatosFormulario(fichaGuardada);
+      setDatosFormulario({
+        ...fichaGuardada,
+        carrera: {
+          ...(fichaGuardada.carrera ?? {}),
+          lugar_provincia_estudiar: 'Camiri',
+        },
+      });
     }
     setPaso(Math.min(Math.max(Number(pasoGuardado) || 1, 1), 7));
     setBorradorPendiente(null);
@@ -530,7 +569,7 @@ export default function PreRegistro() {
           codigo_carrera: carreraActual?.codigo ?? '',
           plan_carrera: carreraActual?.plan ?? '',
           nombre_carrera: carreraActual?.nombre ?? '',
-          lugar_provincia_estudiar: datosFormulario.carrera.lugar_provincia_estudiar || 'Camiri',
+          lugar_provincia_estudiar: 'Camiri',
         },
         datos_personales: {
           ...datosFormulario.datos_personales,
@@ -542,6 +581,8 @@ export default function PreRegistro() {
         documento_identidad: {
           ...datosFormulario.documento_identidad,
           ci: datosFormulario.documento_identidad.ci.trim(),
+          grupo_sanguineo: datosFormulario.documento_identidad.grupo_sanguineo || null,
+          factor_sanguineo: datosFormulario.documento_identidad.factor_sanguineo || null,
         },
         unidad_educativa: {
           ...datosFormulario.unidad_educativa,
@@ -639,7 +680,7 @@ export default function PreRegistro() {
             </div>
 
             <p className="mt-4 text-sm leading-snug text-slate-600">
-              Guarda este código junto con tu C.I. para consultar el estado de tu trámite y preséntalo en Ventanilla Rápida.
+              Guarda este código junto con tu número de carnet de identidad para consultar el estado de tu trámite y preséntalo en Ventanilla.
             </p>
 
             {resultado.pendiente_vigencia && mensajePendienteVigencia && (
@@ -788,35 +829,33 @@ export default function PreRegistro() {
                     <div className="space-y-3 md:col-span-2 lg:col-span-3">
                       <div className="block text-sm">
                         <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-                          <label htmlFor="select-gestion-preregistro" className="font-medium text-current opacity-80">
-                            Gestión académica *
+                          <label htmlFor="select-gestion-preregistro" className="font-medium text-current opacity-85">
+                            Gestión académica
+                            {!form.id_gestion && (
+                              <span className="ml-1 font-bold text-red-600" aria-hidden="true">*</span>
+                            )}
                           </label>
                           <TooltipAyudaInline
                             pregunta={AYUDA_POR_ID.gestion.pregunta}
                             respuesta={AYUDA_POR_ID.gestion.respuesta}
                           />
                         </div>
-                        <select
+                        <input
                           id="select-gestion-preregistro"
-                          required
-                          disabled={sinGestionCompatible}
-                          className="min-h-11 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-900 disabled:bg-slate-100 disabled:text-slate-500"
-                          value={form.id_gestion}
-                          onChange={(e) => setForm((actual) => ({ ...actual, id_gestion: e.target.value }))}
-                        >
-                          <option value="">
-                            {sinGestionCompatible
-                              ? 'Sin periodo académico compatible disponible'
-                              : 'Seleccione un periodo académico'}
-                          </option>
-                          {gestionesCompatibles.map((g) => (
-                            <option key={g.id_gestion} value={g.id_gestion}>
-                              {g.nombre} — {String(g.tipo || 'SEMESTRAL').toUpperCase() === 'ANUAL' ? 'Anual' : 'Semestral'}
-                            </option>
-                          ))}
-                        </select>
+                          type="text"
+                          readOnly
+                          aria-readonly="true"
+                          className="min-h-11 w-full cursor-not-allowed rounded-md border border-slate-300 bg-slate-100 px-3 py-2 font-medium text-slate-700"
+                          value={
+                            gestionActual
+                              ? etiquetaGestion(gestionActual)
+                              : sinGestionCompatible
+                                ? 'Sin periodo académico compatible disponible'
+                                : 'Se asigna automáticamente según la carrera'
+                          }
+                        />
                         <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-                          La gestión académica indica el periodo en el que iniciarás tus estudios. Las carreras anualizadas y Medicina solo admiten 1/YYYY; las semestralizadas admiten 1/YYYY y 2/YYYY.
+                          La gestión académica se asigna automáticamente según la fecha actual y el régimen de tu carrera (Semestral o Anual).
                         </p>
                       </div>
                       {sinGestionCompatible && (
@@ -854,7 +893,7 @@ export default function PreRegistro() {
                     <h2 className="mb-3 font-semibold text-slate-800">Resumen de inscripción</h2>
                     <div className="grid grid-cols-1 gap-2 break-words md:grid-cols-2">
                       <p><span className="font-medium">Postulante:</span> {form.nombres} {form.apellidos}</p>
-                      <p><span className="font-medium">C.I. / Pasaporte:</span> <span translate="no" className="notranslate">{form.ci}</span></p>
+                      <p><span className="font-medium">Número de carnet de identidad:</span> <span translate="no" className="notranslate">{form.ci}</span></p>
                       <p><span className="font-medium">Carrera:</span> {carreraActual?.nombre ?? '—'}</p>
                       <p><span className="font-medium">Gestión:</span> {gestionActual?.nombre ?? '—'}</p>
                       <p className="md:col-span-2"><span className="font-medium">Trámite oficial:</span> Trámite Oficial de Ingreso Libre</p>

@@ -11,6 +11,7 @@ import {
   confirmarExpediente,
   getOpcionesVentanilla,
   getPreregistrosVentanilla,
+  rechazarExpediente,
 } from '../../services/expedienteService';
 import { getRequisitosPorCarrera } from '../../services/catalogoService';
 import { urlComprobantePublico } from '../../services/preregistroService';
@@ -379,6 +380,10 @@ export default function VentanillaRapida() {
   const [docAdjuntandoId, setDocAdjuntandoId] = useState('');
   const [subiendoDocId, setSubiendoDocId] = useState('');
   const [guardandoDirecto, setGuardandoDirecto] = useState(false);
+  const [modalRechazar, setModalRechazar] = useState(false);
+  const [motivoRechazo, setMotivoRechazo] = useState('');
+  const [rechazando, setRechazando] = useState(false);
+  const [errorRechazo, setErrorRechazo] = useState('');
 
   const camposBloqueadosExpediente = useMemo(
     () => obtenerCamposBloqueados(expediente),
@@ -719,12 +724,50 @@ export default function VentanillaRapida() {
       const etiquetaUbicacion = res.ubicacion_archivo?.etiqueta
         ? ` · Ubicado en ${res.ubicacion_archivo.etiqueta} (${res.ubicacion_archivo.posicion})`
         : '';
-      setMensaje(`Expediente registrado correctamente. Código: ${res.expediente.codigo_expediente}${etiquetaUbicacion}`);
+      setMensaje(`Expediente recibido. Ahora puede revisar los documentos en Revisión de Documentos. Código: ${res.expediente.codigo_expediente}${etiquetaUbicacion}`);
       void cargarRecientes(soloPendientes);
     } catch (err) {
       setError(extraerErrorBackend(err, 'No se pudo confirmar el expediente.'));
     } finally {
       setConfirmando(false);
+    }
+  };
+
+  const abrirModalRechazar = () => {
+    setErrorRechazo('');
+    setMotivoRechazo('');
+    setModalRechazar(true);
+  };
+
+  const cerrarModalRechazar = () => {
+    if (rechazando) return;
+    setErrorRechazo('');
+    setModalRechazar(false);
+  };
+
+  const confirmarRechazo = async () => {
+    if (!expediente?.id_expediente) return;
+    const motivo = motivoRechazo.trim();
+    if (motivo.length < 5) {
+      setErrorRechazo('El motivo del rechazo debe tener al menos 5 caracteres.');
+      return;
+    }
+
+    setRechazando(true);
+    setErrorRechazo('');
+    setError('');
+    setMensaje('');
+    try {
+      const res = await rechazarExpediente(expediente.id_expediente, motivo);
+      setExpediente(res.expediente);
+      setModalRechazar(false);
+      setMotivoRechazo('');
+      setMensaje(res.mensaje || 'Expediente observado (rechazado en ventanilla).');
+      void cargarRecientes(soloPendientes);
+    } catch (err) {
+      setErrorRechazo(extraerErrorBackend(err, 'No se pudo rechazar el expediente.'));
+    } finally {
+      setRechazando(false);
     }
   };
 
@@ -1049,7 +1092,7 @@ export default function VentanillaRapida() {
         <div className="mx-auto w-full max-w-7xl rounded-xl bg-white p-4 shadow-sm sm:p-6">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h1 className="text-2xl font-bold text-slate-800">Ventanilla Rápida</h1>
+              <h1 className="text-2xl font-bold text-slate-800">Ventanilla de Registro y Admisiones</h1>
               <p className="mt-1 text-sm text-slate-500">
                 Busque un pre-registro por C.I. o código, o registre directamente en ventanilla.
               </p>
@@ -1568,7 +1611,7 @@ export default function VentanillaRapida() {
                       }
                       className="min-h-11 rounded-md bg-green-600 px-5 py-2 text-sm font-semibold text-white hover:bg-green-700 disabled:opacity-60"
                     >
-                      {guardandoDirecto ? 'Guardando y subiendo archivos…' : 'Guardar y Generar Expediente'}
+                      {guardandoDirecto ? 'Guardando y subiendo archivos…' : 'Recibir y Generar Expediente'}
                     </button>
                   </div>
                 </form>
@@ -1850,7 +1893,17 @@ export default function VentanillaRapida() {
                     disabled={confirmando || !gestionExpVigente}
                     className="w-full min-h-11 rounded-md bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-700 disabled:opacity-60 sm:w-auto"
                   >
-                    {confirmando ? 'Guardando...' : 'Confirmar y Generar Expediente'}
+                    {confirmando ? 'Recibiendo...' : 'Recibir'}
+                  </button>
+                )}
+                {!cerrado && expediente.estado !== 'OBSERVADO' && (
+                  <button
+                    type="button"
+                    onClick={abrirModalRechazar}
+                    disabled={confirmando || rechazando}
+                    className="w-full min-h-11 rounded-md bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-60 sm:w-auto"
+                  >
+                    Rechazar
                   </button>
                 )}
                 <button
@@ -1860,6 +1913,63 @@ export default function VentanillaRapida() {
                 >
                   Ir a Revisión de Documentos
                 </button>
+              </div>
+            </div>
+          )}
+
+          {modalRechazar && (
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="titulo-modal-rechazar"
+            >
+              <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl sm:p-6">
+                <h2 id="titulo-modal-rechazar" className="text-lg font-bold text-slate-900">
+                  Rechazar expediente en ventanilla
+                </h2>
+                <p className="mt-2 text-sm text-slate-600">
+                  Según la regla de negocio RN-04, no existe un estado <strong>RECHAZADO</strong> separado.
+                  El expediente pasará a estado <strong>OBSERVADO</strong> con motivo{' '}
+                  <em>&quot;Rechazado en ventanilla&quot;</em> y quedará registrado en auditoría.
+                </p>
+                <label className="mt-4 block text-sm font-medium text-slate-700">
+                  Motivo del rechazo *
+                  <textarea
+                    rows={3}
+                    maxLength={500}
+                    value={motivoRechazo}
+                    onChange={(e) => {
+                      setMotivoRechazo(e.target.value);
+                      if (errorRechazo) setErrorRechazo('');
+                    }}
+                    placeholder="Indique el motivo por el cual se rechaza en ventanilla (mín. 5 caracteres)..."
+                    className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-rose-500"
+                  />
+                </label>
+                {errorRechazo && (
+                  <p role="alert" className="mt-2 text-xs font-medium text-rose-700">
+                    {errorRechazo}
+                  </p>
+                )}
+                <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                  <button
+                    type="button"
+                    disabled={rechazando}
+                    onClick={cerrarModalRechazar}
+                    className="min-h-10 rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    disabled={rechazando}
+                    onClick={confirmarRechazo}
+                    className="min-h-10 rounded-md bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-60"
+                  >
+                    {rechazando ? 'Registrando...' : 'Confirmar rechazo'}
+                  </button>
+                </div>
               </div>
             </div>
           )}

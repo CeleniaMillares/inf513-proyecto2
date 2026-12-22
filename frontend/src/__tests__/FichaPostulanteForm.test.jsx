@@ -31,10 +31,53 @@ describe('FichaPostulanteForm', () => {
     const user = userEvent.setup();
     render(<FichaControlada />);
 
-    const selectDepto = screen.getByLabelText('Dpto. de nacimiento');
-    await user.selectOptions(selectDepto, 'Extranjero');
+    const radioExtranjero = screen.getByRole('radio', { name: 'Extranjero' });
+    await user.click(radioExtranjero);
 
     expect(screen.getByTestId('cod-depto')).toHaveTextContent('1');
     expect(screen.getByTestId('cod-prov')).toHaveTextContent('1');
   });
+
+  it('auto-selecciona Camiri en solo lectura y excluye Extranjero para bolivianos', () => {
+    render(<FichaControlada />);
+
+    const inputSede = screen.getByLabelText('Lugar o provincia a estudiar');
+    expect(inputSede).toHaveValue('Camiri');
+    expect(inputSede).toHaveAttribute('readonly');
+
+    const selectDepto = screen.getByLabelText('Dpto. de nacimiento');
+    const opcionesDepto = Array.from(selectDepto.querySelectorAll('option')).map((o) => o.textContent);
+    expect(opcionesDepto.some((t) => t.includes('Extranjero'))).toBe(false);
+  });
+
+  it('muestra grupo sanguíneo como selects con opción vacía, asterisco dinámico y validaciones inline', async () => {
+    const user = userEvent.setup();
+    render(<FichaControlada />);
+
+    const selectTipo = screen.getByLabelText('Grupo Sanguíneo — Tipo');
+    const selectFactor = screen.getByLabelText('Grupo Sanguíneo — Factor');
+    expect(selectTipo.tagName).toBe('SELECT');
+    expect(selectFactor.tagName).toBe('SELECT');
+    expect(selectTipo).toHaveValue('');
+    expect(selectFactor).toHaveValue('');
+
+    const inputNombres = screen.getByLabelText(/Nombres/);
+    expect(inputNombres.closest('label')?.textContent).toContain('*');
+    await user.type(inputNombres, 'Ana123');
+    expect(inputNombres.closest('label')?.textContent).not.toContain('*');
+    expect(screen.getByText('El nombre solo puede contener letras, tildes y ñ.')).toBeInTheDocument();
+
+    const inputBarrio = screen.getByLabelText('Barrio');
+    expect(inputBarrio.closest('label')?.textContent).not.toContain('*');
+
+    const inputAvenida = screen.getByLabelText(/Avenida/);
+    expect(inputAvenida.placeholder).toContain('Humberto Suárez Roca');
+    expect(inputAvenida.closest('label')?.textContent).toContain('*');
+    await user.type(inputAvenida, 'Av. Bolívar');
+    expect(inputAvenida.closest('label')?.textContent).not.toContain('*');
+
+    const inputFecha = screen.getByLabelText('Fecha de Nacimiento');
+    await user.type(inputFecha, '2020-01-01');
+    expect(screen.getByText('La edad debe estar entre 15 y 80 años.')).toBeInTheDocument();
+  }, 15000);
 });

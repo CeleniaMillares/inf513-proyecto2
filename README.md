@@ -105,6 +105,21 @@ cd frontend && npm run test:run && npm run build
 
 ---
 
+## Estados del expediente (RN-04)
+
+El sistema maneja exactamente **4 estados oficiales** para un expediente:
+
+| Estado | Descripción |
+| :--- | :--- |
+| `PRE_REGISTRADO` | Pre-registro web recibido o expediente en proceso de cotejo/validación. |
+| `OBSERVADO` | Expediente con algún documento o dato de ficha observado, o **rechazado en ventanilla** con motivo registrado. |
+| `APROBADO` | Ficha aprobada y todos los requisitos documentales obligatorios validados. |
+| `LISTO_REGISTRO` | Expediente cerrado (las 6 condiciones en verde); solo el rol Encargado puede reabrirlo con motivo. |
+
+> **Nota sobre expedientes rechazados:** No existe un estado `RECHAZADO` separado (RN-04). Cuando un operador rechaza un expediente desde **Ventanilla de Registro y Admisiones**, el sistema lo marca como `OBSERVADO` con el motivo `"Rechazado en ventanilla: <motivo>"`, genera una alerta pendiente y registra la acción `RECHAZAR_EXPEDIENTE` en la auditoría.
+
+---
+
 ## Solución de problemas comunes
 
 Si al clonar y levantar el proyecto aparecen errores en el asistente de Pre-Registro:

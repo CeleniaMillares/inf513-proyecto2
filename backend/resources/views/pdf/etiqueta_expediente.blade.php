@@ -10,7 +10,7 @@
         .codigo { font-size: 17px; font-weight: bold; letter-spacing: 0.5px; margin-bottom: 8px; }
         table { width: 100%; border-collapse: collapse; }
         td { padding: 3px 0; vertical-align: top; }
-        .clave { font-weight: bold; color: #475569; width: 78px; }
+        .clave { font-weight: bold; color: #475569; width: 135px; }
         .ubicacion { margin-top: 9px; padding: 7px; background: #eff6ff; border-radius: 4px; font-weight: bold; }
     </style>
 </head>
@@ -21,11 +21,11 @@
         <table>
             <tr>
                 <td class="clave">Postulante:</td>
-                <td>{{ $expediente->postulante?->nombres }} {{ $expediente->postulante?->apellidos }}</td>
+                <td>{{ trim(($expediente->postulante?->nombres ?? '').' '.($expediente->postulante?->apellidos ?? '')) ?: '—' }}</td>
             </tr>
             <tr>
-                <td class="clave">C.I.:</td>
-                <td>{{ $expediente->postulante?->ci ?? '—' }}</td>
+                <td class="clave">Carnet de identidad:</td>
+                <td>{{ trim((string) ($expediente->postulante?->ci ?? '')) ?: '—' }}</td>
             </tr>
             <tr>
                 <td class="clave">Carrera:</td>

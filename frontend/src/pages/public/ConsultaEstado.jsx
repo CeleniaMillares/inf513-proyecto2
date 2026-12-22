@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   consultarEstado,
   consultarEstadoPorCodigo,
@@ -445,7 +445,8 @@ function PanelPagosPostulante({ resultado, onSolicitarSimulacion, simulandoOrden
 }
 
 export default function ConsultaEstado() {
-  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { state: datosConsulta } = useLocation();
   const ciInicial = datosConsulta?.ci ?? searchParams.get('ci') ?? '';
   const codigoInicial = datosConsulta?.codigo ?? searchParams.get('codigo') ?? '';
@@ -513,6 +514,10 @@ export default function ConsultaEstado() {
 
     try {
       const data = await consultarEstado(ci.trim(), codigo.trim());
+      if (!data?.expediente) {
+        setError('No se encontró ningún expediente con los datos ingresados.');
+        return;
+      }
       setResultado(data);
     } catch (err) {
       setError(extraerError(err, 'No se pudo consultar el estado.'));
@@ -536,12 +541,32 @@ export default function ConsultaEstado() {
 
     try {
       const data = await consultarEstadoPorCodigo(codigoPublico.trim(), ciPublico.trim());
+      if (!data?.codigo) {
+        setError('No se encontró ningún trámite con los datos ingresados.');
+        return;
+      }
       setResultadoCodigo(data);
     } catch (err) {
       setError(extraerError(err, 'No se pudo consultar el estado.'));
     } finally {
       setCargando(false);
     }
+  };
+
+  const consultarOtro = () => {
+    setResultado(null);
+    setResultadoCodigo(null);
+    setCi('');
+    setCodigo('');
+    setCiPublico('');
+    setCodigoPublico('');
+    setError('');
+    setMensajeExito('');
+    setErrorCorreccion('');
+    setErrorSimulacion('');
+    setOrdenConfirmarSimulacion(null);
+    setSearchParams({}, { replace: true });
+    navigate('/consulta', { replace: true, state: null });
   };
 
   const abrirConfirmacionSimulacion = (orden) => {
@@ -682,45 +707,66 @@ export default function ConsultaEstado() {
   );
   const expedienteCerrado = expediente?.estado === 'LISTO_REGISTRO';
   const etapasHorizontales = resultado ? construirEtapasHorizontales(resultado) : [];
+  const hayResultadoVisible = Boolean(
+    (pestana === 'detallado' && resultado && expediente) ||
+    (pestana === 'codigo' && resultadoCodigo)
+  );
 
   return (
     <div className="flex-1 bg-slate-100 flex items-center justify-center p-4">
       <div className="w-full max-w-4xl rounded-xl bg-white p-4 shadow-lg sm:p-8">
-        <h1 className="text-xl font-bold text-slate-800 sm:text-2xl">Consulta de Estado</h1>
-        <p className="text-slate-500 text-sm mt-1 mb-4">
-          Ingrese su C.I. y código de trámite para consultar el avance de su expediente.
-        </p>
-
-        <div className="mb-5 grid grid-cols-1 gap-2 rounded-lg bg-slate-100 p-1.5 sm:grid-cols-2">
-          <button
-            type="button"
-            onClick={() => {
-              setPestana('detallado');
-              setError('');
-            }}
-            className={`min-h-11 rounded-md px-3 py-2 text-sm font-medium transition ${
-              pestana === 'detallado'
-                ? 'bg-white text-blue-700 shadow-xs'
-                : 'text-slate-600 hover:text-slate-800'
-            }`}
-          >
-            Seguimiento detallado
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setPestana('codigo');
-              setError('');
-            }}
-            className={`min-h-11 rounded-md px-3 py-2 text-sm font-medium transition ${
-              pestana === 'codigo'
-                ? 'bg-white text-blue-700 shadow-xs'
-                : 'text-slate-600 hover:text-slate-800'
-            }`}
-          >
-            Resumen y comprobante QR
-          </button>
+        <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="text-xl font-bold text-slate-800 sm:text-2xl">Consulta de Estado</h1>
+            <p className="mt-1 text-sm text-slate-500">
+              {hayResultadoVisible
+                ? 'Resultado de la consulta de su trámite.'
+                : 'Ingrese su C.I. y código de trámite para consultar el avance de su expediente.'}
+            </p>
+          </div>
+          {hayResultadoVisible && (
+            <button
+              type="button"
+              onClick={consultarOtro}
+              className="min-h-10 shrink-0 rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Consultar otro
+            </button>
+          )}
         </div>
+
+        {!hayResultadoVisible && (
+          <div className="mb-5 grid grid-cols-1 gap-2 rounded-lg bg-slate-100 p-1.5 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => {
+                setPestana('detallado');
+                setError('');
+              }}
+              className={`min-h-11 rounded-md px-3 py-2 text-sm font-medium transition ${
+                pestana === 'detallado'
+                  ? 'bg-white text-blue-700 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-800'
+              }`}
+            >
+              Seguimiento detallado
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPestana('codigo');
+                setError('');
+              }}
+              className={`min-h-11 rounded-md px-3 py-2 text-sm font-medium transition ${
+                pestana === 'codigo'
+                  ? 'bg-white text-blue-700 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-800'
+              }`}
+            >
+              Resumen y comprobante QR
+            </button>
+          </div>
+        )}
 
         {error && (
           <div className="mb-4 text-sm text-red-700 bg-red-50 border border-red-200 p-3 rounded">
@@ -734,7 +780,7 @@ export default function ConsultaEstado() {
           </div>
         )}
 
-        {pestana === 'detallado' && (
+        {!hayResultadoVisible && pestana === 'detallado' && (
           <form onSubmit={submit} className="space-y-4">
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">C.I. *</label>
@@ -768,7 +814,7 @@ export default function ConsultaEstado() {
           </form>
         )}
 
-        {pestana === 'codigo' && (
+        {!hayResultadoVisible && pestana === 'codigo' && (
           <form onSubmit={submitCodigo} className="space-y-4">
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">C.I. *</label>

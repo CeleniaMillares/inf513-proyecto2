@@ -463,7 +463,7 @@ export default function Catalogo() {
                       Asignar requisitos por carrera
                     </h2>
                     <p className="mt-0.5 text-xs text-slate-600">
-                      Selecciona una carrera y marca los requisitos documentales exigidos en el portal web y en Ventanilla Rápida (sin incluir folder amarillo ni matrícula).
+                      Selecciona una carrera y marca los requisitos documentales exigidos en el portal web y en Ventanilla de Registro y Admisiones (sin incluir folder amarillo ni matrícula).
                     </p>
                   </div>
                   <span className="shrink-0 rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold text-blue-800">

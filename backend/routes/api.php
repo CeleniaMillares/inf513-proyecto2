@@ -101,6 +101,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::middleware('permiso:operar_ventanilla')->group(function () {
         Route::post('/expedientes/confirmar', [ExpedienteController::class, 'confirmar']);
+        Route::post('/expedientes/{id}/rechazar', [ExpedienteController::class, 'rechazar']);
 
         Route::put('/expedientes/{id_expediente}/formulario', [FormularioController::class, 'actualizar']);
         Route::put('/documentos/{id}/recibido', [DocumentoController::class, 'marcarRecibido']);

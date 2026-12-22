@@ -10,6 +10,9 @@ export const buscarPorCi = (ci) =>
 export const confirmarExpediente = (data) =>
   api.post('/expedientes/confirmar', data).then((r) => r.data);
 
+export const rechazarExpediente = (idExpediente, motivo) =>
+  api.post(`/expedientes/${idExpediente}/rechazar`, { motivo }).then((r) => r.data);
+
 export const getPreregistrosVentanilla = (q = '', opciones = {}) => {
   const params = {};
   if (q) params.q = q;

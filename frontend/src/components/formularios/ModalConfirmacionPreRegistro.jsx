@@ -49,7 +49,7 @@ export default function ModalConfirmacionPreRegistro({
           </div>
           <div>
             <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-              C.I. / Pasaporte
+              Número de carnet de identidad
             </dt>
             <dd translate="no" className="notranslate mt-0.5 font-mono font-semibold text-slate-900">
               {ci || '—'}

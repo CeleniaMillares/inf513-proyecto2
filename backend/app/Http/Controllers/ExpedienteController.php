@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Events\ExpedienteEstadoCambiado;
+use App\Models\Alerta;
 use App\Models\Auditoria;
 use App\Models\Carrera;
 use App\Models\Expediente;
@@ -796,6 +797,77 @@ class ExpedienteController extends Controller
         $codigo = preg_replace('/[^A-Za-z0-9_-]/', '_', $expediente->codigo_expediente ?? $id);
 
         return $pdf->download("resumen-{$codigo}.pdf");
+    }
+
+    public function rechazar(Request $request, string $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'motivo' => ['required', 'string', 'min:5', 'max:500'],
+        ], [
+            'motivo.required' => 'El motivo del rechazo es obligatorio.',
+            'motivo.min' => 'El motivo del rechazo debe tener al menos 5 caracteres.',
+            'motivo.max' => 'El motivo del rechazo no puede superar los 500 caracteres.',
+        ]);
+
+        $usuario = $request->user();
+        $ip = $request->ip();
+        $motivoLimpio = trim($validated['motivo']);
+        $motivoDetalle = str_starts_with(mb_strtolower($motivoLimpio), 'rechazado en ventanilla')
+            ? $motivoLimpio
+            : "Rechazado en ventanilla: {$motivoLimpio}";
+
+        $expediente = DB::transaction(function () use ($id, $motivoDetalle, $usuario, $ip): Expediente {
+            $expediente = Expediente::with(['postulante', 'carrera', 'gestion', 'formulario'])
+                ->lockForUpdate()
+                ->findOrFail($id);
+
+            $expediente->verificarNoCerrado();
+
+            $estadoAnterior = $expediente->estado;
+            $expediente->update(['estado' => 'OBSERVADO']);
+
+            if ($expediente->formulario) {
+                $expediente->formulario->update([
+                    'estado' => 'OBSERVADO',
+                    'observacion' => $motivoDetalle,
+                ]);
+            }
+
+            Alerta::create([
+                'id_expediente' => $expediente->id_expediente,
+                'tipo' => 'FORMULARIO_OBSERVADO',
+                'mensaje' => $motivoDetalle,
+                'resuelta' => false,
+                'created_at' => now(),
+            ]);
+
+            event(new ExpedienteEstadoCambiado(
+                $expediente,
+                $estadoAnterior,
+                'OBSERVADO',
+                $usuario?->id_usuario,
+                $ip,
+                $motivoDetalle
+            ));
+
+            Auditoria::registrar(
+                'RECHAZAR_EXPEDIENTE',
+                'expedientes',
+                $expediente->id_expediente,
+                $motivoDetalle,
+                $usuario?->id_usuario
+            );
+
+            return $expediente;
+        });
+
+        $actualizado = $expediente->fresh(['postulante', 'carrera', 'gestion', 'formulario', 'ubicacion', 'documentos.requisito']);
+        $actualizado->setAttribute('estado_legible', EstadoExpediente::etiqueta($actualizado->estado));
+
+        return response()->json([
+            'mensaje' => 'Expediente observado (rechazado en ventanilla).',
+            'expediente' => $actualizado,
+        ]);
     }
 
     private function guardarFicha(Expediente $expediente, array $entrante, bool $forzarCarrera = false): Formulario

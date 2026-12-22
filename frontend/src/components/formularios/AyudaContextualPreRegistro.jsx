@@ -3,8 +3,8 @@ import { useId, useState } from 'react';
 export const PREGUNTAS_AYUDA_PREREGISTRO = [
   {
     id: 'ci',
-    pregunta: '¿Qué es el C.I.?',
-    respuesta: 'Cédula de Identidad. Ingresa el número sin extensiones ni puntos.',
+    pregunta: '¿Qué es el número de carnet de identidad?',
+    respuesta: 'Número de carnet de identidad. Ingresa el número sin extensiones ni puntos.',
     pasos: [3, 4],
   },
   {
@@ -32,7 +32,7 @@ export const PREGUNTAS_AYUDA_PREREGISTRO = [
     id: 'consulta',
     pregunta: '¿Cómo consulto mi trámite?',
     respuesta:
-      "Con tu C.I. y código de pre-registro en la sección 'Consulta Estado'.",
+      "Con tu número de carnet de identidad y código de pre-registro en la sección 'Consulta Estado'.",
     pasos: [1, 2, 3, 4, 5, 6, 7],
   },
 ];

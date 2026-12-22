@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import Home from '../pages/public/Home';
 import PreRegistro from '../pages/public/PreRegistro';
 import {
+  CLAVE_BORRADOR_AVISO_MOSTRADO,
   CLAVE_BORRADOR_PREREGISTRO,
   traducirErrorPreregistro,
 } from '../utils/preregistroUx';
@@ -256,9 +257,65 @@ describe('PreRegistro Fase 3 UX', () => {
     expect(screen.getByText('Completa tus datos.')).toBeInTheDocument();
     expect(screen.getByText('Sube tus documentos.')).toBeInTheDocument();
     expect(screen.getByText('Guarda tu código de pre-registro.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Iniciar pre-registro' })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: 'Iniciar pre-registro' })).toHaveAttribute(
       'href',
       '/preregistro'
     );
+  });
+
+  it('muestra el aviso de borrador una sola vez y bloquea la gestión auto-seleccionada', async () => {
+    localStorage.setItem(
+      CLAVE_BORRADOR_PREREGISTRO,
+      JSON.stringify({
+        paso: 2,
+        form: {
+          ci: '12345678',
+          nombres: 'ANA',
+          apellidos: 'PEREZ',
+          id_carrera: carreraDemo.id_carrera,
+          id_gestion: gestionDemo.id_gestion,
+        },
+        datosFormulario: {
+          forma_ingreso: 'CUP_PSA',
+          carrera: { codigo_carrera: '187', plan_carrera: '4', nombre_carrera: 'Ingeniería en Sistemas', lugar_provincia_estudiar: 'Camiri' },
+          datos_personales: { apellido_paterno: 'PEREZ', apellido_materno: '', nombres: 'ANA' },
+          seguro_salud: { tiene_seguro: 'NO' },
+          documento_identidad: { tipo_documento: 'NACIONAL', ci: '12345678' },
+          direccion_actual: { avenida: 'Av. Bolívar' },
+          unidad_educativa: {},
+        },
+      })
+    );
+
+    const { unmount } = render(
+      <MemoryRouter>
+        <PreRegistro />
+      </MemoryRouter>
+    );
+
+    expect(
+      await screen.findByText('Tienes un borrador guardado. ¿Deseas continuar donde lo dejaste?')
+    ).toBeInTheDocument();
+    expect(localStorage.getItem(CLAVE_BORRADOR_AVISO_MOSTRADO)).toBe('1');
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Continuar' }));
+    const inputGestion = await screen.findByLabelText(/Gestión académica/i);
+    expect(inputGestion.tagName).toBe('INPUT');
+    expect(inputGestion).toHaveAttribute('readonly');
+    expect(inputGestion).toHaveValue('1/2027 — Semestral');
+    unmount();
+
+    render(
+      <MemoryRouter>
+        <PreRegistro />
+      </MemoryRouter>
+    );
+    await waitFor(() => {
+      expect(mockGetCarreras).toHaveBeenCalledTimes(2);
+    });
+    expect(
+      screen.queryByText('Tienes un borrador guardado. ¿Deseas continuar donde lo dejaste?')
+    ).not.toBeInTheDocument();
   });
 });

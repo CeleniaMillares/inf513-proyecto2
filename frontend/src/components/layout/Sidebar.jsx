@@ -201,6 +201,9 @@ export default function Sidebar() {
   }, [abierto, cerrar]);
 
   const handleLogout = async () => {
+    if (!window.confirm('¿Estás seguro de que deseas cerrar sesión?')) {
+      return;
+    }
     await logout();
     navigate('/login', { replace: true });
   };
@@ -283,11 +286,11 @@ export default function Sidebar() {
             </NavLink>
           )}
 
-          {/* 2. Pre-Registro / Ventanilla */}
+          {/* 2. Ventanilla de Registro y Admisiones */}
           {hasPermiso('ver_ventanilla') && (
             <NavLink to="/admin/ventanilla" className={linkClass}>
               <Icono nombre="ventanilla" />
-              <span>Pre-Registro / Ventanilla</span>
+              <span>Ventanilla de Registro y Admisiones</span>
             </NavLink>
           )}
 
@@ -383,7 +386,7 @@ export default function Sidebar() {
         <button
           type="button"
           onClick={handleLogout}
-          className="mt-4 flex w-full items-center justify-center gap-2 rounded-md bg-slate-800 px-3 py-2 text-sm font-medium text-white transition hover:bg-slate-900"
+          className="mt-4 flex w-full items-center justify-center gap-2 rounded-md bg-red-600 px-3 py-2 text-sm font-medium text-white transition hover:bg-red-700"
         >
           <Icono nombre="logout" />
           Cerrar sesión

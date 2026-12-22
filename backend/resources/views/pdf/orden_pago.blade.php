@@ -294,7 +294,7 @@
 
     $postulante = $orden->expediente?->postulante;
     $carrera = $orden->expediente?->carrera;
-    $nombreCompleto = trim(($postulante?->apellidos ?? '').' '.($postulante?->nombres ?? ''));
+    $nombreCompleto = trim(($postulante?->nombres ?? '').' '.($postulante?->apellidos ?? ''));
     $codigoCarrera = trim((string) ($carrera?->codigo ?? ''));
     $planCarrera = trim((string) ($carrera?->plan ?? ''));
     $codigoPlan = $codigoCarrera !== ''
@@ -417,7 +417,7 @@
                     <th colspan="4" class="datos-banner">DATOS PERSONALES</th>
                 </tr>
                 <tr>
-                    <th style="width: 38%;">Apellido (s) Nombre (s)</th>
+                    <th style="width: 38%;">Nombre (s) y Apellido (s)</th>
                     <th class="centro" style="width: 22%;">N° DE REGISTRO</th>
                     <th class="centro" style="width: 18%;">COD. CARRERA</th>
                     <th class="centro" style="width: 22%;">MODALIDAD INGRESO</th>
@@ -443,8 +443,8 @@
                     <th colspan="3" class="datos-banner">DATOS PERSONALES</th>
                 </tr>
                 <tr>
-                    <th style="width: 50%;">Apellido (s) Nombre (s)</th>
-                    <th style="width: 26%;">Carnet Identidad</th>
+                    <th style="width: 50%;">Nombre (s) y Apellido (s)</th>
+                    <th style="width: 26%;">Número de carnet de identidad</th>
                     <th class="centro" style="width: 24%;">COD. CARRERA</th>
                 </tr>
             </thead>

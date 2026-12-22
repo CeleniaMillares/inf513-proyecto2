@@ -36,8 +36,8 @@
                 <td>{{ $nombre }}</td>
             </tr>
             <tr>
-                <th>C.I. (parcial)</th>
-                <td>{{ $ciParcial }}</td>
+                <th>Número de carnet de identidad</th>
+                <td>{{ $carnetIdentidad ?? (trim((string) ($expediente->postulante?->ci ?? '')) ?: '—') }}</td>
             </tr>
             <tr>
                 <th>Carrera</th>
@@ -45,7 +45,7 @@
             </tr>
             <tr>
                 <th>Gestión</th>
-                <td>{{ $expediente->gestion?->nombre ?? '—' }}</td>
+                <td>{{ $gestionEtiqueta ?? ($expediente->gestion?->nombre ?? '—') }}</td>
             </tr>
             <tr>
                 <th>Código de consulta</th>
