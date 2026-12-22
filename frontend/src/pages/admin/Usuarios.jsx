@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Sidebar from '../../components/layout/Sidebar';
 import BotonVolver from '../../components/layout/BotonVolver';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import { STORAGE_BASE_URL } from '../../services/api';
 import {
   actualizarUsuario,
@@ -63,28 +64,24 @@ function extraerLista(responseData, claves = []) {
 
 export default function Usuarios() {
   const { authLoading, token, isAuthenticated } = useAuth();
+  const toast = useToast();
   const [usuarios, setUsuarios] = useState([]);
   const [roles, setRoles] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [guardando, setGuardando] = useState(false);
   const [desactivando, setDesactivando] = useState('');
-  const [error, setError] = useState('');
-  const [errorDetalle, setErrorDetalle] = useState('');
-  const [mensaje, setMensaje] = useState('');
   const [modal, setModal] = useState({ open: false, usuario: null });
   const [form, setForm] = useState(formularioVacio);
   const [vista, setVista] = useState('usuarios');
 
   const cargarUsuarios = useCallback(async () => {
     setCargando(true);
-    setErrorDetalle('');
     if (!localStorage.getItem('token')) {
       const detalle = '[SIN_TOKEN] No hay token en localStorage. Inicie sesión nuevamente.';
       if (import.meta.env.DEV) {
         console.error('Error al cargar usuarios:', detalle);
       }
-      setError(detalle);
-      setErrorDetalle(detalle);
+      toast.error(detalle);
       setCargando(false);
       return;
     }
@@ -97,22 +94,19 @@ export default function Usuarios() {
       if (import.meta.env.DEV) {
         console.error('Error al cargar usuarios:', err.response?.status, err.message);
       }
-      setError(detalle);
-      setErrorDetalle(detalle);
+      toast.error(detalle);
     } finally {
       setCargando(false);
     }
-  }, []);
+  }, [toast]);
 
   const cargarRoles = useCallback(async () => {
-    setErrorDetalle('');
     if (!localStorage.getItem('token')) {
       const detalle = '[SIN_TOKEN] No hay token en localStorage. Inicie sesión nuevamente.';
       if (import.meta.env.DEV) {
         console.error('Error al cargar roles:', detalle);
       }
-      setError(detalle);
-      setErrorDetalle(detalle);
+      toast.error(detalle);
       return;
     }
     try {
@@ -124,10 +118,9 @@ export default function Usuarios() {
       if (import.meta.env.DEV) {
         console.error('Error al cargar roles:', err.response?.status, err.message);
       }
-      setError(detalle);
-      setErrorDetalle(detalle);
+      toast.error(detalle);
     }
-  }, []);
+  }, [toast]);
 
   useEffect(() => {
     if (authLoading || !isAuthenticated() || !Boolean(token || localStorage.getItem('token'))) {
@@ -153,8 +146,6 @@ export default function Usuarios() {
     const rolInicial = roles[0]?.id_rol ?? '';
     setForm({ ...formularioVacio, id_rol: rolInicial });
     setModal({ open: true, usuario: null });
-    setError('');
-    setMensaje('');
   };
 
   const abrirEdicion = (usuario) => {
@@ -172,8 +163,6 @@ export default function Usuarios() {
       activo: usuario.activo !== false,
     });
     setModal({ open: true, usuario });
-    setError('');
-    setMensaje('');
   };
 
   const cerrarModal = () => {
@@ -190,7 +179,7 @@ export default function Usuarios() {
 
     const correo = form.email.trim();
     if (!correo.toLowerCase().endsWith('@gmail.com')) {
-      setError('Por favor, ingrese un correo de Gmail (@gmail.com)');
+      toast.error('Por favor, ingrese un correo de Gmail (@gmail.com)');
       return;
     }
 
@@ -218,15 +207,13 @@ export default function Usuarios() {
     }
 
     setGuardando(true);
-    setError('');
-    setMensaje('');
 
     try {
       const respuesta = esNuevo
         ? await crearUsuario(payload)
         : await actualizarUsuario(modal.usuario.id_usuario, payload);
       cerrarModal();
-      setMensaje(respuesta.mensaje ?? 'Usuario guardado correctamente.');
+      toast.success(respuesta.mensaje ?? 'Usuario guardado correctamente.');
       await cargarUsuarios();
     } catch (err) {
       if (import.meta.env.DEV) {
@@ -235,7 +222,7 @@ export default function Usuarios() {
           message: err.message,
         });
       }
-      setError(mensajeBackend(err, 'No se pudo guardar el usuario.'));
+      toast.error(mensajeBackend(err, 'No se pudo guardar el usuario.'));
     } finally {
       setGuardando(false);
     }
@@ -245,12 +232,10 @@ export default function Usuarios() {
     if (!window.confirm(`¿Desea desactivar al usuario ${usuario.nombres} ${usuario.apellidos}?`)) return;
 
     setDesactivando(usuario.id_usuario);
-    setError('');
-    setMensaje('');
 
     try {
       const respuesta = await desactivarUsuario(usuario.id_usuario);
-      setMensaje(respuesta.mensaje ?? 'Usuario desactivado correctamente.');
+      toast.success(respuesta.mensaje ?? 'Usuario desactivado correctamente.');
       await cargarUsuarios();
     } catch (err) {
       if (import.meta.env.DEV) {
@@ -259,15 +244,13 @@ export default function Usuarios() {
           message: err.message,
         });
       }
-      setError(mensajeBackend(err, 'No se pudo desactivar el usuario.'));
+      toast.error(mensajeBackend(err, 'No se pudo desactivar el usuario.'));
     } finally {
       setDesactivando('');
     }
   };
 
   const abrirGestionRoles = () => {
-    setError('');
-    setMensaje('');
     setVista('roles');
   };
 
@@ -282,8 +265,6 @@ export default function Usuarios() {
               {vista !== 'usuarios' && (
                 <BotonVolver
                   onClick={() => {
-                    setError('');
-                    setMensaje('');
                     setVista('usuarios');
                   }}
                 />
@@ -297,9 +278,6 @@ export default function Usuarios() {
                 ? 'Administre usuarios, roles asignados y estado de acceso al sistema.'
                 : 'Los 4 roles institucionales son fijos (solo lectura). Consulte aquí sus permisos asignados.'}
             </p>
-            {errorDetalle && (
-              <p className="mt-2 text-sm font-medium text-red-600">{errorDetalle}</p>
-            )}
           </div>
           {vista === 'usuarios' && (
             <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
@@ -320,14 +298,6 @@ export default function Usuarios() {
             </div>
           )}
         </div>
-
-        {error && (
-          <div className="rounded-xl bg-red-100 p-4 text-sm text-red-700">{error}</div>
-        )}
-
-        {mensaje && (
-          <div className="rounded-xl bg-green-100 p-4 text-sm text-green-700">{mensaje}</div>
-        )}
 
         {vista === 'roles' && (
           <section className="space-y-4">
@@ -590,12 +560,6 @@ export default function Usuarios() {
                 ✕
               </button>
             </div>
-
-            {error && (
-              <div className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-                {error}
-              </div>
-            )}
 
             <form onSubmit={guardar} className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
               <label className="text-sm">

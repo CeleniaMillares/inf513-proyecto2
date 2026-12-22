@@ -2,6 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import Sidebar from '../../components/layout/Sidebar';
 import BotonVolver from '../../components/layout/BotonVolver';
+import Breadcrumbs from '../../components/layout/Breadcrumbs';
+import EstadoBadge from '../../components/ui/EstadoBadge';
+import { TooltipAyudaInline } from '../../components/formularios/AyudaContextualPreRegistro';
 import { useAuth } from '../../context/AuthContext';
 import { abrirArchivoAutenticado } from '../../services/api';
 import { getExpediente, getExpedientes } from '../../services/expedienteService';
@@ -463,6 +466,16 @@ export default function Seguimiento() {
 
           {expediente && (
             <div className="mt-4 rounded-lg border border-slate-200 p-4 text-sm">
+              <Breadcrumbs
+                className="mb-2"
+                items={[
+                  { label: 'Seguimiento y Cierre', onClick: handleVolver },
+                  {
+                    label: expediente.codigo_expediente ?? expediente.codigo_preregistro ?? 'Expediente',
+                    noTranslate: true,
+                  },
+                ]}
+              />
               <div className="mb-2 flex flex-wrap items-center gap-2.5">
                 <BotonVolver onClick={handleVolver} />
                 <p translate="no" className="notranslate font-semibold text-slate-800">
@@ -603,9 +616,11 @@ export default function Seguimiento() {
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-base font-semibold text-slate-800">Atención Rápida · Expedientes</h2>
                 {filtroActivo && (
-                  <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${classEstadoBadge(filtroActivo)}`}>
-                    Filtro: {estadoLegible(filtroActivo)}
-                  </span>
+                  <EstadoBadge
+                    estado={filtroActivo}
+                    label={`Filtro: ${estadoLegible(filtroActivo)}`}
+                    size="md"
+                  />
                 )}
               </div>
               <p className="text-xs text-slate-500">
@@ -685,9 +700,10 @@ export default function Seguimiento() {
                       <span translate="no" className="notranslate font-mono text-xs font-bold text-slate-800">
                         {item.codigo_expediente || item.codigo_preregistro || '—'}
                       </span>
-                      <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${classEstadoBadge(item.estado)}`}>
-                        {item.estado_legible || estadoLegible(item.estado)}
-                      </span>
+                      <EstadoBadge
+                        estado={item.estado}
+                        label={item.estado_legible || estadoLegible(item.estado)}
+                      />
                     </div>
                     <p className="mt-1.5 font-medium text-slate-900">{item.nombre_completo}</p>
                     <p className="mt-0.5 text-xs text-slate-600">{item.carrera?.etiqueta || 'Sin carrera'}</p>
@@ -730,9 +746,11 @@ export default function Seguimiento() {
                         </td>
                         <td className="px-4 py-3 text-slate-700">{item.carrera?.etiqueta || 'Sin carrera'}</td>
                         <td className="whitespace-nowrap px-4 py-3">
-                          <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${classEstadoBadge(item.estado)}`}>
-                            {item.estado_legible || estadoLegible(item.estado)}
-                          </span>
+                          <EstadoBadge
+                            estado={item.estado}
+                            label={item.estado_legible || estadoLegible(item.estado)}
+                            size="md"
+                          />
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 text-right">
                           <button
@@ -786,6 +804,13 @@ export default function Seguimiento() {
 
         {expediente && !cargando && seguimiento && (
           <>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg font-semibold text-slate-800">Semáforo de cierre</h2>
+              <TooltipAyudaInline
+                pregunta="¿Qué exige el cierre?"
+                respuesta="Se requieren las 6 condiciones en verde: formulario aprobado, documentos obligatorios validados, sin observados, pagos validados, ubicación en archivo y sin alertas."
+              />
+            </div>
             <section className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
               {tarjetas.map((tarjeta) => {
                 const cumple = seguimiento[tarjeta.clave] === true;

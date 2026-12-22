@@ -16,6 +16,7 @@ import {
 } from 'recharts';
 import Sidebar from '../../components/layout/Sidebar';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import {
   exportarExpedientesExcel,
   exportarReporteExcel,
@@ -245,9 +246,8 @@ export default function Reportes() {
   const [filtrosAplicados, setFiltrosAplicados] = useState(FILTROS_VACIOS);
   const [exportFiltros, setExportFiltros] = useState(EXPORT_FILTROS_VACIOS);
   const [cargando, setCargando] = useState(true);
-  const [error, setError] = useState('');
   const [exportando, setExportando] = useState('');
-  const [mensajeExportacion, setMensajeExportacion] = useState('');
+  const toast = useToast();
 
   useEffect(() => {
     if (authLoading) {
@@ -271,7 +271,6 @@ export default function Reportes() {
       if (solicitudes.length === 0) {
         if (activo) {
           setDatos({});
-          setError('');
         }
         return;
       }
@@ -302,7 +301,9 @@ export default function Reportes() {
 
       if (activo) {
         setDatos(cargados);
-        setError(errores.join(' | '));
+        if (errores.length > 0) {
+          toast.error(errores.join(' | '));
+        }
       }
     };
 
@@ -311,7 +312,7 @@ export default function Reportes() {
         if (import.meta.env.DEV) {
           console.error('[Reportes] Error inesperado al cargar', err?.response?.status ?? err?.message);
         }
-        if (activo) setError(mensajeError(err, 'No se pudieron cargar los reportes.'));
+        if (activo) toast.error(mensajeError(err, 'No se pudieron cargar los reportes.'));
       })
       .finally(() => {
         if (activo) setCargando(false);
@@ -320,7 +321,7 @@ export default function Reportes() {
     return () => {
       activo = false;
     };
-  }, [authLoading, puedeOperativos, puedeFinancieros, puedeAccesos, filtrosAplicados]);
+  }, [authLoading, puedeOperativos, puedeFinancieros, puedeAccesos, filtrosAplicados, toast]);
 
   useEffect(() => {
     if (!puedeOperativos && !puedeFinancieros) {
@@ -358,16 +359,14 @@ export default function Reportes() {
   const handleExportar = async (tipo, formato) => {
     const clave = `${tipo}-${formato}`;
     setExportando(clave);
-    setMensajeExportacion('');
-    setError('');
 
     try {
       const params = paramsLimpios(filtrosAplicados);
       if (formato === 'excel') await exportarReporteExcel(tipo, params);
       else await exportarReportePdf(tipo, params);
-      setMensajeExportacion(`Reporte ${tipo} ${formato.toUpperCase()} descargado correctamente.`);
+      toast.success(`Reporte ${tipo} ${formato.toUpperCase()} descargado correctamente.`);
     } catch (err) {
-      setError(mensajeError(err, `No se pudo exportar el reporte ${tipo} en ${formato.toUpperCase()}.`));
+      toast.error(mensajeError(err, `No se pudo exportar el reporte ${tipo} en ${formato.toUpperCase()}.`));
     } finally {
       setExportando('');
     }
@@ -380,19 +379,17 @@ export default function Reportes() {
       exportFiltros.fecha_hasta &&
       exportFiltros.fecha_desde > exportFiltros.fecha_hasta
     ) {
-      setError('La fecha desde no puede ser posterior a la fecha hasta.');
+      toast.error('La fecha desde no puede ser posterior a la fecha hasta.');
       return;
     }
 
     setExportando('expedientes-completo');
-    setMensajeExportacion('');
-    setError('');
     try {
       const gestionObj = gestiones.find((g) => g.id_gestion === exportFiltros.gestion_id);
       const nombreArchivo = await exportarExpedientesExcel(exportFiltros, gestionObj?.nombre ?? '');
-      setMensajeExportacion(`Base de datos de expedientes descargada (${nombreArchivo}).`);
+      toast.success(`Base de datos de expedientes descargada (${nombreArchivo}).`);
     } catch (err) {
-      setError(mensajeError(err, 'No se pudo exportar la base de datos de expedientes a Excel.'));
+      toast.error(mensajeError(err, 'No se pudo exportar la base de datos de expedientes a Excel.'));
     } finally {
       setExportando('');
     }
@@ -401,17 +398,15 @@ export default function Reportes() {
   const handleAplicarFiltros = (evento) => {
     evento.preventDefault();
     if (filtros.fecha_inicio && filtros.fecha_fin && filtros.fecha_inicio > filtros.fecha_fin) {
-      setError('La fecha de inicio no puede ser posterior a la fecha de fin.');
+      toast.error('La fecha de inicio no puede ser posterior a la fecha de fin.');
       return;
     }
-    setError('');
     setFiltrosAplicados({ ...filtros });
   };
 
   const handleLimpiarFiltros = () => {
     setFiltros(FILTROS_VACIOS);
     setFiltrosAplicados(FILTROS_VACIOS);
-    setError('');
   };
 
   const estados = aArreglo(datos?.operativos?.expedientes_por_estado);
@@ -600,12 +595,6 @@ export default function Reportes() {
           </div>
         </form>
 
-        {mensajeExportacion && (
-          <div className="rounded-xl bg-green-100 p-4 text-sm text-green-700">
-            {mensajeExportacion}
-          </div>
-        )}
-
         {puedeOperativos && (
           <section className="rounded-xl border border-emerald-200 bg-white p-4 shadow-sm sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
@@ -725,12 +714,6 @@ export default function Reportes() {
 
         {cargando && (
           <div className="rounded-xl bg-white p-6 text-sm text-slate-500">Cargando reportes…</div>
-        )}
-
-        {error && (
-          <div className="rounded-xl border border-red-200 bg-red-50 p-6 text-sm text-red-700">
-            {error}
-          </div>
         )}
 
         {datos && !cargando && Object.keys(datos).length > 0 && (

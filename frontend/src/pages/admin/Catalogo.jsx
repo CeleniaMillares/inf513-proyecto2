@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Sidebar from '../../components/layout/Sidebar';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 
 import {
   getCarrerasAdmin, crearCarrera, actualizarCarrera, desactivarCarrera,
@@ -65,10 +66,9 @@ export default function Catalogo() {
   const [guardando, setGuardando] = useState(false);
   const [vigenteCalendario, setVigenteCalendario] = useState(null);
   const [sincronizandoVigente, setSincronizandoVigente] = useState(false);
-  const [error, setError] = useState('');
-  const [mensaje, setMensaje] = useState('');
   const [modal, setModal] = useState({ open: false, item: null });
   const [form, setForm] = useState({});
+  const toast = useToast();
 
   const construirMapaAsignacion = useCallback((listaAsignados) => {
     const mapa = {};
@@ -95,17 +95,16 @@ export default function Catalogo() {
         const res = await getRequisitosCarreraAdmin(idCarrera);
         setAsignacionCarrera(construirMapaAsignacion(res?.requisitos));
       } catch (e) {
-        setError(mensajeBackend(e, 'No se pudieron cargar los requisitos de la carrera seleccionada.'));
+        toast.error(mensajeBackend(e, 'No se pudieron cargar los requisitos de la carrera seleccionada.'));
       } finally {
         setCargandoAsignacion(false);
       }
     },
-    [construirMapaAsignacion]
+    [construirMapaAsignacion, toast]
   );
 
   const load = useCallback(async () => {
     setLoading(true);
-    setError('');
     try {
       if (tab === 'Carreras') {
         const listaCarreras = await getCarrerasAdmin();
@@ -145,11 +144,11 @@ export default function Catalogo() {
       if (import.meta.env.DEV) {
         console.error('[Catalogo] Error al cargar', { tab, status: e.response?.status });
       }
-      setError(mensajeBackend(e, 'Error al cargar el catálogo.'));
+      toast.error(mensajeBackend(e, 'Error al cargar el catálogo.'));
     } finally {
       setLoading(false);
     }
-  }, [tab, carreraSeleccionadaId, construirMapaAsignacion]);
+  }, [tab, carreraSeleccionadaId, construirMapaAsignacion, toast]);
 
   useEffect(() => {
     load();
@@ -158,8 +157,6 @@ export default function Catalogo() {
   const requisitosActivos = requisitosCatalogo.filter((req) => req.activo !== false);
 
   const openNew = () => {
-    setError('');
-    setMensaje('');
     setForm(
       tab === 'Carreras'
         ? { nombre: '', codigo: '', plan: '', tipo: carreraTipo, descripcion: '', activo: true }
@@ -171,8 +168,6 @@ export default function Catalogo() {
   };
 
   const openEdit = (item) => {
-    setError('');
-    setMensaje('');
     if (tab === 'Carreras') {
       setForm({ ...item, plan: item.plan ?? '', tipo: item.tipo || 'SEMESTRAL' });
     } else if (tab === 'Periodos Académicos') {
@@ -190,14 +185,11 @@ export default function Catalogo() {
   };
 
   const close = () => {
-    setError('');
     setModal({ open: false, item: null });
   };
 
   const cambiarCarreraAsignacion = (idCarrera) => {
     setCarreraSeleccionadaId(idCarrera);
-    setError('');
-    setMensaje('');
     void cargarRequisitosDeCarrera(idCarrera);
   };
 
@@ -236,8 +228,6 @@ export default function Catalogo() {
 
   const guardarAsignacionCarrera = async () => {
     if (!carreraSeleccionadaId) return;
-    setError('');
-    setMensaje('');
     setGuardandoAsignacion(true);
 
     try {
@@ -256,11 +246,11 @@ export default function Catalogo() {
 
       const res = await sincronizarRequisitosCarrera(carreraSeleccionadaId, listaParaEnviar);
       setAsignacionCarrera(construirMapaAsignacion(res?.requisitos));
-      setMensaje(res?.mensaje || 'Requisitos de la carrera actualizados correctamente.');
+      toast.success(res?.mensaje || 'Requisitos de la carrera actualizados correctamente.');
       const listaCarreras = await getCarrerasAdmin();
       setCarrerasCatalogo(listaCarreras);
     } catch (e) {
-      setError(mensajeBackend(e, 'No se pudieron guardar los requisitos de la carrera.'));
+      toast.error(mensajeBackend(e, 'No se pudieron guardar los requisitos de la carrera.'));
     } finally {
       setGuardandoAsignacion(false);
     }
@@ -268,8 +258,6 @@ export default function Catalogo() {
 
   const save = async (e) => {
     e.preventDefault();
-    setError('');
-    setMensaje('');
 
     const id = modal.item && (modal.item.id_carrera || modal.item.id_gestion || modal.item.id_requisito);
     let payload = form;
@@ -298,10 +286,10 @@ export default function Catalogo() {
       else if (tab === 'Periodos Académicos') respuesta = modal.item ? await actualizarGestion(id, payload) : await crearGestion(payload);
       else respuesta = modal.item ? await actualizarRequisito(id, payload) : await crearRequisito(payload);
       close();
-      setMensaje(respuesta?.mensaje || 'Registro guardado correctamente.');
+      toast.success(respuesta?.mensaje || 'Registro guardado correctamente.');
       await load();
     } catch (e) {
-      setError(mensajeBackend(e, 'Error al guardar.'));
+      toast.error(mensajeBackend(e, 'Error al guardar.'));
     } finally {
       setGuardando(false);
     }
@@ -314,22 +302,21 @@ export default function Catalogo() {
       if (tab === 'Carreras') await desactivarCarrera(id);
       else if (tab === 'Periodos Académicos') await desactivarGestion(id);
       else await desactivarRequisito(id);
+      toast.success('Registro desactivado correctamente.');
       load();
     } catch (e) {
-      setError(mensajeBackend(e, 'Error al desactivar.'));
+      toast.error(mensajeBackend(e, 'Error al desactivar.'));
     }
   };
 
   const handleSincronizarVigente = async () => {
-    setError('');
-    setMensaje('');
     setSincronizandoVigente(true);
     try {
       const res = await sincronizarVigente();
-      setMensaje(res?.mensaje || 'Sincronización de gestión vigente completada.');
+      toast.success(res?.mensaje || 'Sincronización de gestión vigente completada.');
       await load();
     } catch (e) {
-      setError(mensajeBackend(e, 'No se pudo sincronizar la gestión vigente.'));
+      toast.error(mensajeBackend(e, 'No se pudo sincronizar la gestión vigente.'));
     } finally {
       setSincronizandoVigente(false);
     }
@@ -370,8 +357,6 @@ export default function Catalogo() {
               <button
                 key={t}
                 onClick={() => {
-                  setError('');
-                  setMensaje('');
                   setTab(t);
                 }}
                 className={`min-h-11 shrink-0 whitespace-nowrap px-4 py-2 -mb-px ${tab === t ? 'border-b-2 border-blue-600 text-blue-600 font-medium' : 'text-slate-600'}`}
@@ -438,17 +423,6 @@ export default function Catalogo() {
                   {sincronizandoVigente ? 'Sincronizando…' : 'Sincronizar gestión vigente'}
                 </button>
               )}
-            </div>
-          )}
-
-          {!modal.open && error && (
-            <div className="mb-4 text-sm text-red-700 bg-red-50 border border-red-200 p-3 rounded">
-              {error}
-            </div>
-          )}
-          {mensaje && (
-            <div className="mb-4 text-sm text-green-700 bg-green-50 border border-green-200 p-3 rounded">
-              {mensaje}
             </div>
           )}
 
@@ -942,12 +916,6 @@ export default function Catalogo() {
           onClose={close}
         >
           <form onSubmit={save} className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            {error && (
-              <div className="rounded border border-red-200 bg-red-50 p-3 text-sm text-red-700 md:col-span-2">
-                {error}
-              </div>
-            )}
-
             <div className={tab === 'Carreras' || tab === 'Requisitos por Carrera' ? 'md:col-span-2' : ''}>
               <label className="block text-sm mb-1">
                 {tab === 'Periodos Académicos'

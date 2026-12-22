@@ -17,6 +17,8 @@ import {
   TooltipAyudaInline,
 } from '../../components/formularios/AyudaContextualPreRegistro';
 import ModalConfirmacionPreRegistro from '../../components/formularios/ModalConfirmacionPreRegistro';
+import Boton from '../../components/ui/Boton';
+import { useToast } from '../../context/ToastContext';
 import {
   registrarPreregistro,
   urlComprobantePublico,
@@ -123,8 +125,8 @@ export default function PreRegistro() {
     'Todos los requisitos físicos deben entregarse dentro de un folder amarillo en Ventanilla de la FICH.'
   );
   const [cargandoRequisitos, setCargandoRequisitos] = useState(false);
-  const [error, setError] = useState('');
   const [necesitaRecarga, setNecesitaRecarga] = useState(false);
+  const toast = useToast();
   const [cargandoCatalogo, setCargandoCatalogo] = useState(true);
   const [cargando, setCargando] = useState(false);
   const [optimizando, setOptimizando] = useState('');
@@ -189,7 +191,7 @@ export default function PreRegistro() {
             errorCarga,
             'No se pudieron cargar los catálogos académicos.'
           );
-          setError(traducido.mensaje);
+          toast.error(traducido.mensaje);
           if (traducido.datosObsoletos) {
             limpiarBorradorPreregistro();
             setNecesitaRecarga(true);
@@ -203,7 +205,7 @@ export default function PreRegistro() {
     return () => {
       activo = false;
     };
-  }, [carreraSeleccionada]);
+  }, [carreraSeleccionada, toast]);
 
   useEffect(() => {
     if (!form.id_carrera) {
@@ -392,22 +394,19 @@ export default function PreRegistro() {
     if (borradorPendiente) setBorradorPendiente(null);
     const mensaje = validarSeccion(paso);
     if (mensaje) {
-      setError(mensaje);
+      toast.error(mensaje);
       return;
     }
-    setError('');
     setPaso((actual) => Math.min(7, actual + 1));
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const anterior = () => {
-    setError('');
     setPaso((actual) => Math.max(1, actual - 1));
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const seleccionarArchivo = async (requisito, archivo) => {
-    setError('');
     if (!archivo) {
       setArchivos((actuales) => ({ ...actuales, [requisito.id_requisito]: null }));
       setErroresArchivos((actuales) => {
@@ -431,7 +430,7 @@ export default function PreRegistro() {
       const motivo = errorArchivoOptimizar.message || 'No se pudo preparar el archivo seleccionado.';
       setArchivos((actuales) => ({ ...actuales, [requisito.id_requisito]: null }));
       setErroresArchivos((actuales) => ({ ...actuales, [requisito.id_requisito]: motivo }));
-      setError(motivo);
+      toast.error(motivo);
     } finally {
       setOptimizando('');
     }
@@ -505,13 +504,11 @@ export default function PreRegistro() {
     }
     setPaso(Math.min(Math.max(Number(pasoGuardado) || 1, 1), 7));
     setBorradorPendiente(null);
-    setError('');
   };
 
   const empezarDeNuevo = () => {
     limpiarBorradorPreregistro();
     setBorradorPendiente(null);
-    setError('');
   };
 
   const documentosAdjuntosResumen = useMemo(
@@ -528,30 +525,28 @@ export default function PreRegistro() {
   );
 
   const abrirConfirmacionEnvio = () => {
-    setError('');
     setNecesitaRecarga(false);
     if (requisitosObligatoriosFaltantes.length > 0) {
-      setError(`Adjunte los requisitos obligatorios: ${requisitosObligatoriosFaltantes.join(', ')}.`);
+      toast.error(`Adjunte los requisitos obligatorios: ${requisitosObligatoriosFaltantes.join(', ')}.`);
       return;
     }
     if (optimizando) {
-      setError('Espere a que termine la optimización del archivo.');
+      toast.error('Espere a que termine la optimización del archivo.');
       return;
     }
     setMostrarConfirmacion(true);
   };
 
   const enviar = async () => {
-    setError('');
     setNecesitaRecarga(false);
     if (requisitosObligatoriosFaltantes.length > 0) {
       setMostrarConfirmacion(false);
-      setError(`Adjunte los requisitos obligatorios: ${requisitosObligatoriosFaltantes.join(', ')}.`);
+      toast.error(`Adjunte los requisitos obligatorios: ${requisitosObligatoriosFaltantes.join(', ')}.`);
       return;
     }
     if (optimizando) {
       setMostrarConfirmacion(false);
-      setError('Espere a que termine la optimización del archivo.');
+      toast.error('Espere a que termine la optimización del archivo.');
       return;
     }
 
@@ -622,7 +617,7 @@ export default function PreRegistro() {
         setBorradorPendiente(null);
         setNecesitaRecarga(true);
       }
-      setError(traducido.mensaje);
+      toast.error(traducido.mensaje);
     } finally {
       setCargando(false);
     }
@@ -752,7 +747,6 @@ export default function PreRegistro() {
           <StepperPreRegistro
             pasoActual={paso}
             onIrAPaso={(numero) => {
-              setError('');
               setPaso(numero);
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
@@ -786,18 +780,16 @@ export default function PreRegistro() {
             </div>
           )}
 
-          {error && (
+          {necesitaRecarga && (
             <div role="alert" className="mb-4 flex flex-col gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700 sm:flex-row sm:items-center sm:justify-between">
-              <span>{error}</span>
-              {necesitaRecarga && (
-                <button
-                  type="button"
-                  onClick={() => window.location.reload()}
-                  className="min-h-9 shrink-0 rounded-md bg-red-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-800"
-                >
-                  Recargar página
-                </button>
-              )}
+              <span>La información académica fue actualizada. Recarga esta página para continuar.</span>
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="min-h-9 shrink-0 rounded-md bg-red-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-800"
+              >
+                Recargar página
+              </button>
             </div>
           )}
 
@@ -825,6 +817,7 @@ export default function PreRegistro() {
                   idCarrera={form.id_carrera}
                   onCareerChange={cambiarCarrera}
                   carreraPreseleccionada={carreraPreseleccionada}
+                  modoPublico={true}
                   extraSeccion2={(
                     <div className="space-y-3 md:col-span-2 lg:col-span-3">
                       <div className="block text-sm">
@@ -1042,8 +1035,9 @@ export default function PreRegistro() {
 
               <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
                 {paso === 1 ? (
-                  <button
-                    type="button"
+                  <Boton
+                    variant="secundario"
+                    size="md"
                     onClick={() => {
                       if (tieneDatosSinEnviar) {
                         setMostrarModalSalir(true);
@@ -1051,37 +1045,36 @@ export default function PreRegistro() {
                         navigate('/');
                       }
                     }}
-                    className="inline-flex min-h-11 items-center justify-center rounded-md border border-slate-500 bg-white px-4 py-2 text-center text-sm font-semibold text-slate-900 hover:bg-slate-100"
                   >
                     Volver
-                  </button>
+                  </Boton>
                 ) : (
-                  <button
-                    type="button"
+                  <Boton
+                    variant="secundario"
+                    size="md"
                     onClick={anterior}
-                    className="inline-flex min-h-11 items-center justify-center rounded-md border border-slate-500 bg-white px-4 py-2 text-sm font-semibold text-slate-900 hover:bg-slate-100"
                   >
                     Anterior
-                  </button>
+                  </Boton>
                 )}
                 {paso < 7 ? (
-                  <button
-                    type="button"
+                  <Boton
+                    variant="primario"
+                    size="md"
                     onClick={siguiente}
                     disabled={cargando}
-                    className="inline-flex min-h-11 items-center justify-center rounded-md bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
                   >
                     Siguiente
-                  </button>
+                  </Boton>
                 ) : (
-                  <button
-                    type="button"
+                  <Boton
+                    variant="exito"
+                    size="md"
                     onClick={abrirConfirmacionEnvio}
-                    className="inline-flex min-h-11 items-center justify-center rounded-md bg-green-700 px-5 py-2 text-sm font-semibold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:bg-slate-500 disabled:text-white"
                     disabled={cargando || Boolean(optimizando) || requisitosObligatoriosFaltantes.length > 0}
                   >
                     {cargando ? 'Registrando…' : 'Finalizar y Registrar Pre-Registro'}
-                  </button>
+                  </Boton>
                 )}
               </div>
 

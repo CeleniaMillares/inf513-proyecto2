@@ -5,6 +5,7 @@ import Footer from './Footer';
 import ThemeSwitcher from './ThemeSwitcher';
 import { SidebarProvider, useSidebar } from './Sidebar';
 import LogoInstitucional from './LogoInstitucional';
+import ToastContainer from '../ui/ToastContainer';
 
 function EncabezadoAdmin() {
   const { abierto, abrir } = useSidebar();
@@ -29,7 +30,7 @@ function EncabezadoAdmin() {
           to="/"
           className="-m-1 flex min-w-0 items-center gap-2 rounded-lg p-1 transition hover:bg-slate-100 dark:hover:bg-slate-800"
         >
-          <LogoInstitucional className="h-9 w-9 shrink-0" class="bg-red-500" />
+          <LogoInstitucional className="h-9 w-9 shrink-0" />
           <div className="min-w-0 leading-tight">
             <p className="truncate text-sm font-bold text-slate-900 dark:text-white">FICH · UAGRM</p>
             <p className="truncate text-xs text-slate-600 dark:text-slate-300">Admisión y Registro</p>
@@ -64,6 +65,7 @@ export default function AdminLayout() {
 
         <Footer />
       </div>
+      <ToastContainer />
     </SidebarProvider>
   );
 }

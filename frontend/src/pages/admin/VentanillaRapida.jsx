@@ -2,6 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import Sidebar from '../../components/layout/Sidebar';
 import BotonVolver from '../../components/layout/BotonVolver';
+import Breadcrumbs from '../../components/layout/Breadcrumbs';
+import EstadoBadge from '../../components/ui/EstadoBadge';
+import Boton from '../../components/ui/Boton';
 import FichaPostulanteForm, { crearFichaInicial } from '../../components/formularios/FichaPostulanteForm';
 import SelectorArchivoDoble from '../../components/formularios/SelectorArchivoDoble';
 import { abrirArchivoAutenticado } from '../../services/api';
@@ -15,6 +18,7 @@ import {
 } from '../../services/expedienteService';
 import { getRequisitosPorCarrera } from '../../services/catalogoService';
 import { urlComprobantePublico } from '../../services/preregistroService';
+import { useToast } from '../../context/ToastContext';
 import { prepararArchivoSubida } from '../../utils/archivoSubida';
 import {
   esGestionVigente,
@@ -349,8 +353,8 @@ export default function VentanillaRapida() {
   const [expediente, setExpediente] = useState(null);
   const [fichaActual, setFichaActual] = useState(() => crearFichaInicial());
   const [tabExpediente, setTabExpediente] = useState(1);
-  const [error, setError] = useState('');
   const [mensaje, setMensaje] = useState('');
+  const toast = useToast();
   const [confirmado, setConfirmado] = useState(false);
   const [cargando, setCargando] = useState(false);
   const [confirmando, setConfirmando] = useState(false);
@@ -384,6 +388,7 @@ export default function VentanillaRapida() {
   const [motivoRechazo, setMotivoRechazo] = useState('');
   const [rechazando, setRechazando] = useState(false);
   const [errorRechazo, setErrorRechazo] = useState('');
+  const [codigoCopiado, setCodigoCopiado] = useState(false);
 
   const camposBloqueadosExpediente = useMemo(
     () => obtenerCamposBloqueados(expediente),
@@ -496,7 +501,6 @@ export default function VentanillaRapida() {
     const clave = item?.codigo_expediente || item?.codigo_preregistro || item?.ci;
     if (!clave) return;
 
-    setError('');
     setMensaje('');
     setConfirmado(false);
     setNoEncontrado(false);
@@ -517,12 +521,12 @@ export default function VentanillaRapida() {
       if (err?.response?.status === 404) {
         setNoEncontrado(true);
       }
-      setError(extraerErrorBackend(err, 'No se pudo cargar el expediente seleccionado.'));
+      toast.error(extraerErrorBackend(err, 'No se pudo cargar el expediente seleccionado.'));
     } finally {
       setAtendiendoId('');
       setCargando(false);
     }
-  }, [inicializarArchivoDesdeExpediente]);
+  }, [inicializarArchivoDesdeExpediente, toast]);
 
   useEffect(() => {
     void cargarRecientes(false);
@@ -557,9 +561,9 @@ export default function VentanillaRapida() {
         if (!activo) return;
         if (err?.response?.status === 404) {
           setNoEncontrado(true);
-          setError('No se encontró ningún pre-registro con ese dato.');
+          toast.error('No se encontró ningún pre-registro con ese dato.');
         } else {
-          setError(extraerErrorBackend(err, 'No se pudo buscar el expediente.'));
+          toast.error(extraerErrorBackend(err, 'No se pudo buscar el expediente.'));
         }
       })
       .finally(() => {
@@ -569,11 +573,10 @@ export default function VentanillaRapida() {
     return () => {
       activo = false;
     };
-  }, [ciParam, inicializarArchivoDesdeExpediente]);
+  }, [ciParam, inicializarArchivoDesdeExpediente, toast]);
 
   const limpiarBusqueda = () => {
     setCi('');
-    setError('');
     setMensaje('');
     setConfirmado(false);
     setNoEncontrado(false);
@@ -608,7 +611,6 @@ export default function VentanillaRapida() {
     setExpediente(null);
     setConfirmado(false);
     setNoEncontrado(false);
-    setError('');
     setMensaje('');
     setTabExpediente(1);
   };
@@ -644,7 +646,7 @@ export default function VentanillaRapida() {
       const preferida = seleccionarGestionPreferida(gestionesOpc, null) || gestionesOpc[0];
       setGestionDirectaId((actual) => actual || preferida?.id_gestion || '');
     } catch (err) {
-      setError(extraerErrorBackend(err, 'No se pudo cargar el catálogo para registro en ventanilla.'));
+      toast.error(extraerErrorBackend(err, 'No se pudo cargar el catálogo para registro en ventanilla.'));
     } finally {
       setCargandoCatalogo(false);
     }
@@ -658,7 +660,6 @@ export default function VentanillaRapida() {
       return;
     }
 
-    setError('');
     setMensaje('');
     setConfirmado(false);
     setNoEncontrado(false);
@@ -679,14 +680,14 @@ export default function VentanillaRapida() {
 
       if (lista.length === 0) {
         setNoEncontrado(true);
-        setError('No se encontró ningún pre-registro con ese dato.');
+        toast.error('No se encontró ningún pre-registro con ese dato.');
       } else if (lista.length === 1) {
         await atenderPreregistro(lista[0]);
       } else {
         setResultadosBusqueda(lista);
       }
     } catch (err) {
-      setError(extraerErrorBackend(err, 'No se pudo buscar el pre-registro.'));
+      toast.error(extraerErrorBackend(err, 'No se pudo buscar el pre-registro.'));
     } finally {
       setCargando(false);
     }
@@ -698,12 +699,11 @@ export default function VentanillaRapida() {
     const payloadPostulante = extraerPayloadPostulante(fichaActual, expediente.postulante?.ci);
     if (!payloadPostulante.nombres || !payloadPostulante.apellidos) {
       setTabExpediente(3);
-      setError('Debe completar el Apellido Paterno y los Nombres en la Sección 3.');
+      toast.error('Debe completar el Apellido Paterno y los Nombres en la Sección 3.');
       return;
     }
 
     setConfirmando(true);
-    setError('');
     setMensaje('');
     try {
       const res = await confirmarExpediente({
@@ -724,12 +724,25 @@ export default function VentanillaRapida() {
       const etiquetaUbicacion = res.ubicacion_archivo?.etiqueta
         ? ` · Ubicado en ${res.ubicacion_archivo.etiqueta} (${res.ubicacion_archivo.posicion})`
         : '';
-      setMensaje(`Expediente recibido. Ahora puede revisar los documentos en Revisión de Documentos. Código: ${res.expediente.codigo_expediente}${etiquetaUbicacion}`);
+      const textoExito = `Expediente recibido. Ahora puede revisar los documentos en Revisión de Documentos. Código: ${res.expediente.codigo_expediente}${etiquetaUbicacion}`;
+      setMensaje(textoExito);
+      toast.success(textoExito);
       void cargarRecientes(soloPendientes);
     } catch (err) {
-      setError(extraerErrorBackend(err, 'No se pudo confirmar el expediente.'));
+      toast.error(extraerErrorBackend(err, 'No se pudo confirmar el expediente.'));
     } finally {
       setConfirmando(false);
+    }
+  };
+
+  const copiarCodigoExpediente = async (codigo) => {
+    if (!codigo) return;
+    try {
+      await navigator.clipboard.writeText(codigo);
+      setCodigoCopiado(true);
+      setTimeout(() => setCodigoCopiado(false), 2500);
+    } catch {
+      setCodigoCopiado(false);
     }
   };
 
@@ -755,17 +768,17 @@ export default function VentanillaRapida() {
 
     setRechazando(true);
     setErrorRechazo('');
-    setError('');
-    setMensaje('');
     try {
       const res = await rechazarExpediente(expediente.id_expediente, motivo);
       setExpediente(res.expediente);
       setModalRechazar(false);
       setMotivoRechazo('');
-      setMensaje(res.mensaje || 'Expediente observado (rechazado en ventanilla).');
+      toast.success(res.mensaje || 'Expediente observado (rechazado en ventanilla).');
       void cargarRecientes(soloPendientes);
     } catch (err) {
-      setErrorRechazo(extraerErrorBackend(err, 'No se pudo rechazar el expediente.'));
+      const msg = extraerErrorBackend(err, 'No se pudo rechazar el expediente.');
+      setErrorRechazo(msg);
+      toast.error(msg);
     } finally {
       setRechazando(false);
     }
@@ -773,7 +786,6 @@ export default function VentanillaRapida() {
 
   const registrarDirectoEnVentanilla = async (evento) => {
     evento.preventDefault();
-    setError('');
     setMensaje('');
 
     const payloadPostulante = extraerPayloadPostulante(fichaDirecta);
@@ -781,31 +793,31 @@ export default function VentanillaRapida() {
 
     if (fichaDirecta.forma_ingreso === 'OTRAS' && !String(fichaDirecta.otra_forma_ingreso ?? '').trim()) {
       setTabDirecto(1);
-      setError('Especifique la modalidad o resolución de ingreso en la Sección 1.');
+      toast.error('Especifique la modalidad o resolución de ingreso en la Sección 1.');
       return;
     }
 
     if (!carreraDirectaId || !gestionDirectaId) {
       setTabDirecto(2);
-      setError('Seleccione la carrera y la gestión académica en la Sección 2.');
+      toast.error('Seleccione la carrera y la gestión académica en la Sección 2.');
       return;
     }
 
     if (!String(fichaDirecta.datos_personales?.apellido_paterno ?? '').trim() || !payloadPostulante.nombres) {
       setTabDirecto(3);
-      setError('Complete el Apellido Paterno y los Nombres en la Sección 3.');
+      toast.error('Complete el Apellido Paterno y los Nombres en la Sección 3.');
       return;
     }
 
     if (correo && !correo.toLowerCase().endsWith('@gmail.com')) {
       setTabDirecto(3);
-      setError('El correo electrónico debe pertenecer a @gmail.com.');
+      toast.error('El correo electrónico debe pertenecer a @gmail.com.');
       return;
     }
 
     if (!payloadPostulante.ci) {
       setTabDirecto(4);
-      setError('Ingrese el N° Cédula o Pasaporte en la Sección 4.');
+      toast.error('Ingrese el N° Cédula o Pasaporte en la Sección 4.');
       return;
     }
 
@@ -878,14 +890,14 @@ export default function VentanillaRapida() {
         ? ` · ${subidosOk} archivo${subidosOk === 1 ? '' : 's'} digital${subidosOk === 1 ? '' : 'es'} subido${subidosOk === 1 ? '' : 's'}`
         : '';
       if (fallidos.length > 0) {
-        setError(`El expediente se creó, pero no se pudieron subir: ${fallidos.join(', ')}. Puede adjuntarlos abajo.`);
+        toast.warning(`El expediente se creó, pero no se pudieron subir: ${fallidos.join(', ')}. Puede adjuntarlos abajo.`);
       }
-      setMensaje(
-        `Postulante y expediente registrados directamente en ventanilla. Código: ${expedienteFinal.codigo_expediente}${etiquetaUbicacion}${resumenAdjuntos}`
-      );
+      const textoExito = `Postulante y expediente registrados directamente en ventanilla. Código: ${expedienteFinal.codigo_expediente}${etiquetaUbicacion}${resumenAdjuntos}`;
+      setMensaje(textoExito);
+      toast.success(textoExito);
       void cargarRecientes(soloPendientes);
     } catch (err) {
-      setError(extraerErrorBackend(err, 'No se pudo registrar el expediente en ventanilla.'));
+      toast.error(extraerErrorBackend(err, 'No se pudo registrar el expediente en ventanilla.'));
     } finally {
       setGuardandoDirecto(false);
     }
@@ -898,7 +910,6 @@ export default function VentanillaRapida() {
   };
 
   const seleccionarArchivoVentanilla = async (requisito, archivo) => {
-    setError('');
     if (!archivo) {
       setArchivosVentanilla((actual) => {
         const copia = { ...actual };
@@ -913,7 +924,7 @@ export default function VentanillaRapida() {
       const optimizado = await prepararArchivoSubida(archivo, { maxBytes: TAMANO_MAXIMO_ARCHIVO });
       setArchivosVentanilla((actual) => ({ ...actual, [requisito.id_requisito]: optimizado }));
     } catch (errArchivo) {
-      setError(errArchivo.message || 'No se pudo preparar el archivo seleccionado.');
+      toast.error(errArchivo.message || 'No se pudo preparar el archivo seleccionado.');
     } finally {
       setOptimizandoReqId('');
     }
@@ -921,8 +932,6 @@ export default function VentanillaRapida() {
 
   const adjuntarArchivoExistente = async (doc, archivo) => {
     if (!archivo || !doc?.id_documento) return;
-    setError('');
-    setMensaje('');
     setSubiendoDocId(doc.id_documento);
     try {
       const optimizado = await prepararArchivoSubida(archivo, { maxBytes: TAMANO_MAXIMO_ARCHIVO });
@@ -938,9 +947,9 @@ export default function VentanillaRapida() {
       }
       setDocAdjuntandoId('');
       const nombreDoc = doc.nombre_requisito_historico || doc.nombre_requisito_snapshot || doc.requisito?.nombre || 'documento';
-      setMensaje(`Archivo digital subido correctamente para "${nombreDoc}".`);
+      toast.success(`Archivo digital subido correctamente para "${nombreDoc}".`);
     } catch (errAdj) {
-      setError(extraerErrorBackend(errAdj, errAdj.message || 'No se pudo adjuntar el archivo seleccionado.'));
+      toast.error(extraerErrorBackend(errAdj, errAdj.message || 'No se pudo adjuntar el archivo seleccionado.'));
     } finally {
       setSubiendoDocId('');
     }
@@ -1066,22 +1075,20 @@ export default function VentanillaRapida() {
       : '';
 
   const abrirPdfExpediente = async (ruta, nombreArchivo) => {
-    setError('');
     try {
       await abrirArchivoAutenticado(ruta, nombreArchivo);
     } catch (err) {
-      setError(err?.message || 'No se pudo descargar el documento PDF.');
+      toast.error(err?.message || 'No se pudo descargar el documento PDF.');
     }
   };
 
   const abrirDocumentoPrivado = async (doc) => {
     if (!doc?.id_documento) return;
-    setError('');
     try {
       const nombre = String(doc.archivo_digital || '').split('/').pop() || 'documento';
       await abrirArchivoAutenticado(`/documentos/${doc.id_documento}/archivo`, nombre);
     } catch (err) {
-      setError(err?.message || 'No se pudo abrir el documento digital.');
+      toast.error(err?.message || 'No se pudo abrir el documento digital.');
     }
   };
 
@@ -1100,7 +1107,6 @@ export default function VentanillaRapida() {
             <button
               type="button"
               onClick={() => {
-                setError('');
                 setMensaje('');
                 setExpediente(null);
                 cargarOpcionesDirectas(ci.trim());
@@ -1142,26 +1148,33 @@ export default function VentanillaRapida() {
             )}
           </form>
 
-          {error && (
-            <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-              <p>{error}</p>
-              {noEncontrado && !mostrarRegistroDirecto && (
-                <div className="mt-3">
-                  <button
-                    type="button"
-                    onClick={() => cargarOpcionesDirectas(ci.trim())}
-                    className="inline-flex min-h-10 items-center rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
-                  >
-                    Registrar Postulante y Expediente Directo en Ventanilla
-                  </button>
-                </div>
-              )}
+          {noEncontrado && !mostrarRegistroDirecto && (
+            <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+              <p>No se encontró ningún pre-registro con ese dato. Puede registrarlo directamente en ventanilla.</p>
+              <div className="mt-3">
+                <button
+                  type="button"
+                  onClick={() => cargarOpcionesDirectas(ci.trim())}
+                  className="inline-flex min-h-10 items-center rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+                >
+                  Registrar Postulante y Expediente Directo en Ventanilla
+                </button>
+              </div>
             </div>
           )}
 
           {mensaje && (
-            <div className="mb-4 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-700">
-              {mensaje}
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-700">
+              <span>{mensaje}</span>
+              {expediente?.codigo_expediente && /C[oó]digo:\s*EXP-/i.test(mensaje) && (
+                <Boton
+                  variant="secundario"
+                  size="sm"
+                  onClick={() => copiarCodigoExpediente(expediente.codigo_expediente)}
+                >
+                  {codigoCopiado ? '¡Código copiado!' : 'Copiar código'}
+                </Boton>
+              )}
             </div>
           )}
 
@@ -1621,6 +1634,15 @@ export default function VentanillaRapida() {
 
           {expediente && (
             <div className="space-y-5 rounded-lg border bg-slate-50 p-3.5 sm:p-5">
+              <Breadcrumbs
+                items={[
+                  { label: 'Ventanilla de Registro y Admisiones', onClick: handleVolverExpediente },
+                  {
+                    label: expediente.codigo_expediente ?? expediente.codigo_preregistro ?? 'Expediente',
+                    noTranslate: true,
+                  },
+                ]}
+              />
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2.5">
                   <BotonVolver onClick={handleVolverExpediente} />
@@ -1823,13 +1845,10 @@ export default function VentanillaRapida() {
                                 </button>
                               )}
 
-                              <span
-                                className={`rounded px-2 py-0.5 text-xs font-semibold ${
-                                  ESTADO_DOC_CLASE[doc.estado] ?? 'bg-slate-100 text-slate-700'
-                                }`}
-                              >
-                                {doc.estado}
-                              </span>
+                              <EstadoBadge
+                                estado={doc.estado}
+                                label={doc.estado}
+                              />
                             </div>
                           </div>
 
@@ -1887,32 +1906,35 @@ export default function VentanillaRapida() {
 
               <div className="flex flex-wrap gap-3 pt-1">
                 {!cerrado && !confirmado && (
-                  <button
-                    type="button"
+                  <Boton
+                    variant="exito"
+                    size="md"
                     onClick={confirmar}
                     disabled={confirmando || !gestionExpVigente}
-                    className="w-full min-h-11 rounded-md bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-700 disabled:opacity-60 sm:w-auto"
+                    className="w-full sm:w-auto"
                   >
                     {confirmando ? 'Recibiendo...' : 'Recibir'}
-                  </button>
+                  </Boton>
                 )}
                 {!cerrado && expediente.estado !== 'OBSERVADO' && (
-                  <button
-                    type="button"
+                  <Boton
+                    variant="peligro"
+                    size="md"
                     onClick={abrirModalRechazar}
                     disabled={confirmando || rechazando}
-                    className="w-full min-h-11 rounded-md bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-60 sm:w-auto"
+                    className="w-full sm:w-auto"
                   >
                     Rechazar
-                  </button>
+                  </Boton>
                 )}
-                <button
-                  type="button"
+                <Boton
+                  variant="primario"
+                  size="md"
                   onClick={irARevisionDocumentos}
-                  className="w-full min-h-11 rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 sm:w-auto"
+                  className="w-full sm:w-auto"
                 >
                   Ir a Revisión de Documentos
-                </button>
+                </Boton>
               </div>
             </div>
           )}
@@ -1953,22 +1975,22 @@ export default function VentanillaRapida() {
                   </p>
                 )}
                 <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                  <button
-                    type="button"
+                  <Boton
+                    variant="secundario"
+                    size="sm"
                     disabled={rechazando}
                     onClick={cerrarModalRechazar}
-                    className="min-h-10 rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                   >
                     Cancelar
-                  </button>
-                  <button
-                    type="button"
+                  </Boton>
+                  <Boton
+                    variant="peligro"
+                    size="sm"
                     disabled={rechazando}
                     onClick={confirmarRechazo}
-                    className="min-h-10 rounded-md bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-60"
                   >
                     {rechazando ? 'Registrando...' : 'Confirmar rechazo'}
-                  </button>
+                  </Boton>
                 </div>
               </div>
             </div>

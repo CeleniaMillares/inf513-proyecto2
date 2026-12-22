@@ -1,6 +1,7 @@
 import { Outlet } from 'react-router-dom';
 import PublicHeader from './PublicHeader';
 import Footer from './Footer';
+import ToastContainer from '../ui/ToastContainer';
 
 export default function PublicLayout() {
   return (
@@ -10,6 +11,7 @@ export default function PublicLayout() {
         <Outlet />
       </main>
       <Footer />
+      <ToastContainer />
     </div>
   );
 }

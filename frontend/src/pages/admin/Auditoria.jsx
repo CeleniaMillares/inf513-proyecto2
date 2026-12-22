@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Sidebar from '../../components/layout/Sidebar';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import { descargarAuditoriaPdf, getAuditoria } from '../../services/auditoriaService';
 import { getGestiones, getGestionesAdmin } from '../../services/catalogoService';
 import { formatearFecha } from '../../utils/fechas';
@@ -38,6 +39,7 @@ function truncarUserAgent(userAgent, limite = 30) {
 
 export default function Auditoria() {
   const { hasPermiso } = useAuth();
+  const toast = useToast();
   const puedeConsultarGestiones = hasPermiso(PERMISOS_CONSULTA_GESTIONES);
   const [filtros, setFiltros] = useState(filtrosIniciales);
   const [pagina, setPagina] = useState(1);
@@ -47,33 +49,31 @@ export default function Auditoria() {
   const [paginacion, setPaginacion] = useState(null);
   const [cargando, setCargando] = useState(true);
   const [descargandoPdf, setDescargandoPdf] = useState(false);
-  const [error, setError] = useState('');
 
   const cargar = useCallback(async (filtrosAplicados, paginaDestino) => {
     setCargando(true);
-    setError('');
     try {
       const respuesta = await getAuditoria({ ...filtrosAplicados, page: paginaDestino });
       setRegistros(respuesta.auditoria);
       setResumen(respuesta.resumen ?? null);
       setPaginacion(respuesta.paginacion);
     } catch (err) {
-      setError(mensajeBackend(err, 'No se pudo cargar la bitácora de auditoría.'));
+      toast.error(mensajeBackend(err, 'No se pudo cargar la bitácora de auditoría.'));
     } finally {
       setCargando(false);
     }
-  }, []);
+  }, [toast]);
 
   useEffect(() => {
     cargar(filtrosIniciales, 1);
     (puedeConsultarGestiones ? getGestionesAdmin() : getGestiones())
       .then(setGestiones)
-      .catch(() => setError('No se pudo cargar el catálogo de gestiones académicas.'));
-  }, [cargar, puedeConsultarGestiones]);
+      .catch(() => toast.error('No se pudo cargar el catálogo de gestiones académicas.'));
+  }, [cargar, puedeConsultarGestiones, toast]);
 
   const rangoValido = () => {
     if (filtros.fecha_inicio && filtros.fecha_fin && filtros.fecha_inicio > filtros.fecha_fin) {
-      setError('La fecha Desde no puede ser posterior a la fecha Hasta.');
+      toast.error('La fecha Desde no puede ser posterior a la fecha Hasta.');
       return false;
     }
     return true;
@@ -107,11 +107,11 @@ export default function Auditoria() {
     if (!rangoValido()) return;
 
     setDescargandoPdf(true);
-    setError('');
     try {
       await descargarAuditoriaPdf(filtros);
+      toast.success('PDF de auditoría descargado correctamente.');
     } catch (err) {
-      setError(mensajeBackend(err, 'No se pudo descargar el PDF de auditoría.'));
+      toast.error(mensajeBackend(err, 'No se pudo descargar el PDF de auditoría.'));
     } finally {
       setDescargandoPdf(false);
     }
@@ -134,10 +134,6 @@ export default function Auditoria() {
             Consulte la bitácora por rangos de fecha y gestión, con 50 registros por página.
           </p>
         </div>
-
-        {error && (
-          <div className="rounded-xl bg-red-100 p-4 text-sm text-red-700" role="alert">{error}</div>
-        )}
 
         {resumen && (
           <section className="space-y-4">

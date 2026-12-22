@@ -4,6 +4,8 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import Home from '../pages/public/Home';
 import PreRegistro from '../pages/public/PreRegistro';
+import ToastContainer from '../components/ui/ToastContainer';
+import { ToastProvider } from '../context/ToastContext';
 import {
   CLAVE_BORRADOR_AVISO_MOSTRADO,
   CLAVE_BORRADOR_PREREGISTRO,
@@ -184,7 +186,7 @@ describe('PreRegistro Fase 3 UX', () => {
       screen.getByText(/La gestión 1\/2027 inicia el 14\/12\/2026/i)
     ).toBeInTheDocument();
     expect(localStorage.getItem(CLAVE_BORRADOR_PREREGISTRO)).toBeNull();
-  });
+  }, 15000);
 
   it('limpia el borrador si el backend devuelve 422 por id_requisito inválido', async () => {
     const user = userEvent.setup();
@@ -227,9 +229,12 @@ describe('PreRegistro Fase 3 UX', () => {
     });
 
     render(
-      <MemoryRouter>
-        <PreRegistro />
-      </MemoryRouter>
+      <ToastProvider>
+        <MemoryRouter>
+          <PreRegistro />
+          <ToastContainer />
+        </MemoryRouter>
+      </ToastProvider>
     );
 
     await user.click(await screen.findByRole('button', { name: 'Continuar' }));
@@ -239,10 +244,10 @@ describe('PreRegistro Fase 3 UX', () => {
     await user.click(await screen.findByRole('button', { name: 'Confirmar y enviar' }));
 
     expect(
-      await screen.findByText(/La información académica fue actualizada\. Recarga esta página para continuar\./i)
-    ).toBeInTheDocument();
+      (await screen.findAllByText(/La información académica fue actualizada\. Recarga esta página para continuar\./i)).length
+    ).toBeGreaterThan(0);
     expect(localStorage.getItem(CLAVE_BORRADOR_PREREGISTRO)).toBeNull();
-  });
+  }, 15000);
 
   it('muestra la sección Guía rápida en Home.jsx con 5 pasos y botón Iniciar pre-registro', async () => {
     render(

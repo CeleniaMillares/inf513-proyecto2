@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import { STORAGE_BASE_URL } from '../../services/api';
 import LogoInstitucional from './LogoInstitucional';
 
@@ -165,6 +166,7 @@ const linkClass = ({ isActive }) =>
 export default function Sidebar() {
   const navigate = useNavigate();
   const { user, role, roles, hasPermiso, logout } = useAuth();
+  const toast = useToast();
   const puedeVerPerfil = Boolean(user);
   const etiquetaRoles = Array.isArray(roles) && roles.length > 1
     ? roles.map((item) => (typeof item === 'string' ? item : item?.nombre)).filter(Boolean).join(' · ')
@@ -205,6 +207,7 @@ export default function Sidebar() {
       return;
     }
     await logout();
+    toast.success('Sesión cerrada correctamente.');
     navigate('/login', { replace: true });
   };
 

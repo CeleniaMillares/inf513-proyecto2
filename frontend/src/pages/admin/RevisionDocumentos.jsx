@@ -2,9 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import Sidebar from '../../components/layout/Sidebar';
 import BotonVolver from '../../components/layout/BotonVolver';
+import Breadcrumbs from '../../components/layout/Breadcrumbs';
+import EstadoBadge from '../../components/ui/EstadoBadge';
 import FichaPostulanteForm, { crearFichaInicial } from '../../components/formularios/FichaPostulanteForm';
 import SelectorArchivoDoble from '../../components/formularios/SelectorArchivoDoble';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import {
   descargarArchivoAutenticado,
   obtenerBlobAutenticado,
@@ -171,6 +174,7 @@ function ToggleRecepcionFisica({ documento, onToggle, disabled, mostrarAyuda = f
 
 function SelectorExpedienteRevision() {
   const navigate = useNavigate();
+  const toast = useToast();
   const [busqueda, setBusqueda] = useState('');
   const [terminoAplicado, setTerminoAplicado] = useState('');
   const [expedientes, setExpedientes] = useState([]);
@@ -185,11 +189,9 @@ function SelectorExpedienteRevision() {
     to: 0,
   });
   const [cargando, setCargando] = useState(true);
-  const [error, setError] = useState('');
 
   const cargar = useCallback(async (q = '', page = 1, estado = '') => {
     setCargando(true);
-    setError('');
     try {
       const data = await getExpedientes({ q, page, estado });
       const items = data.data ?? data.expedientes ?? [];
@@ -206,11 +208,11 @@ function SelectorExpedienteRevision() {
         }
       );
     } catch (err) {
-      setError(extraerMensaje(err));
+      toast.error(extraerMensaje(err));
     } finally {
       setCargando(false);
     }
-  }, []);
+  }, [toast]);
 
   useEffect(() => {
     cargar('', 1, '');
@@ -385,12 +387,6 @@ function SelectorExpedienteRevision() {
             </div>
           </button>
         </section>
-
-        {error && (
-          <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
-            {error}
-          </div>
-        )}
 
         <section className="w-full overflow-hidden rounded-xl bg-white shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-4 sm:px-6">
@@ -591,6 +587,7 @@ export default function RevisionDocumentos() {
   const location = useLocation();
   const { hasPermiso } = useAuth();
   const puedeValidar = hasPermiso('validar_documentos');
+  const toast = useToast();
   const [expediente, setExpediente] = useState(location.state?.expediente ?? null);
   const [ficha, setFicha] = useState(() => crearFichaInicial(
     location.state?.expediente?.postulante,
@@ -599,11 +596,8 @@ export default function RevisionDocumentos() {
   const [documentos, setDocumentos] = useState([]);
   const [resumen, setResumen] = useState(RESUMEN_VACIO);
   const [cargando, setCargando] = useState(Boolean(id));
-  const [error, setError] = useState('');
   const [errorModal, setErrorModal] = useState('');
   const [erroresPorDocumento, setErroresPorDocumento] = useState({});
-  const [mensaje, setMensaje] = useState('');
-  const [toast, setToast] = useState(null);
   const [procesando, setProcesando] = useState('');
   const [modalObservacion, setModalObservacion] = useState({ abierto: false, documento: null, motivo: '' });
   const [modalObservarFicha, setModalObservarFicha] = useState({ abierto: false, motivo: '' });
@@ -660,13 +654,12 @@ export default function RevisionDocumentos() {
         setExpediente((actual) => (actual ? { ...actual, estado: datos.estado_expediente } : actual));
       }
     } catch (err) {
-      setError(err?.response?.data?.mensaje || err?.message || 'No se pudo actualizar el estado de seguimiento del expediente.');
+      toast.error(err?.response?.data?.mensaje || err?.message || 'No se pudo actualizar el estado de seguimiento del expediente.');
     }
-  }, [id]);
+  }, [id, toast]);
 
   const cargar = useCallback(async () => {
     if (!id) return;
-    setError('');
     try {
       const [docsRes, segRes] = await Promise.allSettled([
         getDocumentos(id),
@@ -690,11 +683,11 @@ export default function RevisionDocumentos() {
         setSeguimiento(segRes.value);
       }
     } catch (errorCarga) {
-      setError(extraerMensaje(errorCarga));
+      toast.error(extraerMensaje(errorCarga));
     } finally {
       setCargando(false);
     }
-  }, [id]);
+  }, [id, toast]);
 
   useEffect(() => {
     setSubTabDocumentos('pendientes');
@@ -724,14 +717,6 @@ export default function RevisionDocumentos() {
     cargar();
   }, [cargar]);
 
-  useEffect(() => {
-    if (!toast || toast.tipo !== 'exito') return undefined;
-    const temporizador = setTimeout(() => {
-      setToast(null);
-    }, 4500);
-    return () => clearTimeout(temporizador);
-  }, [toast]);
-
   const limpiarErrorDocumento = (idDocumento) => {
     if (!idDocumento) return;
     setErroresPorDocumento((actual) => {
@@ -743,8 +728,7 @@ export default function RevisionDocumentos() {
   };
 
   const registrarErrorDocumento = (idDocumento, texto) => {
-    setError(texto);
-    setToast({ tipo: 'error', texto });
+    toast.error(texto);
     if (idDocumento) {
       setErroresPorDocumento((actual) => ({ ...actual, [idDocumento]: texto }));
     }
@@ -779,9 +763,6 @@ export default function RevisionDocumentos() {
   };
 
   const marcarRecibido = async (documento) => {
-    setError('');
-    setMensaje('');
-    setToast(null);
     limpiarErrorDocumento(documento.id_documento);
     setProcesando(documento.id_documento);
     try {
@@ -789,8 +770,7 @@ export default function RevisionDocumentos() {
       const respuesta = await marcarDocumentoRecibido(documento.id_documento, nuevoEstadoFisico);
       aplicarCambio(respuesta.documento, respuesta.expediente_estado);
       const textoExito = respuesta.mensaje ?? (nuevoEstadoFisico ? 'Documento recibido físicamente.' : 'Documento marcado como pendiente físico.');
-      setMensaje(textoExito);
-      setToast({ tipo: 'exito', texto: textoExito });
+      toast.success(textoExito);
       void refrescarSeguimiento();
     } catch (errorOperacion) {
       registrarErrorDocumento(documento.id_documento, extraerMensaje(errorOperacion));
@@ -800,9 +780,6 @@ export default function RevisionDocumentos() {
   };
 
   const validar = async (documento, opciones = {}) => {
-    setError('');
-    setMensaje('');
-    setToast(null);
     limpiarErrorDocumento(documento.id_documento);
 
     const recibirFisico = Boolean(opciones.recibir_fisico || opciones.recibido_fisico || opciones.presentado_fisico);
@@ -816,8 +793,7 @@ export default function RevisionDocumentos() {
       const respuesta = await validarDocumento(documento.id_documento, opciones);
       aplicarCambio(respuesta.documento, respuesta.expediente_estado);
       const textoExito = respuesta.mensaje ?? 'Documento aprobado correctamente.';
-      setMensaje(textoExito);
-      setToast({ tipo: 'exito', texto: textoExito });
+      toast.success(textoExito);
       void refrescarSeguimiento();
     } catch (errorOperacion) {
       registrarErrorDocumento(documento.id_documento, extraerMensaje(errorOperacion));
@@ -827,9 +803,7 @@ export default function RevisionDocumentos() {
   };
 
   const abrirObservacion = (documento) => {
-    setError('');
     setErrorModal('');
-    setMensaje('');
     setModalObservacion({ abierto: true, documento, motivo: '' });
   };
 
@@ -841,7 +815,9 @@ export default function RevisionDocumentos() {
   const confirmarObservacion = async () => {
     const motivo = modalObservacion.motivo.trim();
     if (!motivo) {
-      setErrorModal('Debe indicar el motivo de la observación.');
+      const msg = 'Debe indicar el motivo de la observación.';
+      setErrorModal(msg);
+      toast.error(msg);
       return;
     }
 
@@ -852,21 +828,20 @@ export default function RevisionDocumentos() {
       aplicarCambio(respuesta.documento, respuesta.expediente_estado);
       limpiarErrorDocumento(modalObservacion.documento.id_documento);
       const textoExito = respuesta.mensaje ?? 'Documento observado correctamente.';
-      setMensaje(textoExito);
-      setToast({ tipo: 'exito', texto: textoExito });
+      toast.success(textoExito);
       cerrarObservacion();
       void refrescarSeguimiento();
     } catch (errorOperacion) {
-      setErrorModal(extraerMensaje(errorOperacion));
+      const msg = extraerMensaje(errorOperacion);
+      setErrorModal(msg);
+      toast.error(msg);
     } finally {
       setProcesando('');
     }
   };
 
   const abrirArchivo = (documento) => {
-    setError('');
     setErrorModal('');
-    setMensaje('');
     setModalArchivo({ abierto: true, documento, archivo: null });
   };
 
@@ -926,21 +901,20 @@ export default function RevisionDocumentos() {
       aplicarCambio(respuesta.documento, respuesta.expediente_estado);
       limpiarErrorDocumento(modalArchivo.documento.id_documento);
       const textoExito = respuesta.mensaje ?? 'Archivo adjuntado correctamente.';
-      setMensaje(textoExito);
-      setToast({ tipo: 'exito', texto: textoExito });
+      toast.success(textoExito);
       cerrarArchivo();
       void refrescarSeguimiento();
     } catch (errorOperacion) {
-      setErrorModal(extraerMensaje(errorOperacion));
+      const msg = extraerMensaje(errorOperacion);
+      setErrorModal(msg);
+      toast.error(msg);
     } finally {
       setProcesando('');
     }
   };
 
   const abrirExtra = () => {
-    setError('');
     setErrorModal('');
-    setMensaje('');
     setModalExtra({ abierto: true, nombre: '', archivo: null });
   };
 
@@ -952,7 +926,9 @@ export default function RevisionDocumentos() {
   const confirmarExtra = async () => {
     const nombre = modalExtra.nombre.trim();
     if (!nombre) {
-      setErrorModal('Debe indicar el nombre del documento adicional.');
+      const msg = 'Debe indicar el nombre del documento adicional.';
+      setErrorModal(msg);
+      toast.error(msg);
       return;
     }
 
@@ -963,38 +939,32 @@ export default function RevisionDocumentos() {
       cerrarExtra();
       setPestanaActiva(INDICE_TAB_DOCUMENTOS);
       const textoExito = respuesta.mensaje ?? 'Documento adicional agregado correctamente.';
-      setMensaje(textoExito);
-      setToast({ tipo: 'exito', texto: textoExito });
+      toast.success(textoExito);
       await cargar();
     } catch (errorOperacion) {
-      setErrorModal(extraerMensaje(errorOperacion));
+      const msg = extraerMensaje(errorOperacion);
+      setErrorModal(msg);
+      toast.error(msg);
     } finally {
       setProcesando('');
     }
   };
 
   const aprobar = async () => {
-    setError('');
-    setMensaje('');
     setProcesando('formulario');
     try {
       const respuesta = await aprobarFormulario(id);
       const textoExito = respuesta.mensaje ?? 'Formulario aprobado correctamente.';
-      setMensaje(textoExito);
-      setToast({ tipo: 'exito', texto: textoExito });
+      toast.success(textoExito);
       await cargar();
     } catch (errorOperacion) {
-      const msg = extraerMensaje(errorOperacion);
-      setError(msg);
-      setToast({ tipo: 'error', texto: msg });
+      toast.error(extraerMensaje(errorOperacion));
     } finally {
       setProcesando('');
     }
   };
 
   const iniciarEdicionFicha = () => {
-    setError('');
-    setMensaje('');
     setFichaSnapshot(ficha);
     setEditandoFicha(true);
     if (pestanaActiva === INDICE_TAB_DOCUMENTOS) {
@@ -1076,15 +1046,11 @@ export default function RevisionDocumentos() {
     try {
       await descargarArchivoAutenticado(`/documentos/${documento.id_documento}/archivo`, nombreDoc);
     } catch (err) {
-      setToast({
-        tipo: 'error',
-        texto: err?.message || 'No se pudo descargar el documento digital.',
-      });
+      toast.error(err?.message || 'No se pudo descargar el documento digital.');
     }
   };
 
   const cancelarEdicionFicha = () => {
-    setError('');
     if (fichaSnapshot) {
       setFicha(fichaSnapshot);
     }
@@ -1092,29 +1058,22 @@ export default function RevisionDocumentos() {
   };
 
   const guardarFicha = async () => {
-    setError('');
-    setMensaje('');
     setProcesando('ficha');
     try {
       const respuesta = await actualizarFormulario(id, ficha);
       setEditandoFicha(false);
       const textoExito = respuesta.mensaje ?? 'Datos actualizados correctamente. Debe aprobar el formulario nuevamente.';
-      setMensaje(textoExito);
-      setToast({ tipo: 'exito', texto: textoExito });
+      toast.success(textoExito);
       await cargar();
     } catch (errorOperacion) {
-      const msg = extraerMensaje(errorOperacion);
-      setError(msg);
-      setToast({ tipo: 'error', texto: msg });
+      toast.error(extraerMensaje(errorOperacion));
     } finally {
       setProcesando('');
     }
   };
 
   const abrirObservarFicha = () => {
-    setError('');
     setErrorModal('');
-    setMensaje('');
     setModalObservarFicha({
       abierto: true,
       motivo: expediente?.formulario?.observacion ?? expediente?.formulario?.datos_json?.observacion_formulario ?? '',
@@ -1129,7 +1088,9 @@ export default function RevisionDocumentos() {
   const confirmarObservarFicha = async () => {
     const motivo = modalObservarFicha.motivo.trim();
     if (!motivo) {
-      setErrorModal('Debe anotar qué dato de la ficha debe corregirse.');
+      const msg = 'Debe anotar qué dato de la ficha debe corregirse.';
+      setErrorModal(msg);
+      toast.error(msg);
       return;
     }
 
@@ -1139,11 +1100,12 @@ export default function RevisionDocumentos() {
       const respuesta = await observarFormulario(id, motivo);
       cerrarObservarFicha();
       const textoExito = respuesta.mensaje ?? 'Formulario observado correctamente.';
-      setMensaje(textoExito);
-      setToast({ tipo: 'exito', texto: textoExito });
+      toast.success(textoExito);
       await cargar();
     } catch (errorOperacion) {
-      setErrorModal(extraerMensaje(errorOperacion));
+      const msg = extraerMensaje(errorOperacion);
+      setErrorModal(msg);
+      toast.error(msg);
     } finally {
       setProcesando('');
     }
@@ -1262,6 +1224,13 @@ export default function RevisionDocumentos() {
           <header className="sticky top-0 z-20 rounded-xl border border-slate-200 bg-white/95 p-4 shadow-sm backdrop-blur sm:p-5">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
               <div className="min-w-0">
+                <Breadcrumbs
+                  className="mb-1.5"
+                  items={[
+                    { label: 'Revisión de Documentos', to: '/admin/revision' },
+                    { label: expediente?.codigo_expediente ?? id, noTranslate: true },
+                  ]}
+                />
                 <div className="flex flex-wrap items-center gap-2">
                   <BotonVolver to="/admin/revision" />
                   <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">Revisión de Documentos</h1>
@@ -1464,17 +1433,6 @@ export default function RevisionDocumentos() {
               )}
             </div>
           </header>
-
-          {error && (
-            <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
-              {error}
-            </div>
-          )}
-          {mensaje && (
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
-              {mensaje}
-            </div>
-          )}
 
           <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div className="border-b border-slate-200 bg-slate-50/70 px-4 pt-3 pb-3 sm:px-5">
@@ -1766,11 +1724,11 @@ export default function RevisionDocumentos() {
                                             : 'Opcional'}
                                       </p>
                                     </div>
-                                    <span
-                                      className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-colors duration-200 ${estadoClase[documento.estado] ?? 'bg-slate-100 text-slate-700'}`}
-                                    >
-                                      {etiquetaEstadoDoc[documento.estado] ?? documento.estado}
-                                    </span>
+                                    <EstadoBadge
+                                      estado={documento.estado}
+                                      label={etiquetaEstadoDoc[documento.estado] ?? documento.estado}
+                                      className="shrink-0"
+                                    />
                                   </div>
 
                                   <dl className="mt-2.5 space-y-2.5 text-xs">
@@ -1925,11 +1883,10 @@ export default function RevisionDocumentos() {
                                           <p className="font-medium text-slate-900">
                                             {documento.nombre_requisito ?? 'Documento'}
                                           </p>
-                                          <span
-                                            className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold transition-colors duration-200 ${estadoClase[documento.estado] ?? 'bg-slate-100 text-slate-700'}`}
-                                          >
-                                            {etiquetaEstadoDoc[documento.estado] ?? documento.estado}
-                                          </span>
+                                          <EstadoBadge
+                                            estado={documento.estado}
+                                            label={etiquetaEstadoDoc[documento.estado] ?? documento.estado}
+                                          />
                                         </div>
                                         <p className="mt-0.5 text-xs text-slate-500">
                                           {documento.es_adicional
@@ -2064,11 +2021,11 @@ export default function RevisionDocumentos() {
                                         : 'Opcional'} · Físico recibido: Sí
                                   </p>
                                 </div>
-                                <span
-                                  className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${estadoClase.VALIDADO}`}
-                                >
-                                  {etiquetaEstadoDoc.VALIDADO}
-                                </span>
+                                <EstadoBadge
+                                  estado="VALIDADO"
+                                  label={etiquetaEstadoDoc.VALIDADO}
+                                  className="shrink-0"
+                                />
                               </div>
 
                               <dl className="mt-2.5 space-y-2 text-xs">
@@ -2147,11 +2104,10 @@ export default function RevisionDocumentos() {
                                       <p className="font-medium text-slate-900">
                                         {documento.nombre_requisito ?? 'Documento'}
                                       </p>
-                                      <span
-                                        className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${estadoClase.VALIDADO}`}
-                                      >
-                                        {etiquetaEstadoDoc.VALIDADO}
-                                      </span>
+                                      <EstadoBadge
+                                        estado="VALIDADO"
+                                        label={etiquetaEstadoDoc.VALIDADO}
+                                      />
                                     </div>
                                     <p className="mt-0.5 text-xs text-slate-500">
                                       {documento.es_adicional
@@ -2596,27 +2552,6 @@ export default function RevisionDocumentos() {
                 )}
               </div>
             </div>
-          </div>
-        )}
-
-        {toast && (
-          <div
-            role={toast.tipo === 'error' ? 'alert' : 'status'}
-            className={`fixed right-4 bottom-4 z-50 flex max-w-md items-start gap-3 rounded-xl border px-4 py-3 text-sm shadow-lg ${
-              toast.tipo === 'error'
-                ? 'border-rose-300 bg-rose-50 text-rose-900'
-                : 'border-emerald-300 bg-emerald-50 text-emerald-900'
-            }`}
-          >
-            <p className="min-w-0 flex-1 font-medium">{toast.texto}</p>
-            <button
-              type="button"
-              onClick={() => setToast(null)}
-              aria-label="Cerrar notificación"
-              className="shrink-0 rounded px-1.5 py-0.5 text-xs font-bold opacity-70 hover:opacity-100"
-            >
-              ×
-            </button>
           </div>
         )}
       </main>

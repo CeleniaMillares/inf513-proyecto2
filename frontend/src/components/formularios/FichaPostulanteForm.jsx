@@ -224,13 +224,17 @@ export default function FichaPostulanteForm({
   carreraPreseleccionada = false,
   camposBloqueados = null,
   extraSeccion2 = null,
+  modoPublico = false,
 }) {
   const id = useId();
   const ficha = crearFichaInicial({}, value ?? {});
   const inputClass = 'min-h-11 w-full rounded-md border border-slate-300 bg-transparent px-3 py-2 text-current placeholder:text-slate-400 disabled:cursor-not-allowed disabled:opacity-60';
   const estaBloqueado = (clave) => Boolean(camposBloqueados?.has?.(clave));
   const seccion = (numero, titulo, children) => (
-    <section className="theme-surface rounded-xl border border-[var(--color-border)] p-4 shadow-sm sm:p-5">
+    <section
+      key={`seccion-${numero}`}
+      className="theme-surface rounded-xl border border-[var(--color-border)] p-4 shadow-sm sm:p-5"
+    >
       <h2 className="mb-4 text-base font-bold text-current sm:text-lg">
         <span className="mr-2 inline-flex h-7 w-7 items-center justify-center rounded-full bg-blue-100 text-sm text-blue-800">
           {numero}
@@ -465,9 +469,13 @@ export default function FichaPostulanteForm({
           })}
           {texto('datos_personales', 'celular', 'N° Celular', { type: 'tel', maxLength: 20 })}
           {texto('datos_personales', 'email', 'Correo Electrónico', { type: 'email', maxLength: 150 })}
-          {texto('datos_personales', 'registro', 'Registro')}
-          {texto('datos_personales', 'sem_ingreso', 'Semestre de Ingreso')}
-          {texto('datos_personales', 'anio_ingreso', 'Año de Ingreso', { maxLength: 4 })}
+          {!modoPublico && (
+            <>
+              {texto('datos_personales', 'registro', 'Registro')}
+              {texto('datos_personales', 'sem_ingreso', 'Semestre de Ingreso')}
+              {texto('datos_personales', 'anio_ingreso', 'Año de Ingreso', { maxLength: 4 })}
+            </>
+          )}
         </div>
         <div className="space-y-3 border-t border-slate-200 pt-4">
           <p className="text-sm font-medium text-current opacity-85">

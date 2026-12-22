@@ -2,6 +2,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import Sidebar from '../../components/layout/Sidebar';
 import BotonVolver from '../../components/layout/BotonVolver';
+import Breadcrumbs from '../../components/layout/Breadcrumbs';
+import EstadoBadge from '../../components/ui/EstadoBadge';
+import { TooltipAyudaInline } from '../../components/formularios/AyudaContextualPreRegistro';
+import { useToast } from '../../context/ToastContext';
 import {
   buscarExpediente,
   descargarEtiqueta,
@@ -168,11 +172,8 @@ export default function ArchivoFisico() {
   const [modalMovimientosAbierto, setModalMovimientosAbierto] = useState(false);
   const [formPrestamo, setFormPrestamo] = useState({ prestado_a: '', motivo: '' });
 
-  const [errorBusqueda, setErrorBusqueda] = useState('');
   const [sinUbicacion, setSinUbicacion] = useState(false);
-  const [mensaje, setMensaje] = useState('');
-  const [error, setError] = useState('');
-  const [errorModal, setErrorModal] = useState('');
+  const toast = useToast();
 
   const sugerenciaActual = sugerenciaBackend ?? calcularSugerenciaArchivo(expediente);
 
@@ -194,11 +195,11 @@ export default function ArchivoFisico() {
       );
       setResumenKpis(datos?.resumen ?? null);
     } catch (err) {
-      setError(mensajeError(err, 'No se pudo cargar el listado de expedientes de archivo físico.'));
+      toast.error(mensajeError(err, 'No se pudo cargar el listado de expedientes de archivo físico.'));
     } finally {
       setCargandoRecientes(false);
     }
-  }, []);
+  }, [toast]);
 
   const cargarMovimientos = useCallback(async () => {
     setCargandoMovimientos(true);
@@ -206,11 +207,11 @@ export default function ArchivoFisico() {
       const lista = await getMovimientosArchivo();
       setMovimientos(lista);
     } catch (err) {
-      setError(mensajeError(err, 'No se pudo cargar el historial de movimientos de archivo físico.'));
+      toast.error(mensajeError(err, 'No se pudo cargar el historial de movimientos de archivo físico.'));
     } finally {
       setCargandoMovimientos(false);
     }
-  }, []);
+  }, [toast]);
 
   useEffect(() => {
     void cargarResumenYRecientes(1);
@@ -225,7 +226,6 @@ export default function ArchivoFisico() {
 
   const cargarUbicacion = useCallback(async (idExpediente, expReferencia = null) => {
     setCargandoUbicacion(true);
-    setError('');
     setSinUbicacion(false);
 
     try {
@@ -254,21 +254,18 @@ export default function ArchivoFisico() {
           posicion: '',
         });
       } else {
-        setError(mensajeError(err, 'No se pudo cargar la ubicación del expediente.'));
+        toast.error(mensajeError(err, 'No se pudo cargar la ubicación del expediente.'));
       }
     } finally {
       setCargandoUbicacion(false);
     }
-  }, []);
+  }, [toast]);
 
   useEffect(() => {
     if (!expedienteInicialId.trim()) return undefined;
 
     let activo = true;
     setBuscando(true);
-    setErrorBusqueda('');
-    setMensaje('');
-    setError('');
     setExpediente(null);
     setUbicacion(null);
     setUbicacionDetalle(null);
@@ -280,7 +277,7 @@ export default function ArchivoFisico() {
       .then(async (encontrado) => {
         if (!activo) return;
         if (!encontrado) {
-          setErrorBusqueda('No se encontró el expediente seleccionado.');
+          toast.error('No se encontró el expediente seleccionado.');
           return;
         }
         setExpediente(encontrado);
@@ -290,9 +287,9 @@ export default function ArchivoFisico() {
       .catch((err) => {
         if (activo) {
           if (err?.response?.status === 404) {
-            setErrorBusqueda('No se encontró el expediente seleccionado.');
+            toast.error('No se encontró el expediente seleccionado.');
           } else {
-            setErrorBusqueda(mensajeError(err, 'No se pudo cargar el expediente seleccionado.'));
+            toast.error(mensajeError(err, 'No se pudo cargar el expediente seleccionado.'));
           }
         }
       })
@@ -303,7 +300,7 @@ export default function ArchivoFisico() {
     return () => {
       activo = false;
     };
-  }, [expedienteInicialId, cargarUbicacion]);
+  }, [expedienteInicialId, cargarUbicacion, toast]);
 
   const handleVolver = () => {
     const vienePorUrl = Boolean(expedienteInicialId.trim());
@@ -321,9 +318,6 @@ export default function ArchivoFisico() {
     setHistorial([]);
     setSinUbicacion(false);
     setTermino('');
-    setError('');
-    setErrorBusqueda('');
-    setMensaje('');
   };
 
   const handleBuscar = async (evento) => {
@@ -332,9 +326,6 @@ export default function ArchivoFisico() {
     if (!termino.trim()) return;
 
     setBuscando(true);
-    setErrorBusqueda('');
-    setMensaje('');
-    setError('');
     setExpediente(null);
     setUbicacion(null);
     setUbicacionDetalle(null);
@@ -346,7 +337,7 @@ export default function ArchivoFisico() {
       const encontrado = await buscarExpediente(termino);
 
       if (!encontrado) {
-        setErrorBusqueda('No se encontró un expediente para el valor ingresado.');
+        toast.error('No se encontró un expediente para el valor ingresado.');
         return;
       }
 
@@ -354,9 +345,9 @@ export default function ArchivoFisico() {
       await cargarUbicacion(encontrado.id_expediente, encontrado);
     } catch (err) {
       if (err?.response?.status === 404) {
-        setErrorBusqueda('No se encontró un expediente para el valor ingresado.');
+        toast.error('No se encontró un expediente para el valor ingresado.');
       } else {
-        setErrorBusqueda(mensajeError(err, 'No se pudo realizar la búsqueda.'));
+        toast.error(mensajeError(err, 'No se pudo realizar la búsqueda.'));
       }
     } finally {
       setBuscando(false);
@@ -367,9 +358,6 @@ export default function ArchivoFisico() {
     if (!item?.id_expediente) return;
     setTermino(item.codigo_expediente || item.codigo_preregistro || item.ci || '');
     setBuscando(true);
-    setErrorBusqueda('');
-    setMensaje('');
-    setError('');
     setUbicacion(null);
     setUbicacionDetalle(null);
     setSugerenciaBackend(null);
@@ -379,13 +367,13 @@ export default function ArchivoFisico() {
     try {
       const encontrado = await getExpediente(item.id_expediente);
       if (!encontrado) {
-        setErrorBusqueda('No se encontró el expediente seleccionado.');
+        toast.error('No se encontró el expediente seleccionado.');
         return;
       }
       setExpediente(encontrado);
       await cargarUbicacion(encontrado.id_expediente, encontrado);
     } catch (err) {
-      setErrorBusqueda(mensajeError(err, 'No se pudo cargar el expediente seleccionado.'));
+      toast.error(mensajeError(err, 'No se pudo cargar el expediente seleccionado.'));
     } finally {
       setBuscando(false);
     }
@@ -406,8 +394,6 @@ export default function ArchivoFisico() {
     if (!expediente) return;
 
     setGuardandoUbicacion(true);
-    setMensaje('');
-    setError('');
 
     try {
       const respuesta = await registrarUbicacion({
@@ -417,11 +403,11 @@ export default function ArchivoFisico() {
         posicion: formUbicacion.posicion,
       });
 
-      setMensaje(respuesta?.mensaje ?? 'Expediente guardado en gabinete correctamente.');
+      toast.success(respuesta?.mensaje ?? 'Expediente guardado en gabinete correctamente.');
       await cargarUbicacion(expediente.id_expediente, expediente);
       void cargarResumenYRecientes(metaPaginacion.current_page || 1);
     } catch (err) {
-      setError(mensajeError(err, 'No se pudo guardar la ubicación en gabinete.'));
+      toast.error(mensajeError(err, 'No se pudo guardar la ubicación en gabinete.'));
     } finally {
       setGuardandoUbicacion(false);
     }
@@ -436,19 +422,16 @@ export default function ArchivoFisico() {
     const motivo = formPrestamo.motivo.trim();
 
     if (!prestadoA) {
-      setErrorModal('El responsable del préstamo es obligatorio.');
+      toast.error('El responsable del préstamo es obligatorio.');
       return;
     }
 
     if (!motivo) {
-      setErrorModal('El motivo del préstamo es obligatorio.');
+      toast.error('El motivo del préstamo es obligatorio.');
       return;
     }
 
     setRegistrandoPrestamo(true);
-    setMensaje('');
-    setError('');
-    setErrorModal('');
 
     try {
       await registrarPrestamo({
@@ -459,12 +442,12 @@ export default function ArchivoFisico() {
 
       setModalAbierto(false);
       setFormPrestamo({ prestado_a: '', motivo: '' });
-      setMensaje('Préstamo de carpeta física registrado correctamente.');
+      toast.success('Préstamo de carpeta física registrado correctamente.');
       await cargarUbicacion(expediente.id_expediente, expediente);
       void cargarResumenYRecientes(metaPaginacion.current_page || 1);
       void cargarMovimientos();
     } catch (err) {
-      setErrorModal(mensajeError(err, 'No se pudo registrar el préstamo.'));
+      toast.error(mensajeError(err, 'No se pudo registrar el préstamo.'));
     } finally {
       setRegistrandoPrestamo(false);
     }
@@ -472,17 +455,15 @@ export default function ArchivoFisico() {
 
   const handleRegistrarDevolucion = async (idPrestamo) => {
     setDevolviendo(idPrestamo);
-    setMensaje('');
-    setError('');
 
     try {
       await registrarDevolucion(idPrestamo);
-      setMensaje('Devolución de carpeta física registrada correctamente.');
+      toast.success('Devolución de carpeta física registrada correctamente.');
       await cargarUbicacion(expediente.id_expediente, expediente);
       void cargarResumenYRecientes(metaPaginacion.current_page || 1);
       void cargarMovimientos();
     } catch (err) {
-      setError(mensajeError(err, 'No se pudo registrar la devolución.'));
+      toast.error(mensajeError(err, 'No se pudo registrar la devolución.'));
     } finally {
       setDevolviendo(null);
     }
@@ -492,7 +473,6 @@ export default function ArchivoFisico() {
     if (!expediente) return;
 
     setDescargandoEtiqueta(true);
-    setError('');
 
     try {
       const blob = await descargarEtiqueta(expediente.id_expediente);
@@ -504,8 +484,9 @@ export default function ArchivoFisico() {
       enlace.click();
       enlace.remove();
       window.setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+      toast.success('Etiqueta descargada correctamente.');
     } catch (err) {
-      setError(mensajeError(err, 'No se pudo descargar la etiqueta.'));
+      toast.error(mensajeError(err, 'No se pudo descargar la etiqueta.'));
     } finally {
       setDescargandoEtiqueta(false);
     }
@@ -558,18 +539,6 @@ export default function ArchivoFisico() {
             </button>
           </header>
 
-        {mensaje && (
-          <div className="rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">
-            {mensaje}
-          </div>
-        )}
-
-        {error && (
-          <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-            {error}
-          </div>
-        )}
-
         <section className="rounded-xl bg-white p-4 shadow-sm sm:p-6">
           <h2 className="text-lg font-semibold text-slate-800">Buscar expediente</h2>
           <form onSubmit={handleBuscar} className="mt-4 flex flex-col gap-3 sm:flex-row">
@@ -589,11 +558,19 @@ export default function ArchivoFisico() {
             </button>
           </form>
 
-          {errorBusqueda && <p className="mt-3 text-sm text-red-600">{errorBusqueda}</p>}
-
           {expediente && (
             <div className="mt-4 flex flex-wrap items-start justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-4 text-sm">
               <div className="space-y-1">
+                <Breadcrumbs
+                  className="mb-1.5"
+                  items={[
+                    { label: 'Archivo Físico', onClick: handleVolver },
+                    {
+                      label: expediente.codigo_expediente ?? expediente.codigo_preregistro ?? 'Expediente',
+                      noTranslate: true,
+                    },
+                  ]}
+                />
                 <div className="mb-1.5 flex flex-wrap items-center gap-2.5">
                   <BotonVolver onClick={handleVolver} />
                   <p>
@@ -621,11 +598,11 @@ export default function ArchivoFisico() {
                   · {expediente.carrera?.nombre ?? 'Sin carrera'}
                 </p>
               </div>
-              <span
-                className={`rounded-full px-3 py-1 text-xs font-semibold ${classEstadoExpediente(expediente.estado)}`}
-              >
-                {estadoExpedienteLegible(expediente.estado)}
-              </span>
+              <EstadoBadge
+                estado={expediente.estado}
+                label={estadoExpedienteLegible(expediente.estado)}
+                size="md"
+              />
             </div>
           )}
         </section>
@@ -757,9 +734,10 @@ export default function ArchivoFisico() {
                       <span translate="no" className="notranslate font-mono text-xs font-bold text-slate-800">
                         {item.codigo_expediente || item.codigo_preregistro || '—'}
                       </span>
-                      <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${classEstadoExpediente(item.estado)}`}>
-                        {item.estado_legible || estadoExpedienteLegible(item.estado)}
-                      </span>
+                      <EstadoBadge
+                        estado={item.estado}
+                        label={item.estado_legible || estadoExpedienteLegible(item.estado)}
+                      />
                     </div>
                     <p className="mt-1.5 font-medium text-slate-900">{item.nombre_completo}</p>
                     <p className="mt-0.5 text-xs text-slate-600">{item.carrera?.etiqueta || 'Sin carrera'}</p>
@@ -807,17 +785,19 @@ export default function ArchivoFisico() {
                         <td className="px-4 py-3">
                           <div className="flex flex-wrap items-center gap-1.5">
                             {item.ubicacion_archivo?.estado ? (
-                              <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${classEstadoArchivo(item.ubicacion_archivo.estado)}`}>
-                                {etiquetaEstadoArchivo(item.ubicacion_archivo.estado)}
-                              </span>
+                              <EstadoBadge
+                                estado={item.ubicacion_archivo.estado}
+                                label={etiquetaEstadoArchivo(item.ubicacion_archivo.estado)}
+                              />
                             ) : (
                               <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
                                 Sin ubicar
                               </span>
                             )}
-                            <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${classEstadoExpediente(item.estado)}`}>
-                              {item.estado_legible || estadoExpedienteLegible(item.estado)}
-                            </span>
+                            <EstadoBadge
+                              estado={item.estado}
+                              label={item.estado_legible || estadoExpedienteLegible(item.estado)}
+                            />
                           </div>
                           {item.ubicacion_archivo?.etiqueta && (
                             <p className="mt-1 text-xs text-slate-500">{item.ubicacion_archivo.etiqueta}</p>
@@ -1019,13 +999,11 @@ export default function ArchivoFisico() {
                         —{' '}
                         {ubicacionDetalle?.seccion_etiqueta ?? `Letra ${ubicacion.cajon}`}
                       </p>
-                      <span
-                        className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${classEstadoArchivo(
-                          ubicacion.estado
-                        )}`}
-                      >
-                        {etiquetaEstadoArchivo(ubicacion.estado)}
-                      </span>
+                      <EstadoBadge
+                        estado={ubicacion.estado}
+                        label={etiquetaEstadoArchivo(ubicacion.estado)}
+                        size="md"
+                      />
                     </div>
 
                     <dl className="mt-3 space-y-1.5 text-sm">
@@ -1073,7 +1051,6 @@ export default function ArchivoFisico() {
                       type="button"
                       disabled={ubicacion.estado === 'PRESTADO'}
                       onClick={() => {
-                        setErrorModal('');
                         setModalAbierto(true);
                       }}
                       className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
@@ -1097,9 +1074,15 @@ export default function ArchivoFisico() {
           <section className="rounded-xl bg-white shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-4 md:px-6">
               <div>
-                <h2 className="text-lg font-semibold text-slate-800">
-                  Préstamo de Carpeta Física e Historial de Movimientos
-                </h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-lg font-semibold text-slate-800">
+                    Préstamo de Carpeta Física e Historial de Movimientos
+                  </h2>
+                  <TooltipAyudaInline
+                    pregunta="¿Cuándo prestar?"
+                    respuesta="Registre el préstamo solo si la carpeta tiene ubicación y no está prestada."
+                  />
+                </div>
                 <p className="text-xs text-slate-500">
                   Registro de entregas temporales y devoluciones al gabinete asignado.
                 </p>
@@ -1108,7 +1091,6 @@ export default function ArchivoFisico() {
                 type="button"
                 disabled={!ubicacion || ubicacion.estado === 'PRESTADO'}
                 onClick={() => {
-                  setErrorModal('');
                   setModalAbierto(true);
                 }}
                 className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
@@ -1134,13 +1116,12 @@ export default function ArchivoFisico() {
                       <span className="break-words font-semibold text-slate-800">
                         {prestamo.prestado_a}
                       </span>
-                      <span
-                        className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${classEstadoArchivo(
-                          prestamo.estado
-                        )}`}
-                      >
-                        {etiquetaEstadoArchivo(prestamo.estado)}
-                      </span>
+                      <EstadoBadge
+                        estado={prestamo.estado}
+                        label={etiquetaEstadoArchivo(prestamo.estado)}
+                        size="md"
+                        className="shrink-0"
+                      />
                     </div>
                     <dl className="mt-2.5 space-y-1.5 text-xs">
                       <div>
@@ -1222,13 +1203,11 @@ export default function ArchivoFisico() {
                           {formatearFecha(prestamo.fecha_devolucion)}
                         </td>
                         <td className="whitespace-nowrap px-4 py-3">
-                          <span
-                            className={`rounded-full px-2 py-1 text-xs font-medium ${classEstadoArchivo(
-                              prestamo.estado
-                            )}`}
-                          >
-                            {etiquetaEstadoArchivo(prestamo.estado)}
-                          </span>
+                          <EstadoBadge
+                            estado={prestamo.estado}
+                            label={etiquetaEstadoArchivo(prestamo.estado)}
+                            size="md"
+                          />
                         </td>
                         <td className="whitespace-nowrap px-4 py-3">
                           {prestamo.estado === 'PRESTADO' ? (
@@ -1416,15 +1395,6 @@ export default function ArchivoFisico() {
               </span>
             </p>
 
-            {errorModal && (
-              <div
-                role="alert"
-                className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
-              >
-                {errorModal}
-              </div>
-            )}
-
             <form onSubmit={handleRegistrarPrestamo} className="mt-4 space-y-4">
               <label className="block text-sm">
                 <span className="block text-slate-600">Responsable *</span>
@@ -1433,7 +1403,6 @@ export default function ArchivoFisico() {
                   maxLength="150"
                   value={formPrestamo.prestado_a}
                   onChange={(evento) => {
-                    setErrorModal('');
                     setFormPrestamo((actual) => ({
                       ...actual,
                       prestado_a: evento.target.value,
@@ -1451,7 +1420,6 @@ export default function ArchivoFisico() {
                   maxLength="500"
                   value={formPrestamo.motivo}
                   onChange={(evento) => {
-                    setErrorModal('');
                     setFormPrestamo((actual) => ({
                       ...actual,
                       motivo: evento.target.value,

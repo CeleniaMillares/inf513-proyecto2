@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { resolverRutaInicial, useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import { BACKEND_BASE_URL } from '../../services/api';
 import LogoInstitucional from '../../components/layout/LogoInstitucional';
 
@@ -14,9 +15,9 @@ const CREDENCIALES_DEMO = [
 export default function Login() {
   const navigate = useNavigate();
   const { login, isAuthenticated, rutaInicialAdmin } = useAuth();
+  const toast = useToast();
   const [ci, setCi] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
   const [cargando, setCargando] = useState(false);
 
   if (isAuthenticated()) {
@@ -25,10 +26,9 @@ export default function Login() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError('');
 
     if (!ci.trim() || !password.trim()) {
-      setError('Todos los campos son obligatorios.');
+      toast.error('Todos los campos son obligatorios.');
       return;
     }
 
@@ -49,14 +49,13 @@ export default function Login() {
         (err.message === 'Network Error'
           ? `No se pudo conectar con el servidor. Verifique que el backend esté en ${BACKEND_BASE_URL} y CORS.`
           : 'No se pudo iniciar sesión. Verifique sus credenciales.');
-      setError(mensaje);
+      toast.error(mensaje);
     } finally {
       setCargando(false);
     }
   };
 
   const seleccionarCredencial = (cuenta) => {
-    setError('');
     setCi(cuenta.ci);
     setPassword(cuenta.clave);
   };
@@ -73,12 +72,6 @@ export default function Login() {
           <p className="text-sm text-slate-500">Admisión y Registro</p>
         </Link>
         <p className="text-sm text-slate-500 text-center mt-2 mb-6">Inicie sesión con su CI y contraseña</p>
-
-        {error && (
-          <div className="mb-4 rounded-md bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
-            {error}
-          </div>
-        )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>

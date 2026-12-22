@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Sidebar from '../../components/layout/Sidebar';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
+import { useToast } from '../../context/ToastContext';
 import { STORAGE_BASE_URL } from '../../services/api';
 import { getPerfil, updateFoto, updatePassword, updatePerfil } from '../../services/perfilService';
 
@@ -78,15 +79,12 @@ export default function Perfil() {
   const [cargandoPerfil, setCargandoPerfil] = useState(true);
   const [formPerfil, setFormPerfil] = useState(perfilInicial);
   const [guardandoPerfil, setGuardandoPerfil] = useState(false);
-  const [mensajePerfil, setMensajePerfil] = useState('');
-  const [errorPerfil, setErrorPerfil] = useState('');
   const [erroresCampoPerfil, setErroresCampoPerfil] = useState({});
+  const toast = useToast();
 
   // Estado formulario de foto
   const [fotoArchivo, setFotoArchivo] = useState(null);
   const [subiendoFoto, setSubiendoFoto] = useState(false);
-  const [mensajeFoto, setMensajeFoto] = useState('');
-  const [errorFoto, setErrorFoto] = useState('');
 
   const vistaPreviaNueva = useMemo(
     () => (fotoArchivo ? URL.createObjectURL(fotoArchivo) : ''),
@@ -96,8 +94,6 @@ export default function Perfil() {
   // Estado formulario de contraseña
   const [formPassword, setFormPassword] = useState(passwordInicial);
   const [guardandoPassword, setGuardandoPassword] = useState(false);
-  const [mensajePassword, setMensajePassword] = useState('');
-  const [errorPassword, setErrorPassword] = useState('');
   const [erroresCampoPassword, setErroresCampoPassword] = useState({});
 
   useEffect(() => {
@@ -121,7 +117,7 @@ export default function Perfil() {
         }
       })
       .catch((error) => {
-        setErrorPerfil(extraerMensajeError(error, 'No se pudieron cargar los datos del perfil.'));
+        toast.error(extraerMensajeError(error, 'No se pudieron cargar los datos del perfil.'));
       })
       .finally(() => {
         if (activo) setCargandoPerfil(false);
@@ -130,7 +126,7 @@ export default function Perfil() {
     return () => {
       activo = false;
     };
-  }, [actualizarUsuarioSesion]);
+  }, [actualizarUsuarioSesion, toast]);
 
   useEffect(() => {
     if (!vistaPreviaNueva) return undefined;
@@ -152,8 +148,6 @@ export default function Perfil() {
 
   const manejarSeleccionFoto = (evento) => {
     const archivo = evento.target.files?.[0] ?? null;
-    setMensajeFoto('');
-    setErrorFoto('');
     setFotoArchivo(archivo);
   };
 
@@ -169,8 +163,6 @@ export default function Perfil() {
 
   const enviarPerfil = async (evento) => {
     evento.preventDefault();
-    setMensajePerfil('');
-    setErrorPerfil('');
     setErroresCampoPerfil({});
     setGuardandoPerfil(true);
 
@@ -191,13 +183,13 @@ export default function Perfil() {
         setRolPerfil(respuesta?.rol ?? usuarioActualizado.rol ?? rolPerfil);
         actualizarUsuarioSesion(respuesta);
       }
-      setMensajePerfil(respuesta?.mensaje ?? 'Perfil actualizado correctamente.');
+      toast.success(respuesta?.mensaje ?? 'Perfil actualizado correctamente.');
     } catch (error) {
       const erroresBackend = error?.response?.data?.errors;
       if (erroresBackend && typeof erroresBackend === 'object') {
         setErroresCampoPerfil(erroresBackend);
       }
-      setErrorPerfil(extraerMensajeError(error, 'No se pudo actualizar el perfil.'));
+      toast.error(extraerMensajeError(error, 'No se pudo actualizar el perfil.'));
     } finally {
       setGuardandoPerfil(false);
     }
@@ -205,11 +197,9 @@ export default function Perfil() {
 
   const enviarFoto = async (evento) => {
     evento.preventDefault();
-    setMensajeFoto('');
-    setErrorFoto('');
 
     if (!fotoArchivo) {
-      setErrorFoto('Por favor, seleccione una imagen antes de subir.');
+      toast.error('Por favor, seleccione una imagen antes de subir.');
       return;
     }
 
@@ -228,9 +218,9 @@ export default function Perfil() {
       if (inputArchivoRef.current) {
         inputArchivoRef.current.value = '';
       }
-      setMensajeFoto(respuesta?.mensaje ?? 'Foto actualizada correctamente.');
+      toast.success(respuesta?.mensaje ?? 'Foto actualizada correctamente.');
     } catch (err) {
-      setErrorFoto(extraerMensajeError(err, 'No se pudo actualizar la foto de perfil.'));
+      toast.error(extraerMensajeError(err, 'No se pudo actualizar la foto de perfil.'));
     } finally {
       setSubiendoFoto(false);
     }
@@ -248,17 +238,15 @@ export default function Perfil() {
 
   const enviarPassword = async (evento) => {
     evento.preventDefault();
-    setMensajePassword('');
-    setErrorPassword('');
     setErroresCampoPassword({});
 
     if (formPassword.password.length < 8) {
-      setErrorPassword('La nueva contraseña debe tener al menos 8 caracteres.');
+      toast.error('La nueva contraseña debe tener al menos 8 caracteres.');
       return;
     }
 
     if (formPassword.password !== formPassword.password_confirmation) {
-      setErrorPassword('La nueva contraseña y su confirmación no coinciden.');
+      toast.error('La nueva contraseña y su confirmación no coinciden.');
       return;
     }
 
@@ -266,13 +254,13 @@ export default function Perfil() {
     try {
       const respuesta = await updatePassword(formPassword);
       setFormPassword(passwordInicial);
-      setMensajePassword(respuesta?.mensaje ?? 'Contraseña actualizada correctamente.');
+      toast.success(respuesta?.mensaje ?? 'Contraseña actualizada correctamente.');
     } catch (err) {
       const erroresBackend = err?.response?.data?.errors;
       if (erroresBackend && typeof erroresBackend === 'object') {
         setErroresCampoPassword(erroresBackend);
       }
-      setErrorPassword(extraerMensajeError(err, 'No se pudo actualizar la contraseña.'));
+      toast.error(extraerMensajeError(err, 'No se pudo actualizar la contraseña.'));
     } finally {
       setGuardandoPassword(false);
     }
@@ -318,17 +306,6 @@ export default function Perfil() {
               Actualice su información de contacto. Los datos institucionales son de solo lectura.
             </p>
           </div>
-
-          {errorPerfil && (
-            <div className="mb-4 rounded-lg bg-red-100 p-3 text-sm text-red-700" role="alert">
-              {errorPerfil}
-            </div>
-          )}
-          {mensajePerfil && (
-            <div className="mb-4 rounded-lg bg-green-100 p-3 text-sm text-green-700" role="status">
-              {mensajePerfil}
-            </div>
-          )}
 
           <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <div className="rounded-lg bg-slate-50 px-4 py-3 text-sm">
@@ -550,18 +527,6 @@ export default function Perfil() {
               Suba una imagen en formato JPG, JPEG, PNG o WEBP (máximo 2 MB).
             </p>
 
-            {errorFoto && (
-              <div className="mt-4 rounded-lg bg-red-100 p-3 text-sm text-red-700">
-                {errorFoto}
-              </div>
-            )}
-
-            {mensajeFoto && (
-              <div className="mt-4 rounded-lg bg-green-100 p-3 text-sm text-green-700">
-                {mensajeFoto}
-              </div>
-            )}
-
             <div className="mt-5 flex flex-wrap items-center gap-6">
               <div className="text-center">
                 <span className="mb-2 block text-xs font-medium text-slate-500">Imagen actual</span>
@@ -617,7 +582,6 @@ export default function Perfil() {
                     type="button"
                     onClick={() => {
                       setFotoArchivo(null);
-                      setErrorFoto('');
                       if (inputArchivoRef.current) inputArchivoRef.current.value = '';
                     }}
                     className="min-h-11 rounded-md border-2 border-slate-400 px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-100 dark:border-slate-500 dark:text-slate-100 dark:hover:bg-slate-800"
@@ -635,18 +599,6 @@ export default function Perfil() {
             <p className="mt-1 text-sm text-slate-600">
               Actualice su contraseña de acceso. Debe contener al menos 8 caracteres.
             </p>
-
-            {errorPassword && (
-              <div className="mt-4 rounded-lg bg-red-100 p-3 text-sm text-red-700">
-                {errorPassword}
-              </div>
-            )}
-
-            {mensajePassword && (
-              <div className="mt-4 rounded-lg bg-green-100 p-3 text-sm text-green-700">
-                {mensajePassword}
-              </div>
-            )}
 
             <form onSubmit={enviarPassword} className="mt-5 space-y-4">
               <label className="block text-sm">

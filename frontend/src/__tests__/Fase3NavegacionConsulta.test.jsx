@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ConsultaEstado from '../pages/public/ConsultaEstado';
 import Sidebar, { SidebarProvider } from '../components/layout/Sidebar';
 import { ThemeProvider } from '../context/ThemeContext';
+import { ToastProvider } from '../context/ToastContext';
+import ToastContainer from '../components/ui/ToastContainer';
 import AppRoutes from '../routes/AppRoutes';
 
 const mockConsultarEstado = vi.fn();
@@ -76,7 +78,7 @@ describe('Fase 3 — Consulta Estado, Sidebar y Guardas de sesión', () => {
     );
 
     const inputCi = screen.getByPlaceholderText('Ingrese su C.I.');
-    const inputCod = screen.getByPlaceholderText('PRE-2026-001 o EXP-2026-001');
+    const inputCod = screen.getByPlaceholderText('PRE-2027-0001 o EXP-2027-0001');
     await user.type(inputCi, '12345678');
     await user.type(inputCod, 'PRE-2027-0001');
     await user.click(screen.getByRole('button', { name: 'Consultar' }));
@@ -88,7 +90,7 @@ describe('Fase 3 — Consulta Estado, Sidebar y Guardas de sesión', () => {
 
     await user.click(screen.getByRole('button', { name: 'Consultar otro' }));
     expect(screen.getByPlaceholderText('Ingrese su C.I.')).toHaveValue('');
-    expect(screen.getByPlaceholderText('PRE-2026-001 o EXP-2026-001')).toHaveValue('');
+    expect(screen.getByPlaceholderText('PRE-2027-0001 o EXP-2027-0001')).toHaveValue('');
   });
 
   it('mantiene el formulario visible si la consulta devuelve error', async () => {
@@ -98,16 +100,20 @@ describe('Fase 3 — Consulta Estado, Sidebar y Guardas de sesión', () => {
     });
 
     render(
-      <MemoryRouter initialEntries={['/consulta']}>
-        <ConsultaEstado />
-      </MemoryRouter>
+      <ToastProvider>
+        <MemoryRouter initialEntries={['/consulta']}>
+          <ConsultaEstado />
+          <ToastContainer />
+        </MemoryRouter>
+      </ToastProvider>
     );
 
     await user.type(screen.getByPlaceholderText('Ingrese su C.I.'), '99999999');
-    await user.type(screen.getByPlaceholderText('PRE-2026-001 o EXP-2026-001'), 'PRE-2027-9999');
+    await user.type(screen.getByPlaceholderText('PRE-2027-0001 o EXP-2027-0001'), 'PRE-2027-9999');
     await user.click(screen.getByRole('button', { name: 'Consultar' }));
 
     expect(await screen.findByText('No se encontró el trámite solicitado.')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveClass('bg-red-600');
     expect(screen.getByPlaceholderText('Ingrese su C.I.')).toBeInTheDocument();
   });
 
@@ -117,11 +123,14 @@ describe('Fase 3 — Consulta Estado, Sidebar y Guardas de sesión', () => {
     confirmSpy.mockReturnValueOnce(false).mockReturnValueOnce(true);
 
     render(
-      <MemoryRouter initialEntries={['/admin']}>
-        <SidebarProvider>
-          <Sidebar />
-        </SidebarProvider>
-      </MemoryRouter>
+      <ToastProvider>
+        <MemoryRouter initialEntries={['/admin']}>
+          <SidebarProvider>
+            <Sidebar />
+          </SidebarProvider>
+          <ToastContainer />
+        </MemoryRouter>
+      </ToastProvider>
     );
 
     const btnLogout = screen.getByRole('button', { name: /Cerrar sesión/i });
@@ -135,6 +144,7 @@ describe('Fase 3 — Consulta Estado, Sidebar y Guardas de sesión', () => {
     await waitFor(() => {
       expect(mockLogout).toHaveBeenCalledTimes(1);
     });
+    expect(await screen.findByText('Sesión cerrada correctamente.')).toBeInTheDocument();
     confirmSpy.mockRestore();
   });
 

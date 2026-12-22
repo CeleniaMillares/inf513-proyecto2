@@ -80,4 +80,16 @@ describe('FichaPostulanteForm', () => {
     await user.type(inputFecha, '2020-01-01');
     expect(screen.getByText('La edad debe estar entre 15 y 80 años.')).toBeInTheDocument();
   }, 15000);
+
+  it('oculta Registro, Semestre de Ingreso y Año de Ingreso en modoPublico={true}', () => {
+    const { rerender } = render(<FichaPostulanteForm value={crearFichaInicial({}, {})} onChange={() => {}} />);
+    expect(screen.getByLabelText('Registro')).toBeInTheDocument();
+    expect(screen.getByLabelText('Semestre de Ingreso')).toBeInTheDocument();
+    expect(screen.getByLabelText('Año de Ingreso')).toBeInTheDocument();
+
+    rerender(<FichaPostulanteForm value={crearFichaInicial({}, {})} onChange={() => {}} modoPublico />);
+    expect(screen.queryByLabelText('Registro')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Semestre de Ingreso')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Año de Ingreso')).not.toBeInTheDocument();
+  });
 });

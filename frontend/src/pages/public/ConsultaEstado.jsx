@@ -9,6 +9,7 @@ import {
 } from '../../services/preregistroService';
 import SelectorArchivoDoble from '../../components/formularios/SelectorArchivoDoble';
 import { prepararArchivoSubida } from '../../utils/archivoSubida';
+import { useToast } from '../../context/ToastContext';
 
 const TAMANO_MAXIMO_CORRECCION = 2 * 1024 * 1024;
 
@@ -456,20 +457,17 @@ export default function ConsultaEstado() {
   const [codigo, setCodigo] = useState(codigoInicial);
   const [ciPublico, setCiPublico] = useState(ciInicial);
   const [codigoPublico, setCodigoPublico] = useState(codigoInicial);
-  const [error, setError] = useState('');
-  const [mensajeExito, setMensajeExito] = useState('');
   const [cargando, setCargando] = useState(false);
   const [resultado, setResultado] = useState(null);
   const [resultadoCodigo, setResultadoCodigo] = useState(null);
   const [ordenConfirmarSimulacion, setOrdenConfirmarSimulacion] = useState(null);
   const [simulandoOrden, setSimulandoOrden] = useState(null);
-  const [errorSimulacion, setErrorSimulacion] = useState('');
   const [archivosCorreccion, setArchivosCorreccion] = useState({});
   const [aclaracionesDoc, setAclaracionesDoc] = useState({});
   const [aclaracionFicha, setAclaracionFicha] = useState('');
   const [optimizandoDoc, setOptimizandoDoc] = useState('');
   const [enviandoCorreccion, setEnviandoCorreccion] = useState('');
-  const [errorCorreccion, setErrorCorreccion] = useState('');
+  const toast = useToast();
 
   useEffect(() => {
     setCi(ciInicial);
@@ -480,14 +478,13 @@ export default function ConsultaEstado() {
     if (!ciInicial.trim() || !codigoInicial.trim()) return undefined;
 
     let activo = true;
-    setError('');
     setCargando(true);
     consultarEstado(ciInicial.trim(), codigoInicial.trim())
       .then((data) => {
         if (activo) setResultado(data);
       })
       .catch((err) => {
-        if (activo) setError(extraerError(err, 'No se pudo consultar el estado.'));
+        if (activo) toast.error(extraerError(err, 'No se pudo consultar el estado.'));
       })
       .finally(() => {
         if (activo) setCargando(false);
@@ -496,17 +493,15 @@ export default function ConsultaEstado() {
     return () => {
       activo = false;
     };
-  }, [ciInicial, codigoInicial]);
+  }, [ciInicial, codigoInicial, toast]);
 
   const submit = async (evento) => {
     evento.preventDefault();
-    setError('');
-    setMensajeExito('');
     setResultado(null);
     setResultadoCodigo(null);
 
     if (!ci.trim() || !codigo.trim()) {
-      setError('Ingrese obligatoriamente su C.I. y su código PRE-/EXP- para consultar.');
+      toast.error('Ingrese obligatoriamente su C.I. y su código PRE-/EXP- para consultar.');
       return;
     }
 
@@ -515,12 +510,12 @@ export default function ConsultaEstado() {
     try {
       const data = await consultarEstado(ci.trim(), codigo.trim());
       if (!data?.expediente) {
-        setError('No se encontró ningún expediente con los datos ingresados.');
+        toast.error('No se encontró ningún expediente con los datos ingresados.');
         return;
       }
       setResultado(data);
     } catch (err) {
-      setError(extraerError(err, 'No se pudo consultar el estado.'));
+      toast.error(extraerError(err, 'No se pudo consultar el estado.'));
     } finally {
       setCargando(false);
     }
@@ -528,12 +523,11 @@ export default function ConsultaEstado() {
 
   const submitCodigo = async (evento) => {
     evento.preventDefault();
-    setError('');
     setResultadoCodigo(null);
     setResultado(null);
 
     if (!ciPublico.trim() || !codigoPublico.trim()) {
-      setError('Ingrese obligatoriamente su C.I. y su código PRE-/EXP- para consultar.');
+      toast.error('Ingrese obligatoriamente su C.I. y su código PRE-/EXP- para consultar.');
       return;
     }
 
@@ -542,12 +536,12 @@ export default function ConsultaEstado() {
     try {
       const data = await consultarEstadoPorCodigo(codigoPublico.trim(), ciPublico.trim());
       if (!data?.codigo) {
-        setError('No se encontró ningún trámite con los datos ingresados.');
+        toast.error('No se encontró ningún trámite con los datos ingresados.');
         return;
       }
       setResultadoCodigo(data);
     } catch (err) {
-      setError(extraerError(err, 'No se pudo consultar el estado.'));
+      toast.error(extraerError(err, 'No se pudo consultar el estado.'));
     } finally {
       setCargando(false);
     }
@@ -560,24 +554,17 @@ export default function ConsultaEstado() {
     setCodigo('');
     setCiPublico('');
     setCodigoPublico('');
-    setError('');
-    setMensajeExito('');
-    setErrorCorreccion('');
-    setErrorSimulacion('');
     setOrdenConfirmarSimulacion(null);
     setSearchParams({}, { replace: true });
     navigate('/consulta', { replace: true, state: null });
   };
 
   const abrirConfirmacionSimulacion = (orden) => {
-    setErrorSimulacion('');
-    setMensajeExito('');
     setOrdenConfirmarSimulacion(orden);
   };
 
   const cerrarConfirmacionSimulacion = () => {
     if (simulandoOrden) return;
-    setErrorSimulacion('');
     setOrdenConfirmarSimulacion(null);
   };
 
@@ -587,9 +574,6 @@ export default function ConsultaEstado() {
     const claveOrden =
       ordenConfirmarSimulacion.id_orden_pago || ordenConfirmarSimulacion.numero_orden;
     setSimulandoOrden(claveOrden);
-    setErrorSimulacion('');
-    setError('');
-    setMensajeExito('');
 
     try {
       const respuesta = await simularPagoPublico({
@@ -602,20 +586,18 @@ export default function ConsultaEstado() {
       const dataActualizada = await consultarEstado(ci.trim(), codigo.trim());
       setResultado(dataActualizada);
       setOrdenConfirmarSimulacion(null);
-      setMensajeExito(
+      toast.success(
         respuesta?.mensaje ??
           'Simulación de pago electrónico registrada correctamente (sin valor financiero real).'
       );
     } catch (err) {
-      setErrorSimulacion(extraerError(err, 'No se pudo completar la simulación del pago.'));
+      toast.error(extraerError(err, 'No se pudo completar la simulación del pago.'));
     } finally {
       setSimulandoOrden(null);
     }
   };
 
   const seleccionarArchivoCorreccion = async (idDocumento, archivo) => {
-    setErrorCorreccion('');
-    setMensajeExito('');
     if (!archivo) {
       setArchivosCorreccion((actual) => ({ ...actual, [idDocumento]: null }));
       return;
@@ -627,7 +609,7 @@ export default function ConsultaEstado() {
       setArchivosCorreccion((actual) => ({ ...actual, [idDocumento]: optimizado }));
     } catch (errArchivo) {
       setArchivosCorreccion((actual) => ({ ...actual, [idDocumento]: null }));
-      setErrorCorreccion(errArchivo.message || 'No se pudo preparar el archivo seleccionado.');
+      toast.error(errArchivo.message || 'No se pudo preparar el archivo seleccionado.');
     } finally {
       setOptimizandoDoc('');
     }
@@ -639,13 +621,10 @@ export default function ConsultaEstado() {
     const aclaracion = (aclaracionesDoc[idDoc] ?? '').trim();
 
     if (!archivo && !aclaracion) {
-      setErrorCorreccion(`Adjunte un archivo corregido o escriba una aclaración para "${doc.nombre}".`);
+      toast.error(`Adjunte un archivo corregido o escriba una aclaración para "${doc.nombre}".`);
       return;
     }
 
-    setErrorCorreccion('');
-    setError('');
-    setMensajeExito('');
     setEnviandoCorreccion(idDoc);
     try {
       const respuesta = await corregirObservacionPublica({
@@ -659,9 +638,9 @@ export default function ConsultaEstado() {
       setResultado(dataActualizada);
       setArchivosCorreccion((actual) => ({ ...actual, [idDoc]: null }));
       setAclaracionesDoc((actual) => ({ ...actual, [idDoc]: '' }));
-      setMensajeExito(respuesta?.mensaje ?? 'Corrección enviada correctamente para nueva revisión.');
+      toast.success(respuesta?.mensaje ?? 'Corrección enviada correctamente para nueva revisión.');
     } catch (err) {
-      setErrorCorreccion(extraerError(err, 'No se pudo enviar la corrección del documento.'));
+      toast.error(extraerError(err, 'No se pudo enviar la corrección del documento.'));
     } finally {
       setEnviandoCorreccion('');
     }
@@ -671,13 +650,10 @@ export default function ConsultaEstado() {
     evento.preventDefault();
     const nota = aclaracionFicha.trim();
     if (!nota) {
-      setErrorCorreccion('Escriba una nota aclaratoria antes de enviar.');
+      toast.error('Escriba una nota aclaratoria antes de enviar.');
       return;
     }
 
-    setErrorCorreccion('');
-    setError('');
-    setMensajeExito('');
     setEnviandoCorreccion('ficha');
     try {
       const respuesta = await corregirObservacionPublica({
@@ -688,9 +664,9 @@ export default function ConsultaEstado() {
       const dataActualizada = await consultarEstado(ci.trim(), codigo.trim());
       setResultado(dataActualizada);
       setAclaracionFicha('');
-      setMensajeExito(respuesta?.mensaje ?? 'Nota aclaratoria enviada correctamente.');
+      toast.success(respuesta?.mensaje ?? 'Nota aclaratoria enviada correctamente.');
     } catch (err) {
-      setErrorCorreccion(extraerError(err, 'No se pudo enviar la aclaración de la ficha.'));
+      toast.error(extraerError(err, 'No se pudo enviar la aclaración de la ficha.'));
     } finally {
       setEnviandoCorreccion('');
     }
@@ -741,7 +717,6 @@ export default function ConsultaEstado() {
               type="button"
               onClick={() => {
                 setPestana('detallado');
-                setError('');
               }}
               className={`min-h-11 rounded-md px-3 py-2 text-sm font-medium transition ${
                 pestana === 'detallado'
@@ -755,7 +730,6 @@ export default function ConsultaEstado() {
               type="button"
               onClick={() => {
                 setPestana('codigo');
-                setError('');
               }}
               className={`min-h-11 rounded-md px-3 py-2 text-sm font-medium transition ${
                 pestana === 'codigo'
@@ -765,18 +739,6 @@ export default function ConsultaEstado() {
             >
               Resumen y comprobante QR
             </button>
-          </div>
-        )}
-
-        {error && (
-          <div className="mb-4 text-sm text-red-700 bg-red-50 border border-red-200 p-3 rounded">
-            {error}
-          </div>
-        )}
-
-        {mensajeExito && (
-          <div className="mb-4 rounded border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
-            {mensajeExito}
           </div>
         )}
 
@@ -801,7 +763,7 @@ export default function ConsultaEstado() {
                 className="w-full min-h-11 rounded-md border border-slate-300 px-3 py-2.5 text-base focus:outline-none focus:ring-2 focus:ring-blue-500"
                 value={codigo}
                 onChange={(evento) => setCodigo(evento.target.value)}
-                placeholder="PRE-2026-001 o EXP-2026-001"
+                placeholder="PRE-2027-0001 o EXP-2027-0001"
               />
             </div>
             <button
@@ -835,7 +797,7 @@ export default function ConsultaEstado() {
                 className="w-full min-h-11 rounded-md border border-slate-300 px-3 py-2.5 text-base focus:outline-none focus:ring-2 focus:ring-blue-500"
                 value={codigoPublico}
                 onChange={(evento) => setCodigoPublico(evento.target.value)}
-                placeholder="PRE-2026-001 o EXP-2026-001"
+                placeholder="PRE-2027-0001 o EXP-2027-0001"
               />
             </div>
             <button
@@ -932,12 +894,6 @@ export default function ConsultaEstado() {
                   </p>
                 </div>
 
-                {errorCorreccion && (
-                  <div className="rounded-lg border border-rose-300 bg-rose-50 p-2.5 text-xs font-medium text-rose-800">
-                    {errorCorreccion}
-                  </div>
-                )}
-
                 {(estadoFormulario === 'OBSERVADO' || observacionFormulario) && (
                   <div className="rounded-lg border border-amber-200 bg-white p-3.5 text-xs">
                     <p className="font-semibold text-slate-900">Observación en tu Ficha de Datos:</p>
@@ -951,7 +907,6 @@ export default function ConsultaEstado() {
                             rows={2}
                             value={aclaracionFicha}
                             onChange={(evento) => {
-                              setErrorCorreccion('');
                               setAclaracionFicha(evento.target.value);
                             }}
                             placeholder="Ej. Mi número de celular correcto es 70000000"
@@ -1015,7 +970,6 @@ export default function ConsultaEstado() {
                             rows={2}
                             value={aclaracionesDoc[idDoc] ?? ''}
                             onChange={(evento) => {
-                              setErrorCorreccion('');
                               setAclaracionesDoc((actual) => ({ ...actual, [idDoc]: evento.target.value }));
                             }}
                             placeholder="Nota aclaratoria opcional (ej. Ya entregué el documento en ventanilla)"
@@ -1084,15 +1038,6 @@ export default function ConsultaEstado() {
             >
               <strong>Aviso:</strong> {AVISO_SIMULACION}
             </div>
-
-            {errorSimulacion && (
-              <div
-                role="alert"
-                className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700"
-              >
-                {errorSimulacion}
-              </div>
-            )}
 
             <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:justify-end">
               <button

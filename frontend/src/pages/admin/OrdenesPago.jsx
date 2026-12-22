@@ -2,8 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import Sidebar from '../../components/layout/Sidebar';
 import BotonVolver from '../../components/layout/BotonVolver';
+import Breadcrumbs from '../../components/layout/Breadcrumbs';
+import EstadoBadge from '../../components/ui/EstadoBadge';
+import Boton from '../../components/ui/Boton';
+import { TooltipAyudaInline } from '../../components/formularios/AyudaContextualPreRegistro';
 import OrdenPagoTicket from '../../components/pagos/OrdenPagoTicket';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import { descargarArchivoAutenticado, obtenerBlobAutenticado } from '../../services/api';
 import { getExpediente } from '../../services/expedienteService';
 import {
@@ -189,6 +194,7 @@ function IconoDescarga({ className = 'h-3.5 w-3.5 shrink-0' }) {
 
 export default function OrdenesPago() {
   const { user, hasPermiso } = useAuth();
+  const toast = useToast();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const numeroOrdenInicial = searchParams.get('numero_orden') ?? '';
@@ -255,16 +261,14 @@ export default function OrdenesPago() {
   };
 
   const descargarOrdenPdf = async (orden) => {
-    setError('');
     try {
       await descargarArchivoAutenticado(`/ordenes-pago/${orden.id_orden_pago}/pdf`, nombreArchivoPdfOrden(orden));
     } catch (err) {
-      setError(mensajeBackend(err, 'No se pudo descargar el PDF de la orden de pago.'));
+      toast.error(mensajeBackend(err, 'No se pudo descargar el PDF de la orden de pago.'));
     }
   };
 
   const imprimirOrdenPdf = async (orden) => {
-    setError('');
     const solicitudId = ++solicitudPdfIdRef.current;
 
     if (pdfBlobUrlRef.current) {
@@ -357,8 +361,6 @@ export default function OrdenesPago() {
     monto: '',
   });
 
-  const [mensaje, setMensaje] = useState('');
-  const [error, setError] = useState('');
   const [errorModal, setErrorModal] = useState('');
 
   const [pestanaActiva, setPestanaActiva] = useState('ordenes');
@@ -369,8 +371,6 @@ export default function OrdenesPago() {
   const [formNuevoPorEtapa, setFormNuevoPorEtapa] = useState(null);
   const [creandoConceptoConfig, setCreandoConceptoConfig] = useState(false);
   const [desactivandoConceptoId, setDesactivandoConceptoId] = useState('');
-  const [errorConfig, setErrorConfig] = useState('');
-  const [mensajeConfig, setMensajeConfig] = useState('');
 
   const [modalidadPago, setModalidadPago] = useState('SEMESTRALIZADA');
   const [descripcionOrden1, setDescripcionOrden1] = useState(
@@ -452,7 +452,7 @@ export default function OrdenesPago() {
         }
       })
       .catch((err) => {
-        if (activo) setError(mensajeBackend(err, 'No se pudieron cargar los datos de pagos.'));
+        if (activo) toast.error(mensajeBackend(err, 'No se pudieron cargar los datos de pagos.'));
       })
       .finally(() => {
         if (activo) {
@@ -464,7 +464,7 @@ export default function OrdenesPago() {
     return () => {
       activo = false;
     };
-  }, [puedeGenerarOrden]);
+  }, [puedeGenerarOrden, toast]);
 
   const recargarConfiguracion = useCallback(async () => {
     const [listaConceptos, modalidadesConfig] = await Promise.all([
@@ -495,9 +495,6 @@ export default function OrdenesPago() {
   const handleGuardarConfiguracion = async () => {
     if (!configModalidades) return;
 
-    setErrorConfig('');
-    setMensajeConfig('');
-
     const conceptosUnicos = new Map();
     Object.values(configModalidades).forEach((mod) => {
       [...(mod?.etapa1 ?? []), ...(mod?.etapa2 ?? [])].forEach((concepto) => {
@@ -519,7 +516,7 @@ export default function OrdenesPago() {
       const permiteCero = Boolean(concepto.es_variable);
 
       if (!nombreNuevo) {
-        setErrorConfig(`El nombre del concepto "${concepto.nombre}" no puede quedar vacío.`);
+        toast.error(`El nombre del concepto "${concepto.nombre}" no puede quedar vacío.`);
         return;
       }
 
@@ -529,7 +526,7 @@ export default function OrdenesPago() {
         !Number.isFinite(montoNuevo) ||
         (permiteCero ? montoNuevo < 0 : montoNuevo <= 0)
       ) {
-        setErrorConfig(
+        toast.error(
           `El monto de "${nombreNuevo}" debe ser un número válido ${permiteCero ? 'mayor o igual a 0' : 'mayor a 0'}.`
         );
         return;
@@ -548,7 +545,7 @@ export default function OrdenesPago() {
     }
 
     if (cambios.length === 0) {
-      setMensajeConfig('No se detectaron cambios en los nombres ni en los montos.');
+      toast.info('No se detectaron cambios en los nombres ni en los montos.');
       return;
     }
 
@@ -564,19 +561,17 @@ export default function OrdenesPago() {
         )
       );
       await recargarConfiguracion();
-      setMensajeConfig(
+      toast.success(
         `Configuración actualizada (${cambios.length} ${cambios.length === 1 ? 'concepto' : 'conceptos'}). Aplica únicamente a las nuevas órdenes emitidas.`
       );
     } catch (err) {
-      setErrorConfig(mensajeBackend(err, 'No se pudieron guardar los cambios de configuración.'));
+      toast.error(mensajeBackend(err, 'No se pudieron guardar los cambios de configuración.'));
     } finally {
       setGuardandoConfig(false);
     }
   };
 
   const abrirFormNuevoConcepto = (modKey, etapa, listaActual) => {
-    setErrorConfig('');
-    setMensajeConfig('');
     const maxOrden = (listaActual ?? []).reduce(
       (max, item) => Math.max(max, Number(item?.orden ?? 0)),
       0
@@ -601,7 +596,7 @@ export default function OrdenesPago() {
     const permiteCero = etapa === 2 && modKey === 'MEDICINA';
 
     if (!nombre) {
-      setErrorConfig('El nombre del nuevo concepto es obligatorio.');
+      toast.error('El nombre del nuevo concepto es obligatorio.');
       return;
     }
 
@@ -610,7 +605,7 @@ export default function OrdenesPago() {
       !Number.isFinite(monto) ||
       (permiteCero ? monto < 0 : monto <= 0)
     ) {
-      setErrorConfig(
+      toast.error(
         `El monto del nuevo concepto debe ser válido (${permiteCero ? 'mayor o igual a 0' : 'mayor a 0'}).`
       );
       return;
@@ -618,7 +613,7 @@ export default function OrdenesPago() {
 
     const ordenNumero = formNuevoPorEtapa.orden === '' ? 0 : parseInt(formNuevoPorEtapa.orden, 10);
     if (!Number.isFinite(ordenNumero) || ordenNumero < 0) {
-      setErrorConfig('El orden debe ser un número entero mayor o igual a 0.');
+      toast.error('El orden debe ser un número entero mayor o igual a 0.');
       return;
     }
 
@@ -626,8 +621,6 @@ export default function OrdenesPago() {
       etapa === 2 && modKey !== 'MEDICINA' && formNuevoPorEtapa.esComun ? 'COMUN' : modKey;
 
     setCreandoConceptoConfig(true);
-    setErrorConfig('');
-    setMensajeConfig('');
     try {
       const respuesta = await crearConceptoPago({
         nombre,
@@ -639,9 +632,9 @@ export default function OrdenesPago() {
       });
       await recargarConfiguracion();
       setFormNuevoPorEtapa(null);
-      setMensajeConfig(respuesta.mensaje ?? `Concepto "${nombre}" agregado correctamente.`);
+      toast.success(respuesta.mensaje ?? `Concepto "${nombre}" agregado correctamente.`);
     } catch (err) {
-      setErrorConfig(mensajeBackend(err, 'No se pudo agregar el concepto de pago.'));
+      toast.error(mensajeBackend(err, 'No se pudo agregar el concepto de pago.'));
     } finally {
       setCreandoConceptoConfig(false);
     }
@@ -658,14 +651,12 @@ export default function OrdenesPago() {
     }
 
     setDesactivandoConceptoId(concepto.id_concepto);
-    setErrorConfig('');
-    setMensajeConfig('');
     try {
       const respuesta = await desactivarConceptoPago(concepto.id_concepto);
       await recargarConfiguracion();
-      setMensajeConfig(respuesta.mensaje ?? `Concepto "${concepto.nombre}" desactivado.`);
+      toast.success(respuesta.mensaje ?? `Concepto "${concepto.nombre}" desactivado.`);
     } catch (err) {
-      setErrorConfig(mensajeBackend(err, 'No se pudo desactivar el concepto de pago.'));
+      toast.error(mensajeBackend(err, 'No se pudo desactivar el concepto de pago.'));
     } finally {
       setDesactivandoConceptoId('');
     }
@@ -689,9 +680,7 @@ export default function OrdenesPago() {
     setExpediente(null);
     setOrdenParaImprimir(null);
     setTermino('');
-    setError('');
     setErrorBusqueda('');
-    setMensaje('');
   };
 
   const seleccionarExpedienteEncontrado = useCallback((encontrado, listaOrdenes) => {
@@ -728,7 +717,6 @@ export default function OrdenesPago() {
     setBuscando(true);
     setErrorBusqueda('');
     setExpediente(null);
-    setMensaje('');
 
     getExpediente(idObjetivo)
       .then((encontrado) => {
@@ -761,7 +749,6 @@ export default function OrdenesPago() {
     setBuscando(true);
     setErrorBusqueda('');
     setExpediente(null);
-    setMensaje('');
 
     try {
       const encontrado = await buscarExpediente(termino);
@@ -791,14 +778,14 @@ export default function OrdenesPago() {
 
   const handleGenerarOrden = async () => {
     if (!expediente || seleccionados.length === 0) {
-      setErrorModal('Debe seleccionar al menos un concepto de pago.');
+      const msg = 'Debe seleccionar al menos un concepto de pago.';
+      setErrorModal(msg);
+      toast.error(msg);
       return;
     }
 
     setGenerando(true);
-    setError('');
     setErrorModal('');
-    setMensaje('');
 
     try {
       const respuesta = await generarOrden({
@@ -811,9 +798,11 @@ export default function OrdenesPago() {
       setOrdenParaImprimir(respuesta.orden_pago ?? null);
       setIdOrdenRecibo(respuesta.orden_pago?.id_orden_pago ?? '');
       const actualizado = await refrescarOrdenes();
-      setMensaje(`${respuesta.mensaje ?? 'Orden de pago generada correctamente.'}${actualizado ? '' : ' No se pudo actualizar la lista.'}`);
+      toast.success(`${respuesta.mensaje ?? 'Orden de pago generada correctamente.'}${actualizado ? '' : ' No se pudo actualizar la lista.'}`);
     } catch (err) {
-      setErrorModal(mensajeBackend(err, 'No se pudo generar la orden de pago.'));
+      const msg = mensajeBackend(err, 'No se pudo generar la orden de pago.');
+      setErrorModal(msg);
+      toast.error(msg);
     } finally {
       setGenerando(false);
     }
@@ -823,13 +812,11 @@ export default function OrdenesPago() {
     evento.preventDefault();
 
     if (!idOrdenRecibo) {
-      setError('Debe seleccionar una orden de pago pendiente.');
+      toast.error('Debe seleccionar una orden de pago pendiente.');
       return;
     }
 
     setRegistrando(true);
-    setError('');
-    setMensaje('');
 
     try {
       const respuesta = await confirmarPagoOrden(idOrdenRecibo, numeroReciboDirecto);
@@ -842,9 +829,9 @@ export default function OrdenesPago() {
         setExpediente((prev) => (prev ? { ...prev, estado: respuesta.expediente.estado } : prev));
       }
       const actualizado = await refrescarOrdenes();
-      setMensaje(`${respuesta.mensaje ?? 'Pago confirmado correctamente.'}${actualizado ? '' : ' No se pudo actualizar la lista.'}`);
+      toast.success(`${respuesta.mensaje ?? 'Pago confirmado correctamente.'}${actualizado ? '' : ' No se pudo actualizar la lista.'}`);
     } catch (err) {
-      setError(mensajeBackend(err, 'No se pudo confirmar el pago de la orden.'));
+      toast.error(mensajeBackend(err, 'No se pudo confirmar el pago de la orden.'));
     } finally {
       setRegistrando(false);
     }
@@ -852,8 +839,6 @@ export default function OrdenesPago() {
 
   const handleValidarRecibo = async (idRecibo) => {
     setValidando(idRecibo);
-    setError('');
-    setMensaje('');
 
     try {
       const respuesta = await validarRecibo(idRecibo);
@@ -861,9 +846,9 @@ export default function OrdenesPago() {
       if (respuesta?.expediente && expediente?.id_expediente === respuesta.expediente.id_expediente) {
         setExpediente((prev) => (prev ? { ...prev, estado: respuesta.expediente.estado } : prev));
       }
-      setMensaje(`${respuesta.mensaje ?? 'Recibo validado correctamente.'}${actualizado ? '' : ' No se pudo actualizar la lista.'}`);
+      toast.success(`${respuesta.mensaje ?? 'Recibo validado correctamente.'}${actualizado ? '' : ' No se pudo actualizar la lista.'}`);
     } catch (err) {
-      setError(mensajeBackend(err, 'No se pudo validar el recibo.'));
+      toast.error(mensajeBackend(err, 'No se pudo validar el recibo.'));
     } finally {
       setValidando(null);
     }
@@ -871,8 +856,6 @@ export default function OrdenesPago() {
 
   const emitirOrdenSecuencial = async (etapa) => {
     if (!expediente) return;
-    setError('');
-    setMensaje('');
 
     const modalidadAEnviar = carreraTieneModalidadDefinida(expediente.carrera)
       ? detectarModalidadCarrera(expediente.carrera)
@@ -880,12 +863,12 @@ export default function OrdenesPago() {
 
     if (etapa === 2 && modalidadAEnviar === 'MEDICINA') {
       if (!aprobadoCupoMedicina) {
-        setError('En Medicina (CUP), debe marcar que el postulante obtuvo cupo por nota en el CUP para emitir la Orden 2.');
+        toast.error('En Medicina (CUP), debe marcar que el postulante obtuvo cupo por nota en el CUP para emitir la Orden 2.');
         return;
       }
       const montoVar = Number(montoVariableMedicina);
       if (!Number.isFinite(montoVar) || montoVar <= 0) {
-        setError('Debe ingresar un monto válido mayor a 0 Bs. para la Orden 2 de Medicina.');
+        toast.error('Debe ingresar un monto válido mayor a 0 Bs. para la Orden 2 de Medicina.');
         return;
       }
     }
@@ -923,9 +906,9 @@ export default function OrdenesPago() {
         }));
       }
       await refrescarOrdenes();
-      setMensaje(respuesta.mensaje ?? `Orden de Pago ${etapa} generada correctamente.`);
+      toast.success(respuesta.mensaje ?? `Orden de Pago ${etapa} generada correctamente.`);
     } catch (err) {
-      setError(mensajeBackend(err, `No se pudo emitir la Orden de Pago ${etapa}.`));
+      toast.error(mensajeBackend(err, `No se pudo emitir la Orden de Pago ${etapa}.`));
     } finally {
       setEmitiendoEtapa(null);
     }
@@ -936,8 +919,6 @@ export default function OrdenesPago() {
     const numeroRecibo = String(recibosRapidos[etapa] ?? '').trim();
 
     setRegistrandoEtapa(etapa);
-    setError('');
-    setMensaje('');
     try {
       const respuesta = await confirmarPagoOrden(orden.id_orden_pago, numeroRecibo);
       setRecibosRapidos((prev) => ({
@@ -951,18 +932,16 @@ export default function OrdenesPago() {
         setExpediente((prev) => (prev ? { ...prev, estado: respuesta.expediente.estado } : prev));
       }
       await refrescarOrdenes();
-      setMensaje(respuesta.mensaje ?? `Orden ${etapa} pagada y bloqueada correctamente.`);
+      toast.success(respuesta.mensaje ?? `Orden ${etapa} pagada y bloqueada correctamente.`);
     } catch (err) {
-      setError(mensajeBackend(err, `No se pudo confirmar el pago de la Orden ${etapa}.`));
+      toast.error(mensajeBackend(err, `No se pudo confirmar el pago de la Orden ${etapa}.`));
     } finally {
       setRegistrandoEtapa(null);
     }
   };
 
   const abrirAnular = (orden) => {
-    setError('');
     setErrorModal('');
-    setMensaje('');
     setModalAnular({ abierto: true, orden, motivo: '' });
   };
 
@@ -974,7 +953,9 @@ export default function OrdenesPago() {
   const confirmarAnular = async () => {
     const motivo = modalAnular.motivo.trim();
     if (!motivo) {
-      setErrorModal('Debe indicar el motivo de la anulación.');
+      const msg = 'Debe indicar el motivo de la anulación.';
+      setErrorModal(msg);
+      toast.error(msg);
       return;
     }
 
@@ -984,18 +965,18 @@ export default function OrdenesPago() {
       const respuesta = await anularOrden(modalAnular.orden.id_orden_pago, motivo);
       cerrarAnular();
       await refrescarOrdenes();
-      setMensaje(respuesta.mensaje ?? 'Orden anulada correctamente.');
+      toast.success(respuesta.mensaje ?? 'Orden anulada correctamente.');
     } catch (err) {
-      setErrorModal(mensajeBackend(err, 'No se pudo anular la orden.'));
+      const msg = mensajeBackend(err, 'No se pudo anular la orden.');
+      setErrorModal(msg);
+      toast.error(msg);
     } finally {
       setProcesandoAccion('');
     }
   };
 
   const abrirObservar = (recibo) => {
-    setError('');
     setErrorModal('');
-    setMensaje('');
     setModalObservar({ abierto: true, recibo, motivo: recibo.motivo_observacion ?? '' });
   };
 
@@ -1007,7 +988,9 @@ export default function OrdenesPago() {
   const confirmarObservar = async () => {
     const motivo = modalObservar.motivo.trim();
     if (!motivo) {
-      setErrorModal('Debe indicar el motivo de la observación.');
+      const msg = 'Debe indicar el motivo de la observación.';
+      setErrorModal(msg);
+      toast.error(msg);
       return;
     }
 
@@ -1017,18 +1000,18 @@ export default function OrdenesPago() {
       const respuesta = await observarRecibo(modalObservar.recibo.id_recibo, motivo);
       cerrarObservar();
       await refrescarOrdenes();
-      setMensaje(respuesta.mensaje ?? 'Recibo observado correctamente.');
+      toast.success(respuesta.mensaje ?? 'Recibo observado correctamente.');
     } catch (err) {
-      setErrorModal(mensajeBackend(err, 'No se pudo observar el recibo.'));
+      const msg = mensajeBackend(err, 'No se pudo observar el recibo.');
+      setErrorModal(msg);
+      toast.error(msg);
     } finally {
       setProcesandoAccion('');
     }
   };
 
   const abrirCorregir = (recibo) => {
-    setError('');
     setErrorModal('');
-    setMensaje('');
     setModalCorregir({
       abierto: true,
       recibo,
@@ -1047,12 +1030,16 @@ export default function OrdenesPago() {
     const monto = Number(modalCorregir.monto);
 
     if (!numeroRecibo) {
-      setErrorModal('El número de recibo es obligatorio.');
+      const msg = 'El número de recibo es obligatorio.';
+      setErrorModal(msg);
+      toast.error(msg);
       return;
     }
 
     if (!Number.isFinite(monto) || monto <= 0) {
-      setErrorModal('El monto debe ser un número válido mayor a 0.');
+      const msg = 'El monto debe ser un número válido mayor a 0.';
+      setErrorModal(msg);
+      toast.error(msg);
       return;
     }
 
@@ -1061,7 +1048,9 @@ export default function OrdenesPago() {
     if (monto !== Number(modalCorregir.recibo.monto)) cambios.monto = monto;
 
     if (Object.keys(cambios).length === 0) {
-      setErrorModal('No hay cambios para guardar.');
+      const msg = 'No hay cambios para guardar.';
+      setErrorModal(msg);
+      toast.info(msg);
       return;
     }
 
@@ -1071,9 +1060,11 @@ export default function OrdenesPago() {
       const respuesta = await corregirRecibo(modalCorregir.recibo.id_recibo, cambios);
       cerrarCorregir();
       await refrescarOrdenes();
-      setMensaje(respuesta.mensaje ?? 'Recibo corregido correctamente.');
+      toast.success(respuesta.mensaje ?? 'Recibo corregido correctamente.');
     } catch (err) {
-      setErrorModal(mensajeBackend(err, 'No se pudo corregir el recibo.'));
+      const msg = mensajeBackend(err, 'No se pudo corregir el recibo.');
+      setErrorModal(msg);
+      toast.error(msg);
     } finally {
       setProcesandoAccion('');
     }
@@ -1113,8 +1104,6 @@ export default function OrdenesPago() {
                 role="tab"
                 aria-selected={pestanaActiva === 'configuracion'}
                 onClick={() => {
-                  setErrorConfig('');
-                  setMensajeConfig('');
                   setPestanaActiva('configuracion');
                 }}
                 className={`min-h-10 rounded-lg px-4 py-2 text-sm font-semibold transition ${
@@ -1136,14 +1125,6 @@ export default function OrdenesPago() {
                   Los cambios de montos se guardan directamente en PostgreSQL y aplican únicamente a las nuevas órdenes de pago. Las órdenes emitidas anteriormente conservan su monto histórico.
                 </p>
               </div>
-
-              {mensajeConfig && (
-                <div className="rounded-xl bg-green-100 p-4 text-sm text-green-700">{mensajeConfig}</div>
-              )}
-
-              {errorConfig && (
-                <div className="rounded-xl bg-red-100 p-4 text-sm text-red-700">{errorConfig}</div>
-              )}
 
               {cargandoConfig ? (
                 <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
@@ -1383,8 +1364,6 @@ export default function OrdenesPago() {
                       type="button"
                       disabled={guardandoConfig}
                       onClick={() => {
-                        setErrorConfig('');
-                        setMensajeConfig('');
                         setConceptosEditados(construirMapaConceptos(configModalidades));
                       }}
                       className="min-h-11 rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
@@ -1453,12 +1432,6 @@ export default function OrdenesPago() {
               </div>
             </article>
           </section>
-
-        {mensaje && (
-          <div className="rounded-xl bg-green-100 p-4 text-sm text-green-700">{mensaje}</div>
-        )}
-
-        {error && <div className="rounded-xl bg-red-100 p-4 text-sm text-red-700">{error}</div>}
 
         {ordenParaImprimir && (
           <section className="rounded-xl bg-white p-4 shadow-sm sm:p-6">
@@ -1552,7 +1525,13 @@ export default function OrdenesPago() {
 
             const renderCampoModalidad = (etapaCampo, montoEtapa = null) => (
               <div className="space-y-1">
-                <span className="block font-medium text-slate-700">Modalidad de Pago</span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="block font-medium text-slate-700">Modalidad de Pago</span>
+                  <TooltipAyudaInline
+                    pregunta="¿Cómo funciona?"
+                    respuesta="La modalidad se determina por la carrera del expediente. Orden 2 se habilita tras validar Orden 1."
+                  />
+                </div>
                 {modalidadBloqueadaPorCarrera ? (
                   <>
                     <div className="flex items-center justify-between gap-2 rounded-md border border-slate-300 bg-slate-100 px-3 py-2 text-sm text-slate-800">
@@ -1750,6 +1729,13 @@ export default function OrdenesPago() {
               <div className="mt-4 space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm">
                   <div>
+                    <Breadcrumbs
+                      className="mb-1.5"
+                      items={[
+                        { label: 'Órdenes de Pago', onClick: handleVolverExpediente },
+                        { label: expediente.codigo_expediente ?? 'Expediente', noTranslate: true },
+                      ]}
+                    />
                     <div className="mb-1.5 flex flex-wrap items-center gap-2.5">
                       <BotonVolver onClick={handleVolverExpediente} />
                       <p translate="no" className="notranslate font-semibold text-slate-900">
@@ -1766,16 +1752,16 @@ export default function OrdenesPago() {
                     </p>
                   </div>
                   {puedeGenerarOrden && !expedienteCerrado && (
-                    <button
-                      type="button"
+                    <Boton
+                      variant="secundario"
+                      size="sm"
                       onClick={() => {
                         setErrorModal('');
                         setModalAbierto(true);
                       }}
-                      className="rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
                     >
                       Emitir con conceptos libres
-                    </button>
+                    </Boton>
                   )}
                 </div>
 
@@ -1818,14 +1804,15 @@ export default function OrdenesPago() {
                         </div>
 
                         {puedeGenerarOrden && !seq.orden1 && !expedienteCerrado && (
-                          <button
-                            type="button"
+                          <Boton
+                            variant="primario"
+                            size="md"
                             disabled={emitiendoEtapa === 1}
                             onClick={() => emitirOrdenSecuencial(1)}
-                            className="w-full min-h-10 rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                            className="w-full"
                           >
                             {emitiendoEtapa === 1 ? 'Emitiendo Orden 1…' : 'Emitir Orden de Pago 1'}
-                          </button>
+                          </Boton>
                         )}
                       </div>
                     ) : (
@@ -2113,13 +2100,10 @@ export default function OrdenesPago() {
                       <div>
                         <dt className="font-semibold uppercase tracking-wide text-slate-500">Estado recibo</dt>
                         <dd className="mt-0.5">
-                          <span
-                            className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${classEstadoRecibo(
-                              orden.recibo?.estado ?? 'SIN_RECIBO'
-                            )}`}
-                          >
-                            {orden.recibo?.estado ?? 'SIN RECIBO'}
-                          </span>
+                          <EstadoBadge
+                            estado={orden.recibo?.estado ?? 'SIN_RECIBO'}
+                            label={orden.recibo?.estado ?? 'SIN RECIBO'}
+                          />
                         </dd>
                       </div>
                     </div>
@@ -2326,13 +2310,11 @@ export default function OrdenesPago() {
                         )}
                       </td>
                       <td className="px-4 py-3">
-                        <span
-                          className={`whitespace-nowrap rounded-full px-2 py-1 text-xs font-medium ${classEstadoRecibo(
-                            orden.recibo?.estado ?? 'SIN_RECIBO'
-                          )}`}
-                        >
-                          {orden.recibo?.estado ?? 'SIN RECIBO'}
-                        </span>
+                        <EstadoBadge
+                          estado={orden.recibo?.estado ?? 'SIN_RECIBO'}
+                          label={orden.recibo?.estado ?? 'SIN RECIBO'}
+                          size="md"
+                        />
                         {orden.recibo?.motivo_observacion && (
                           <span className="mt-1 block break-words text-xs text-rose-600">
                             {orden.recibo.motivo_observacion}
